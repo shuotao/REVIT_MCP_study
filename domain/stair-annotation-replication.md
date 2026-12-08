@@ -2,7 +2,7 @@
 name: stair-annotation-replication
 description: "樓梯剖面標註複製 SOP：讀出一張已標註的樓梯剖面其尺寸標註量的是哪些參考，再到另一張視圖／另一層重建同樣的尺寸標註與踏板編號，支援樓梯在連結模型的情況。當使用者提到樓梯剖面標註、樓梯尺寸標註、踏板編號、梯跑、連結模型樓梯、依參考建尺寸、get_view_dimension_references、get_linked_stairs、get_element_faces_in_view、create_dimensions_from_references、create_stair_tread_numbers 時觸發。"
 metadata:
-  version: "0.4"
+  version: "0.5"
   updated: "2026-12-09"
   created: "2026-12-08"
   contributors:
@@ -23,7 +23,7 @@ metadata:
 
 把一張「已經標好的」樓梯剖面（例如 2F）上的尺寸標註與踏板編號，照樣重建到另一張剖面（例如 3F）。難點是：尺寸標註黏在**樓梯的面**上，樓梯又常在**連結模型**裡，所以標註不能直接複製——複製過去量到的還是原本那座樓梯（依據：`StairAnnotations.cs:20–24` 註解）。本流程分成「讀原標註 → 找新樓梯與它的面 → 用指定的參考重建」。
 
-> **驗證狀態**：本組工具由貢獻者 @jw1210 的 fork 收編；作者在自己的模型上測試過，維護者**尚未在 live Revit 驗證**。首次使用請在測試模型（不存檔）上先做一張。下文凡是「實測」兩字，指的是**程式碼註解或工具說明引用作者的實測**，不是維護者的實測。
+> **驗證狀態**：本組工具由貢獻者 @jw1210 的 fork 收編；作者在自己的模型上測試過，維護者已於 2026-12-09 在 Revit 2025 以單一範例模型實測讀取、依參考建立標註（含軸線）與踏階編號，紀錄見文末；連結模型中的樓梯、樓層（Level）參考與其他 Revit 版本未測。首次使用仍請在測試模型（不存檔）上先做一張。下文凡是「實測」兩字，指的是**程式碼註解或工具說明引用作者的實測**，不是維護者的實測。
 
 ---
 
@@ -145,6 +145,7 @@ metadata:
 ## 8. 驗證狀態與待辦
 
 - 作者（@jw1210）在自己的模型上測試過。
+- 2026-12-09，Revit 2025，範例模型（第三輪實測）：含軸線的參考現在可以建立標註，四個案例皆成功且 `datumReferenceSource` 都是 `elementReference`——牆面對軸線（53112.8 mm，與原標註相同）、五個參考含一條軸線（4 段、總值 53112.8 mm，`createdReferenceCount` 5，無【參考遺失】）、以 `get_element_faces_in_view` 的 `datum.stable` 取得的軸線參考、兩條平行軸線之間（8839.2 mm，與 `get_all_grids` 座標算出的間距相同）；要求的 `positionMm` 與實際位置偏移皆為 0。樓層（Level）參考與連結模型中的軸線未測。
 - 2026-12-09，Revit 2025，範例模型（第二輪實測）：參考互相平行的面時，重建的標註落在要求的 `positionMm`（偏移 0），給錯的方向被自動修正並有警告；`createdLine`／`lineOffsetMm`／`visibleInView` 皆有值且與事實一致。先前回報的「32 m 誤差」來自測試用的來源標註本身（兩個參考不平行），不是座標轉換錯誤；**參考不平行的標註，線的位置由 Revit 決定，無法預測**。基準（Grid）參考在該版本失敗：兩個參考（牆面＋Grid）被 Revit 拒絕（"Invalid number of references."），五個參考含同一 Grid 時標註建出但**默默少了 Grid 那個參考**（4 段變 3 段）。已改為優先用元件參考 `new Reference(grid／level)`、保留其他取得方式為備援，並在參考數少於要求時回「參考遺失」警告（`requestedReferenceCount`／`createdReferenceCount`）；`get_element_faces_in_view` 的 Grid／Level datum 現在 `stable` 為元件參考（給本工具用）、另附 `curveStable`／`planeStable`。以上修正尚未在 live Revit 重測。
 - 2026-12-09，Revit 2025，範例模型：重建的標註兩次量到的數值都正確（13522.8 mm、346.1 mm），但先前的介面只回標註線的 origin，沒有方向與位置座標軸，無法分辨該改 u 還是 v（改沿線方向的座標不會移動線）；`createdLine`／`lineOffsetMm` 當時為 null，`visibleInView` 對落在裁剪範圍外約 28 m 的標註仍為 true；牆面到軸線（Grid）的標註當時仍失敗（Revit 回 "Invalid number of references."，兩個參考型態皆為 REFERENCE_TYPE_SURFACE）。以上為本節後述程式修正（方向由參考推得、位置座標軸、`createdLine` 改讀 Origin／Direction、以標註自身幾何判斷裁剪、基準參考多路徑重試）前的狀態，修正尚未在 live Revit 重測。
 - 2026-12-09，Revit 2025，Autodesk 範例模型的實機測試：`create_stair_tread_numbers` 為一個梯跑建出編號；`create_dimensions_from_references` 重現了量到的數值，但**標註線位置錯置**（要求的線與建出的線相差約 32 m、落在裁剪範圍外，`visibleInView` 卻回 true）；以「牆面到命名軸線」的兩個原始 `stable` 重建時 Revit 回 "Invalid number of references."。
