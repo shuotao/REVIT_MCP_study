@@ -26,9 +26,9 @@ description: "依台灣《建築技術規則》第 93 條自動執行 Revit 房�
 
 ### 3. 執行檢核
 **會刪除，執行前須先取得使用者確認，建議在檔案副本上執行**：
-(a) 起點落在目標房間內的所有既有 PathOfTravel（含手繪），**在專案所有視圖**，連同掛在其上的標籤（回傳 `RemovedPreviousPaths`）；(b) **僅檢核視圖**內中點距舊路徑端點 2 ft 內的任何 Dimension （含手動標註，先檢查視圖）與長度約 0.5 ft 且中點距舊路徑端點 0.15 ft 內的詳圖線（其他視圖的尺寸與詳圖線不會被刪）；(c) 每次都刪除並重建明細表「避難步行距離檢討表」其在所有圖紙上的既有放置隨之消失（ElementId 會變）；(d) 計算期間的臨時阻斷牆（算完移除）。沒有 dryRun。
+(a) **本工具先前建立並標記**（標記含房間 ID）、標記房間為目標房間的 PathOfTravel，**在專案所有視圖**，連同掛在其上的標籤（回傳 `RemovedPreviousPaths`）；未標記的路徑（手繪、範例模型原有、舊版建立）永不刪除，除非 `removeUnmarkedPathsInAuditView: true`（預設 false，**會刪除檢核視圖中使用者手繪的路徑**，僅限檢核視圖；否則回傳 `UnmarkedPathsLeftInAuditView` 提醒可能有重複路徑）；(b) **僅檢核視圖**內中點距舊路徑端點 2 ft 內的任何 Dimension （含手動標註，先檢查視圖）與長度約 0.5 ft 且中點距舊路徑端點 0.15 ft 內的詳圖線（其他視圖的尺寸與詳圖線不會被刪）；(c) 每次都刪除並重建明細表「避難步行距離檢討表」其在所有圖紙上的既有放置隨之消失（ElementId 會變）；(d) 計算期間的臨時阻斷牆（算完移除）。沒有 dryRun。
 呼叫 `audit_room_egress`（會修改模型：建立共用參數、PathOfTravel、標籤、尺寸標註、明細表）。
-參數：`roomIds`、`exitDoorIds`（可多個候選出口，系統為每個空間擇最近出口；每扇門須存在、是門、且與檢核視圖同層，否則整個呼叫以 `EXIT_DOOR_NOT_FOUND` / `EXIT_DOOR_NOT_A_DOOR` / `EXIT_DOOR_WRONG_LEVEL` 失敗且不改模型）、`maxAllowedMeters`，選填 `dimensionSegments`、`occupancyCategory`、`exitSideRoomIds`（出口門兩側都有房間時指定路徑側房間）、`clearPreviousResults`（預設 false；true 時先清除不在本次 `roomIds` 內房間的舊結果與舊路徑／標籤；false 時這些房間列於回傳 `RoomsWithPreviousResults`，提醒明細表混合了不同次執行）；`interiorCheck`、`createBarriers` 是診斷開關，正式審查不得使用——**診斷模式永不修改模型**（整組回復、`IsCompliant` 改為「診斷模式（非有效檢核）」、已不存在的元素 ID 回傳 null）。
+參數：`roomIds`、`exitDoorIds`（可多個候選出口，系統為每個空間擇最近出口；每扇門須存在、是門、且與檢核視圖同層，否則整個呼叫以 `EXIT_DOOR_NOT_FOUND` / `EXIT_DOOR_NOT_A_DOOR` / `EXIT_DOOR_WRONG_LEVEL` 失敗且不改模型）、`maxAllowedMeters`，選填 `dimensionSegments`、`occupancyCategory`、`exitSideRoomIds`（出口門兩側都有房間時指定路徑側房間）、`clearPreviousResults`（預設 false；true 時先清除不在本次 `roomIds` 內房間的舊結果與本工具標記的舊路徑／標籤；false 時這些房間列於回傳 `RoomsWithPreviousResults`，提醒明細表混合了不同次執行）；`interiorCheck`、`createBarriers` 是診斷開關，正式審查不得使用——**診斷模式永不修改模型**（整組回復、`IsCompliant` 改為「診斷模式（非有效檢核）」、已不存在的元素 ID 回傳 null）。
 回傳為原始 JSON（`Results[]`、`CandidateExits` 等），每房間含最遠距離、轉折線段長度、對應出口與合格狀態；`CandidateExits[]` 對每個要求的出口各一筆，沒有可用路徑的出口以 `Usable: false` 與 `Reason` 列出。`…Meters` 為公尺；`…Display` 為專案單位字串，與明細表（專案單位）對照時用它。明細表只列有結果的房間。數字一律取自本次回傳，不可憑記憶補。
 **失敗時先讀回傳的 `ErrorCode` 與 `Diagnostics`（逐房間與頂層），對照 domain 文件「失敗時怎麼看 Diagnostics」，不得盲目重試。** 全部房間失敗時模型已整組回復（`RolledBack: true`）；執行前須滿足 domain「前置條件」（路徑上含走廊的每個空間都有該階段的 Room、作用中為同層非樣板平面、裁剪涵蓋路線、出口門在同層）。
 

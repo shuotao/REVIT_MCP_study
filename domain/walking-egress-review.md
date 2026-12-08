@@ -2,7 +2,7 @@
 name: walking-egress-review
 description: "依台灣《建築技術規則》建築設計施工編第 93 條自動執行房間避難步行距離法規檢核、視覺化逃生路徑標註、於 Revit 專案自動建立「避難步行距離檢討表」明細表（不直接排版至檢討樓層圖紙上），並於指定圖紙建立建築執照標準法規說明文字。觸發條件：步行距離、避難步行距離、第93條、逃生距離、避難路徑檢核、walking egress review、egress audit、PathOfTravel。"
 metadata:
-  version: "1.8"
+  version: "1.9"
   updated: "2026-12-09"
   created: "2026-10-22"
   references:
@@ -77,11 +77,15 @@ metadata:
 
 - 明細表建立時加上篩選器，只列出結果欄位 `Egress_Is_Compliant` 有值的房間：使用 `ScheduleFilterType.HasValue`，再加 `NotEqual ""` 作為第二道（篩選器為 AND；Revit 2022–2027 的 API 皆有 `HasValue`）。實際套用結果回傳於 `ScheduleFilter`（`generate_egress_sheet_note` 重建時同樣套用；兩支工具共用同一個建立函式）。
 - 參數是持久的：先前執行寫在房間上的值不會自動消失，所以明細表可能混合不同次執行的結果。**不在本次 `roomIds` 內、仍帶有先前結果的房間**列於回傳的 `RoomsWithPreviousResults`（`RoomId`、`RoomNumber`、`RoomName`）。
-- 選填輸入 `clearPreviousResults`（預設 `false`）：`true` 時，寫入本次結果前先清除這些房間的四個結果參數，並移除其舊路徑與標籤（同「跨視圖清除」規則）；清除了哪些房間列於 `ClearedPreviousResults`。文字參數寫成空字串；數值（長度）參數用 `Parameter.ClearValue()`——僅對 `HideWhenNoValue` 為 true 的共用參數有效（本工具新建的參數已設定；舊專案先前建立的參數不行），不行時退回寫 0 並計於 `ClearedNumericParamsZeroFallbackCount`（該房間仍因文字結果為空而不會出現在明細表）。診斷模式與整組回復時不清除。
+- 選填輸入 `clearPreviousResults`（預設 `false`）：`true` 時，寫入本次結果前先清除這些房間的四個結果參數，並移除**本工具為這些房間標記的舊路徑**與其標籤（所有視圖；未標記的路徑一律不刪）；清除了哪些房間列於 `ClearedPreviousResults`。文字參數寫成空字串；數值（長度）參數用 `Parameter.ClearValue()`——僅對 `HideWhenNoValue` 為 true 的共用參數有效（本工具新建的參數已設定；舊專案先前建立的參數不行），不行時退回寫 0 並計於 `ClearedNumericParamsZeroFallbackCount`（該房間仍因文字結果為空而不會出現在明細表）。診斷模式與整組回復時不清除。
 
-## 舊路徑清除：所有視圖
+## 舊路徑清除：只刪本工具建立的路徑（標記制），所有視圖
 
-`audit_room_egress` 清除「起點落在目標房間內的 `PathOfTravel`」時，**在專案所有視圖**執行（不只檢核視圖），並一併刪除掛在這些路徑上的標籤；原因：在另一個平面視圖對同一房間重跑，不再於先前的視圖留下舊路徑。回傳 `RemovedPreviousPaths`：`[{ViewId, ViewName, Count, TagCount}]`。**其他視圖的 `Dimension` 與詳圖線不會被刪**；以舊路徑端點鄰近度判定的尺寸與詳圖線刪除仍只限檢核視圖（規則同 Step 3 (b)）。整組回復時實際未刪除，改列於 `PathsThatWouldHaveBeenRemoved`。
+`audit_room_egress` 對每條保留下來的路徑，在建立當下寫入標記 `RevitMCP.EgressAudit|room=<房間 ElementId>`：優先寫入實例 `Comments` 參數（存在、可寫且為空時），否則寫入 Extensible Storage（專用 Schema `RevitMCP_EgressAuditPathMarker`，欄位 `Marker`）；回傳 `PathMarkerStorage` 統計各寫入方式的數量。清除舊路徑時**只刪除帶本工具標記、且標記房間屬於目標房間（`clearPreviousResults` 時含被清除的房間）的 `PathOfTravel`，在專案所有視圖執行**，並一併刪除掛在這些路徑上的標籤；因此在另一個平面視圖對同一房間重跑，不會在先前的視圖留下舊路徑。回傳 `RemovedPreviousPaths`：`[{ViewId, ViewName, Count, TagCount}]` 與 `RemovedPreviousPathsScopeNote`。
+
+**不再做幾何比對**：未標記的路徑（使用者手繪、範例模型原有、舊版工具建立者）在任何樓層、任何視圖都不會被刪。（先前版本以「起點在目標房間內」判定，且用房間自己的樓層標高測試、忽略路徑本身的高程，造成疊樓層的相同平面位置被誤判。）舊版工具建立的路徑沒有標記，因此不再被自動清除；可用選填輸入 `removeUnmarkedPathsInAuditView`（預設 `false`）：`true` 時，額外刪除**檢核視圖本身**中起點落在目標房間（位於檢核樓層）內的未標記路徑——**這會刪除使用者在該視圖手繪的路徑**；回傳 `RemovedUnmarkedPathsInAuditView`。為 `false` 而發現這類未標記路徑時，回傳 `UnmarkedPathsLeftInAuditView`（數量）：畫面上可能看到重複路徑。
+
+**其他視圖的 `Dimension` 與詳圖線不會被刪**；以舊路徑端點鄰近度判定的尺寸與詳圖線刪除仍只限檢核視圖，且只以「實際要刪除的路徑」（標記者，及 opt-in 時的未標記者）的頂點為準——預設設定下，使用者手繪路徑附近的東西不會被動到。整組回復時實際未刪除，改列於 `PathsThatWouldHaveBeenRemoved`（未標記者為 `UnmarkedPathsThatWouldHaveBeenRemovedInAuditView`）。
 
 ---
 
@@ -112,7 +116,7 @@ metadata:
 
 ### Step 3：執行幾何路徑計算與轉折分段標註
 > **⚠ `audit_room_egress` 會刪除（不只刪除自己建立的元素）：**
-> (a) 起點落在目標房間內的**所有**既有 `PathOfTravel`，包含使用者手繪的，**在專案所有視圖**（不只檢核視圖），連同掛在這些路徑上的標籤（回傳 `RemovedPreviousPaths`）；`clearPreviousResults: true` 時，也包含不在本次 `roomIds` 內、帶有先前結果的房間的舊路徑與標籤；
+> (a) **本工具先前建立並標記**、標記房間為目標房間的 `PathOfTravel`，**在專案所有視圖**，連同掛在這些路徑上的標籤（回傳 `RemovedPreviousPaths`）；`clearPreviousResults: true` 時，也包含被清除房間的標記路徑與標籤。**未標記的路徑（使用者手繪、範例模型原有、舊版建立）不會被刪**；僅 `removeUnmarkedPathsInAuditView: true` 時，才額外刪除檢核視圖本身中起點落在目標房間內的未標記路徑（會刪除使用者在該視圖手繪的路徑）；
 > (b) **僅限檢核視圖**：視圖中中點距上述舊路徑端點 2 ft 內的**任何** `Dimension`，以及長度約 0.5 ft 且中點距舊路徑端點 0.15 ft 內的詳圖線，包含手動標註的 Dimension（其他視圖的尺寸與詳圖線不會被刪）；
 > (c) 每次執行都會刪除並重建明細表「避難步行距離檢討表」，它在所有圖紙上的既有放置隨之消失；
 > (d) 計算期間建立臨時阻斷牆，算完後移除。
@@ -129,6 +133,7 @@ metadata:
 - `dimensionSegments`: （選填，預設 `true`）自動於逃生路徑每個轉折線段（長度 `>= 10cm`）上建立 Revit 原生線性尺寸標註（`Dimension`），極短轉折碎線段（`< 10cm`）仍計入總長但不單獨標註尺寸以維持圖面整潔。
 - `exitSideRoomIds`: （選填）位於避難路徑側的房間 ElementId（例如走廊），出口門兩側都有房間時用來指定路徑側。
 - `interiorCheck` / `createBarriers`: （選填，**診斷開關，不可用於正式審查**）見「失敗時怎麼看 Diagnostics」；診斷模式永不修改模型。
+- `removeUnmarkedPathsInAuditView`: （選填，預設 `false`）見「舊路徑清除」；`true` 會刪除檢核視圖中使用者手繪的路徑。
 - `clearPreviousResults`: （選填，預設 `false`）見「明細表只列有結果的房間、先前結果與 clearPreviousResults」。
 - `occupancyCategory`: （選填）Step 2 判定之法規適用類組與構造別說明文字（例如 `"辦公場所（主要構造：防火構造）"`；類組代碼與條款須由使用者確認後再填，不可自行配對），將寫入檢討結果的「法規適用類組」欄位。
 - **全程室內尋路保障機制（三道防線）**：
@@ -168,4 +173,5 @@ metadata:
 - 將視圖裁剪範圍放大至約兩倍，沒有改變任何一條路徑長度。
 - 「完全關閉裁剪」的情形無法測試。
 - Revit 2027 未測試（僅完成編譯）。
+- 2026-12-09：一個以幾何方式（起點在目標房間內）比對、並在所有視圖刪除舊路徑的版本，刪除了範例模型原有、位於其他樓層的 Life Safety 路徑；規則已改為標記制刪除（只刪本工具建立並標記的路徑）。
 - 本次紀錄只涵蓋路徑計算；法規上限與條文引用未經驗證。

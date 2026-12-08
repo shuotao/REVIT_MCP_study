@@ -5,6 +5,7 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Analysis;
 using Autodesk.Revit.DB.Architecture;
+using Autodesk.Revit.DB.ExtensibleStorage;
 using Newtonsoft.Json.Linq;
 
 #if REVIT2025_OR_GREATER
@@ -337,6 +338,95 @@ namespace RevitMCP.Core
             public int RejectedByInterior { get; set; }
         }
 
+        // ===== deviation from source (2026-12-09 live-test fix 2): marker identifying paths created by this tool =====
+        private class CleanupResult
+        {
+            public List<RemovedPathsInView> RemovedMarked { get; } = new List<RemovedPathsInView>();
+            public List<RemovedPathsInView> RemovedUnmarkedInAuditView { get; } = new List<RemovedPathsInView>();
+            public int UnmarkedLeftInAuditView { get; set; }
+        }
+
+        private const string PathMarkerPrefix = "RevitMCP.EgressAudit|room=";
+        // fixed GUID (randomly generated once); never change - Extensible Storage schema definitions are immutable once registered
+        private static readonly Guid PathMarkerSchemaGuid = new Guid("54b4faf1-3e82-482c-854b-97eaafab51fc");
+        private const string PathMarkerField = "Marker";
+
+        private static Schema GetOrCreatePathMarkerSchema()
+        {
+            Schema schema = Schema.Lookup(PathMarkerSchemaGuid);
+            if (schema != null) return schema;
+
+            SchemaBuilder builder = new SchemaBuilder(PathMarkerSchemaGuid);
+            builder.SetSchemaName("RevitMCP_EgressAuditPathMarker");
+            builder.SetReadAccessLevel(AccessLevel.Public);
+            builder.SetWriteAccessLevel(AccessLevel.Public);
+            builder.AddSimpleField(PathMarkerField, typeof(string));
+            return builder.Finish();
+        }
+
+        /// <summary>Marks a kept PathOfTravel as created by this tool for a room. Comments parameter if present, writable and empty;
+        /// otherwise Extensible Storage. Returns "Comments", "ExtensibleStorage" or "Failed".</summary>
+        private static string MarkEgressPath(PathOfTravel path, long roomIdValue)
+        {
+            string marker = PathMarkerPrefix + roomIdValue;
+            try
+            {
+                Parameter? c = path.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS);
+                if (c != null && !c.IsReadOnly && c.StorageType == StorageType.String && string.IsNullOrEmpty(c.AsString()))
+                {
+                    if (c.Set(marker))
+                        return "Comments";
+                }
+            }
+            catch
+            {
+                // fall through to Extensible Storage
+            }
+
+            try
+            {
+                Schema schema = GetOrCreatePathMarkerSchema();
+                Entity entity = new Entity(schema);
+                entity.Set(schema.GetField(PathMarkerField), marker);
+                path.SetEntity(entity);
+                return "ExtensibleStorage";
+            }
+            catch
+            {
+                return "Failed";
+            }
+        }
+
+        /// <summary>The room id recorded by MarkEgressPath, or null when the path carries no marker of this tool.</summary>
+        private static long? ReadEgressPathMarkerRoomId(PathOfTravel path)
+        {
+            string? marker = null;
+            try
+            {
+                string? comment = path.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString();
+                if (!string.IsNullOrEmpty(comment) && comment!.StartsWith(PathMarkerPrefix, StringComparison.Ordinal))
+                    marker = comment;
+            }
+            catch { /* ignore */ }
+
+            if (marker == null)
+            {
+                try
+                {
+                    Schema schema = GetOrCreatePathMarkerSchema();
+                    Entity entity = path.GetEntity(schema);
+                    if (entity != null && entity.IsValid())
+                        marker = entity.Get<string>(schema.GetField(PathMarkerField));
+                }
+                catch { /* ignore */ }
+            }
+
+            if (marker != null && marker.StartsWith(PathMarkerPrefix, StringComparison.Ordinal)
+                && long.TryParse(marker.Substring(PathMarkerPrefix.Length), out long id))
+                return id;
+            return null;
+        }
+
         public const string DiagnosticComplianceText = "診斷模式（非有效檢核）";
 
         /// <summary>Formats a length (internal feet) with the document's own project units (the same units the schedule uses).</summary>
@@ -650,9 +740,11 @@ namespace RevitMCP.Core
             bool createBarriers = parameters["createBarriers"]?.Value<bool>() ?? true;
             // deviation from source (2026-12-09 live-test fix): clearPreviousResults input
             bool clearPreviousResults = parameters["clearPreviousResults"]?.Value<bool>() ?? false;
+            // deviation from source (2026-12-09 live-test fix 2): opt-in removal of UNMARKED paths in the audit view
+            bool removeUnmarkedPathsInAuditView = parameters["removeUnmarkedPathsInAuditView"]?.Value<bool>() ?? false;
 
             return ExecuteEgressAudit(doc, roomIds, exitDoorIds, maxAllowedMeters, dimensionSegments, occupancyCategory,
-                exitSideRoomIds, interiorCheck, createBarriers, clearPreviousResults);
+                exitSideRoomIds, interiorCheck, createBarriers, clearPreviousResults, removeUnmarkedPathsInAuditView);
         }
 
         /// <summary>
@@ -668,7 +760,8 @@ namespace RevitMCP.Core
             IList<long>? exitSideRoomIds = null,
             string interiorCheck = "strict",
             bool createBarriers = true,
-            bool clearPreviousResults = false)
+            bool clearPreviousResults = false,
+            bool removeUnmarkedPathsInAuditView = false)
         {
             if (doc == null)
                 throw new ArgumentNullException(nameof(doc));
@@ -800,6 +893,9 @@ namespace RevitMCP.Core
             List<Room> previousOutside = FindRoomsWithPreviousResults(doc, auditedRoomIdSet);
             int clearZeroFallbackCount = 0;
             var removedPreviousPaths = new List<RemovedPathsInView>();
+            var removedUnmarkedInAudit = new List<RemovedPathsInView>();
+            int unmarkedLeftInAudit = 0;
+            var markerStorageCounts = new Dictionary<string, int> { { "Comments", 0 }, { "ExtensibleStorage", 0 }, { "Failed", 0 } };
             object? scheduleRebuildInfo = null;
             string scheduleFilterDescription = "（未重建明細表）";
 
@@ -843,7 +939,11 @@ namespace RevitMCP.Core
                                     cleanupTargets.Add(stale);
                                 }
                             }
-                            removedPreviousPaths = CleanupPreviousRoomAuditElements(doc, primaryViewPlan, cleanupTargets, primaryElevation);
+                            CleanupResult cleanup = CleanupPreviousRoomAuditElements(
+                                doc, primaryViewPlan, cleanupTargets, primaryElevation, removeUnmarkedPathsInAuditView);
+                            removedPreviousPaths = cleanup.RemovedMarked;
+                            removedUnmarkedInAudit = cleanup.RemovedUnmarkedInAuditView;
+                            unmarkedLeftInAudit = cleanup.UnmarkedLeftInAuditView;
                             tempBarrierWallIds = CreateTemporaryExteriorDoorBarriers(
                                 doc,
                                 primaryViewPlan,
@@ -1220,6 +1320,9 @@ namespace RevitMCP.Core
                             }
                             viewPlan.SetElementOverrides(worstBestPath.Path.Id, ogs);
 
+                            // deviation from source (2026-12-09 live-test fix 2): mark the kept path as created by this tool for this room
+                            markerStorageCounts[MarkEgressPath(worstBestPath.Path, rawRoomId)]++;
+
                             ElementId? createdTagId = TryCreatePathMidpointTag(doc, viewPlan, worstBestPath.Path);
 
                             // 6. 針對逃生路徑每個轉折線段（>= 10cm）建立 Revit 原生線性尺寸標註
@@ -1390,6 +1493,10 @@ namespace RevitMCP.Core
             List<object> removedPathsReport = rolledBack
                 ? new List<object>()
                 : removedPreviousPaths.Select(x => (object)new { ViewId = x.ViewId, ViewName = x.ViewName, Count = x.Count, TagCount = x.TagCount }).ToList();
+            Func<List<RemovedPathsInView>, List<object>> viewReport = l => l
+                .Select(x => (object)new { ViewId = x.ViewId, ViewName = x.ViewName, Count = x.Count, TagCount = x.TagCount }).ToList();
+            List<object> removedUnmarkedReport = rolledBack ? new List<object>() : viewReport(removedUnmarkedInAudit);
+            List<object>? unmarkedWouldHaveRemoved = rolledBack && removedUnmarkedInAudit.Count > 0 ? viewReport(removedUnmarkedInAudit) : null;
             List<object>? wouldHaveRemoved = rolledBack && removedPreviousPaths.Count > 0
                 ? removedPreviousPaths.Select(x => (object)new { ViewId = x.ViewId, ViewName = x.ViewName, Count = x.Count, TagCount = x.TagCount }).ToList()
                 : null;
@@ -1440,6 +1547,14 @@ namespace RevitMCP.Core
                     ? "本次已回復，舊路徑實際未刪除；若未回復將會移除的路徑記於 PathsThatWouldHaveBeenRemoved。"
                     : null,
                 PathsThatWouldHaveBeenRemoved = wouldHaveRemoved,
+                RemovedPreviousPathsScopeNote = "只刪除由本工具建立並標記的 PathOfTravel（標記含房間 ID）；未標記的路徑（含使用者手繪、範例模型原有、舊版工具建立者）在任何樓層、任何視圖都不會被刪除，除非 removeUnmarkedPathsInAuditView=true（且僅限檢核視圖）。",
+                RemovedUnmarkedPathsInAuditView = removedUnmarkedReport,
+                UnmarkedPathsThatWouldHaveBeenRemovedInAuditView = unmarkedWouldHaveRemoved,
+                UnmarkedPathsLeftInAuditView = rolledBack ? 0 : unmarkedLeftInAudit,
+                UnmarkedPathsLeftNote = !rolledBack && unmarkedLeftInAudit > 0
+                    ? "檢核視圖中有未標記、起點位於目標房間的 PathOfTravel 未被刪除（可能是舊版工具建立或手繪），畫面上可能看到重複路徑；確認可刪除時以 removeUnmarkedPathsInAuditView=true 重跑。"
+                    : null,
+                PathMarkerStorage = markerStorageCounts,
                 ExitDoors = exitTargets.Select(t => new
                 {
                     DoorId = t.DoorId,
@@ -1727,28 +1842,30 @@ namespace RevitMCP.Core
 
         /// <summary>
         /// 清理受檢房間先前留下的舊 PathOfTravel（及其標籤）與轉折線段標註輔助線，避免重複執行時殘留舊路徑。
-        /// deviation from source (2026-12-09 live-test fix): previous paths whose start lies in a target room are now removed in
-        /// ALL views of the document (together with the tags attached to them), not only the audit view. Dimensions and
-        /// detail-line ticks are still removed only in the audit view (proximity rule unchanged); other views never lose them.
-        /// Returns one entry per view that lost paths.
+        /// deviation from source (2026-12-09 live-test fix 2): ONLY paths carrying this tool's marker (see MarkEgressPath) whose marker
+        /// room id is a target room are deleted, in ALL views. The earlier geometric "start point inside a target room" test is gone from
+        /// the decision for marked/other-view paths: it used the target room's own level elevation instead of the path's, so stacked
+        /// levels matched and pre-existing life-safety paths of the sample model were deleted. Unmarked paths are never deleted, except
+        /// (opt-in removeUnmarkedInAuditView) unmarked paths owned by the audit view itself that start in a target room on the audit level.
+        /// Dimension / tick proximity cleanup (audit view only) keys off the vertices of the paths actually being deleted.
         /// </summary>
-        private static List<RemovedPathsInView> CleanupPreviousRoomAuditElements(
+        private static CleanupResult CleanupPreviousRoomAuditElements(
             Document doc,
             ViewPlan viewPlan,
             IList<Room> targetRooms,
-            double planElevation)
+            double planElevation,
+            bool removeUnmarkedInAuditView)
         {
-            var removed = new List<RemovedPathsInView>();
+            var result = new CleanupResult();
+            var removed = result.RemovedMarked;
             if (targetRooms == null || targetRooms.Count == 0)
-                return removed;
+                return result;
 
-            // each target room is tested at its own level elevation (+2 ft); falls back to the audit plane elevation
-            var roomTestZ = new List<(Room Room, double Z)>();
-            foreach (Room r in targetRooms)
-            {
-                double elev = (doc.GetElement(r.LevelId) as Level)?.Elevation ?? planElevation;
-                roomTestZ.Add((r, elev + 2.0));
-            }
+            var targetRoomIds = new HashSet<long>(targetRooms.Select(r => (long)r.Id.GetIdValue()));
+            // unmarked-path geometric test (audit view only): rooms on the audit view's own level, tested at that level's elevation
+            ElementId auditLevelId = viewPlan.GenLevel?.Id ?? ElementId.InvalidElementId;
+            List<Room> auditLevelRooms = targetRooms.Where(r => r.LevelId == auditLevelId).ToList();
+            double auditTestZ = planElevation + 2.0;
 
             var existingPaths = new FilteredElementCollector(doc)
                 .OfClass(typeof(PathOfTravel))
@@ -1756,33 +1873,47 @@ namespace RevitMCP.Core
                 .ToList();
 
             if (existingPaths.Count == 0)
-                return removed;
+                return result;
 
-            var endpointsToClean = new List<XYZ>();                       // audit view only (dimension / tick proximity cleanup)
-            var pathsToDelete = new List<(ElementId PathId, ElementId ViewId)>();
+            var endpointsToClean = new List<XYZ>();                       // audit view only, from paths actually being deleted
+            var pathsToDelete = new List<(ElementId PathId, ElementId ViewId, bool Unmarked)>();
 
             foreach (PathOfTravel oldPath in existingPaths)
             {
                 if (oldPath == null || !oldPath.IsValidObject)
                     continue;
 
-                XYZ pathStart = oldPath.PathStart;
-                bool belongsToTargetRoom = roomTestZ.Any(rz =>
-                {
-                    try
-                    {
-                        return rz.Room.IsPointInRoom(new XYZ(pathStart.X, pathStart.Y, rz.Z));
-                    }
-                    catch
-                    {
-                        return false;
-                    }
-                });
-
-                if (!belongsToTargetRoom)
-                    continue;
-
                 ElementId ownerViewId = oldPath.OwnerViewId;
+                long? markerRoom = ReadEgressPathMarkerRoomId(oldPath);
+                bool unmarked = markerRoom == null;
+
+                if (!unmarked)
+                {
+                    if (!targetRoomIds.Contains(markerRoom!.Value))
+                        continue;
+                }
+                else
+                {
+                    // unmarked: never touched unless opt-in AND owned by the audit view AND starting in a target room on its level
+                    if (ownerViewId != viewPlan.Id)
+                        continue;
+
+                    XYZ ps = oldPath.PathStart;
+                    bool startsInTarget = auditLevelRooms.Any(r =>
+                    {
+                        try { return r.IsPointInRoom(new XYZ(ps.X, ps.Y, auditTestZ)); }
+                        catch { return false; }
+                    });
+                    if (!startsInTarget)
+                        continue;
+
+                    if (!removeUnmarkedInAuditView)
+                    {
+                        result.UnmarkedLeftInAuditView++;
+                        continue;
+                    }
+                }
+
                 if (ownerViewId == viewPlan.Id)
                 {
                     IList<Curve>? curves = oldPath.GetCurves();
@@ -1798,7 +1929,7 @@ namespace RevitMCP.Core
                     }
                 }
 
-                pathsToDelete.Add((oldPath.Id, ownerViewId));
+                pathsToDelete.Add((oldPath.Id, ownerViewId, unmarked));
             }
 
             if (endpointsToClean.Count > 0)
@@ -1861,7 +1992,7 @@ namespace RevitMCP.Core
             }
 
             // 各視圖：先刪除掛在待刪路徑上的標籤，再刪除路徑本身
-            foreach (var viewGroup in pathsToDelete.GroupBy(x => x.ViewId.GetIdValue()))
+            foreach (var viewGroup in pathsToDelete.GroupBy(x => new { V = (long)x.ViewId.GetIdValue(), x.Unmarked }))
             {
                 ElementId viewId = viewGroup.First().ViewId;
                 var pathIdSet = new HashSet<long>(viewGroup.Select(x => (long)x.PathId.GetIdValue()));
@@ -1917,7 +2048,7 @@ namespace RevitMCP.Core
 
                 if (deletedPaths > 0)
                 {
-                    removed.Add(new RemovedPathsInView
+                    (viewGroup.Key.Unmarked ? result.RemovedUnmarkedInAuditView : removed).Add(new RemovedPathsInView
                     {
                         ViewId = viewId == ElementId.InvalidElementId ? (long?)null : viewId.GetIdValue(),
                         ViewName = viewId == ElementId.InvalidElementId ? null : doc.GetElement(viewId)?.Name,
@@ -1927,7 +2058,7 @@ namespace RevitMCP.Core
                 }
             }
 
-            return removed;
+            return result;
         }
 
         /// <summary>
