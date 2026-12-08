@@ -1093,6 +1093,30 @@ namespace RevitMCP.Core
                         result = RfaCreateReferenceLine(parameters);
                         break;
 
+                    // 剖面尺寸標註／踏板編號照另一張圖重做，見 Commands/CommandExecutor.StairAnnotations.cs
+                    case "get_view_dimension_references":
+                        result = GetViewDimensionReferences(parameters);
+                        break;
+                    case "get_linked_stairs":
+                        result = GetLinkedStairs(parameters);
+                        break;
+                    case "get_element_faces_in_view":
+                        result = GetElementFacesInView(parameters);
+                        break;
+                    case "create_dimensions_from_references":
+                        result = CreateDimensionsFromReferences(parameters);
+                        break;
+                    case "create_stair_tread_numbers":
+                        result = CreateStairTreadNumbers(parameters);
+                        break;
+                    // 新建圖紙並放視圖（可照範本圖紙），見 Commands/CommandExecutor.SheetCreate.cs
+                    case "create_sheet_with_views":
+                        result = CreateSheetWithViews(parameters);
+                        break;
+                    case "set_viewport_title_position":
+                        result = SetViewportTitlePosition(parameters);
+                        break;
+
                     default:
                         throw new NotImplementedException($"未實作的命令: {request.CommandName}");
                 }
