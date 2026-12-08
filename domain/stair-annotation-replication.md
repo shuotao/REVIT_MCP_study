@@ -43,7 +43,7 @@ metadata:
 
 ### 3.1 `get_view_dimension_references`（只讀）
 
-輸入 `viewId`。回傳（`StairAnnotations.cs:282–436`）：
+輸入 `viewId`，另有分頁參數：`limit`（預設 20，0＝不限，負數報錯）、`offset`（預設 0）、`dimensionIds`（只取指定標註）、`summaryOnly`（true＝每個標註只回 id、類型名、`segmentCount`、`totalValueMm`、`referenceCount`、`referencedElements`〔元件 id／類別／是否連結〕，不含幾何與 stable，編號系統省略參數清單）。回應一律有 `dimensionCount`（總數）、`returnedCount`、`offset`、`truncated`，被截斷時有 `nextOffset`。**行為變更**：舊版一次回全部（93 個標註約 28 萬字元會被客戶端截斷），現在預設只回前 20 個；**先用 `summaryOnly:true` 看全貌，再用 `dimensionIds` 或翻頁（`offset=nextOffset`）取需要的完整內容**。完整模式每個標註的內容未刪減。回傳：
 - `frame`（right／up 向量與 `viewPlaneWMm`）、`crop`（裁剪框在 u/v/w 的範圍；裁剪未啟用為 null）。
 - `dimensions`：視圖中屬於該視圖的每個尺寸標註——id、標註類型、`shape`、標註線（`origin` 與 `direction`，視圖座標）、`segments`（各段 `value` mm、`valueString`、`origin`、`textPosition`、`leaderEnd`、覆寫文字、前後綴）、`references`。
 - 每個 `reference`：`stable`（參考字串）、`linked`、`linkInstanceId`、`elementId`、`category`、`className`、`name`、`typeName`、`levelName`、`stairsId`（所屬樓梯）、`refType`、`geometry`（`kind` 為 Level／Grid／PlanarFace／Face／Edge／Curve／ReferencePlane；PlanarFace 含 `axis`（U／V／W／other）、`normal`、`u` 或 `v`、`posAlongDim`、`extent`）。
@@ -53,7 +53,7 @@ metadata:
 
 ### 3.2 `get_linked_stairs`（只讀）
 
-輸入 `viewId`（選填）、`linkInstanceId`（選填）。回傳（`:442–555`）：
+輸入 `viewId`（選填）、`linkInstanceId`（選填）、`stairIds`（只取指定樓梯）、`includePaths`（預設 false，梯跑 `path` 起訖點只在要求時回）、`limit`（預設 20，0＝不限）、`offset`。回應一律有真實總數 `count`、`returnedCount`、`truncated`，被截斷時有 `nextOffset`——**行為變更**：舊版一次回全部（26 座約 65 KB），現在預設前 20 座，請照 `nextOffset` 翻頁或用 `stairIds` 取特定樓梯。回傳：
 - 每座樓梯：所屬連結（`linkInstanceId`、`linkName`；主模型為 null）、id、類型名、底／頂樓層、底／頂高程 mm、級數、級高、級深（mm）、`multistoryStairsId`、`runs`（id、級數 `risers`／`treads`、起訖高程、是否以豎板起迄、`widthMm`、`path` 起訖點）、`landings`（id、高程、`thicknessMm`）。
 - **有 `viewId`**：位置以視圖座標給 `box`（樓梯）與各梯跑／平台的 `box`、`path`；且若視圖**裁剪框啟用**，只列與裁剪範圍在 u/v 上重疊（容許 1 mm）的樓梯（`:447、:476`）。裁剪框未啟用則不篩選。
 - **沒有 `viewId`**：沒有視圖座標，`box`、`path` 為 null，**只有 `worldBox`**（世界座標 mm，取整數）（`:465、:537–541`）。
@@ -64,6 +64,8 @@ metadata:
 輸入 `viewId`、`elementId`（連結模型時填連結模型裡的 ID）、`linkInstanceId`（選填）、`axis`（U／V／other，選填）、`withinCrop`（預設 true）、`includeEdges`（預設 false）。回傳（`:561–690`）：
 - 元件在視圖裡「看起來是一條線」的**平面**（`PlanarFace` 且法向與視線方向近乎垂直，`|n·視線| ≤ 0.01`，`:624`）：`axis`（U＝法向沿視圖左右、在圖上是直立線；V＝法向沿上下、在圖上是水平線）、`pos`（mm）、`normal`、`extent`、`areaM2`、`stable`；依 axis、pos 排序。
 - 沒有 Reference 的面不列，數量記在 `skippedNoReference`（`:629`）。
+- `diagnostics`：`geometryObjects`、`solidsFound`、`emptySolids`、`geometryInstances`、`facesExamined`、`skippedNonPlanar`、`skippedByOrientation`、`skippedByAxisFilter`、`skippedOutsideCrop`、`skippedNoReference`、`cropApplied`——結果為 0 個面時據此判斷原因。
+- **梯跑／平台單獨查常回 0 面**（實測：梯跑 id 0 面，所屬樓梯元件 181 面；單從程式碼無法確定原因，需 live Revit 才能釐清）。此時回應有繁中 `hint`，內含所屬樓梯 id（`stairsId`），請改對樓梯元件呼叫本工具。
 - `includeEdges:true` 才另外列「沿視線方向、在剖面上看成一點的邊」（`:649`）。
 - 元件是 **Level** 或 **Grid** 時直接回傳它本身的參考（`datum`，含 `stable`），不列面（`:590–606`）。
 - 幾何取得：主模型元件以該視圖取幾何（`Options.View = view`）；連結模型元件改用視圖的細節層級（`Undefined` 時用 Fine）（`:608–610`）。只走訪實體（Solid）與其內嵌的 GeometryInstance（`:659–673`）。
@@ -95,9 +97,9 @@ metadata:
 
 **Step 0：錨定狀態。** 先 `get_active_view`（必要時 `get_all_views`）確認來源視圖與目標視圖的 ID。不要沿用上一輪的視圖 ID。
 
-**Step 1：讀來源標註。** `get_view_dimension_references(來源 viewId)`。整理成表：每個標註 → 它參考的元件（`category`／`className`／`stairsId`／`levelName`）、參考的面（`geometry.axis` 與 `geometry.u`（axis=U 時）或 `geometry.v`（axis=V 時））、標註線位置、各段數值與文字位置；以及每個踏板編號（`numberedElementId`、`referenceOption`、參數）。把「這個標註在量什麼」用語意描述（例如「某梯跑起點到平台面的水平距離」），而不是只記 ID。
+**Step 1：讀來源標註。** 先 `get_view_dimension_references(來源 viewId, summaryOnly:true)` 看全貌（標註很多時預設只回前 20 個，依 `truncated`／`nextOffset` 翻頁），再對需要的標註用 `dimensionIds`（或 `limit`／`offset`）取完整參考。整理成表：每個標註 → 它參考的元件（`category`／`className`／`stairsId`／`levelName`）、參考的面（`geometry.axis` 與 `geometry.u`（axis=U 時）或 `geometry.v`（axis=V 時））、標註線位置、各段數值與文字位置；以及每個踏板編號（`numberedElementId`、`referenceOption`、參數）。把「這個標註在量什麼」用語意描述（例如「某梯跑起點到平台面的水平距離」），而不是只記 ID。
 
-**Step 2：找目標樓梯。** `get_linked_stairs(目標 viewId[, linkInstanceId])`。依樓層、級數、位置挑出目標樓梯，記下它的 `linkInstanceId`、梯跑 `runs[].id`、平台 `landings[].id`。若樓梯在連結模型且回報「尚未載入」，請使用者先載入連結，不要繞過。
+**Step 2：找目標樓梯。** `get_linked_stairs(目標 viewId[, linkInstanceId])`（預設只回前 20 座且不含梯跑路徑；`truncated` 為 true 時用 `nextOffset` 翻頁，要路徑才加 `includePaths:true`）。依樓層、級數、位置挑出目標樓梯，記下它的 `linkInstanceId`、梯跑 `runs[].id`、平台 `landings[].id`。若樓梯在連結模型且回報「尚未載入」，請使用者先載入連結，不要繞過。
 
 **Step 3：取目標元件的面。** 對每個來源標註所參考的元件，找到目標樓梯上的對應元件（梯跑↔梯跑、平台↔平台、樓板、牆、柱…），呼叫 `get_element_faces_in_view(目標 viewId, elementId, linkInstanceId)`，把來源參考的 `geometry.u/v` 與目標面的 `pos` 比對（同一 axis；相對來源的偏移，通常樓層高差會造成 v 位移），挑出對應的面，取其 `stable`。
 - **非樓梯元件的 ID**（樓板、牆、梁、柱）：五支工具只列舉樓梯、梯跑與平台（`get_linked_stairs`，只收 `OST_Stairs`，`:471`），不會列出這些元件。連結模型用 `query_linked_elements`（`linkInstanceId`＋`category`，品類名稱如 Walls、StructuralFraming）；主模型用 `query_elements_with_filter`（`category` 為內部名稱，可加 `viewId`；欄位名稱需先用 `get_category_fields`），或請使用者在目標視圖點選後用 `get_selected_elements`（無參數）。來源參考的 `category`／`levelName` 用來決定查哪一類、哪一層。

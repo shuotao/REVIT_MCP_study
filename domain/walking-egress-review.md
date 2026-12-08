@@ -2,7 +2,7 @@
 name: walking-egress-review
 description: "依台灣《建築技術規則》建築設計施工編第 93 條自動執行房間避難步行距離法規檢核、視覺化逃生路徑標註、於 Revit 專案自動建立「避難步行距離檢討表」明細表（不直接排版至檢討樓層圖紙上），並於指定圖紙建立建築執照標準法規說明文字。觸發條件：步行距離、避難步行距離、第93條、逃生距離、避難路徑檢核、walking egress review、egress audit、PathOfTravel。"
 metadata:
-  version: "1.6"
+  version: "1.7"
   updated: "2026-12-08"
   created: "2026-10-22"
   references:
@@ -27,6 +27,35 @@ metadata:
 > 與貢獻者原本「一般居室預設 50 m」的做法不一致；對辦公場所而言 50 m 比參考檔寬鬆，可能造成誤判合格。因此本 SOP 不設預設值，上限一律須由使用者確認。
 > **這兩支工具會刪除既有元素**（詳見 Step 3 / Step 4 的「會刪除」清單），請先在檔案副本上執行。
 > 工具回傳為原始 JSON（`Results[]`、`CandidateExits` 等），沒有格式化報告，也沒有外部報告頁面。
+> 2026-12-08 於 Revit 2025（Autodesk 範例模型）首次實機執行：所有房間皆算不出路徑（含直接連到出口門的走廊），因此新增 `ErrorCode` / `Diagnostics` / 全失敗回復等修改（見下方「前置條件」與「失敗時怎麼看 Diagnostics」）；修正後尚未再次實機驗證。
+
+## 前置條件（執行 `audit_room_egress` 之前）
+
+1. **路徑上每一個空間（含走廊）都要有放置並封閉的 Room**，且 Room 的階段（Phase）與檢核平面視圖顯示的階段一致。工具以檢核視圖的 `VIEW_PHASE` 查詢房間；沒有 Room 的走廊會被判為「室外」，所有路徑都會被「全程室內」檢核剔除。
+2. 作用中視圖（或該樓層第一個符合的視圖）必須是**非樣板的樓層平面**，位於房間所在樓層；視圖若啟用裁剪（Crop），裁剪範圍必須涵蓋整條路線（起點、出口點都在裁剪內）。工具不再退用其他樓層的作用中視圖，找不到同層平面即回報 `NO_FLOOR_PLAN`。
+3. 避難出口門必須宿主在該樓層（`Level` 與檢核視圖相同）；非同層的門不會被納入臨時阻斷牆處理。
+4. 出口門兩側都有房間時（例如走廊與安全梯），工具以「路徑側」房間內的點為終點：優先 `exitSideRoomIds`，其次 `roomIds` 內的房間，再其次面積較大者；結果記在 `Diagnostics.ExitTargets[]`。無法判定時請用 `exitSideRoomIds` 明確指定走廊等路徑側房間。
+
+## 失敗時怎麼看 Diagnostics
+
+失敗的房間會帶 `ErrorCode`、`Error` 與 `Diagnostics`；頂層 `Diagnostics` 含 `View`、`ExitTargets`、`Barriers`、`PrepTransactionStatus`。**先讀這些再決定下一步，不要盲目重試。** 全部房間失敗時整組 TransactionGroup 會回復（`RolledBack: true`），模型不變。
+
+| ErrorCode | 可能原因 | 下一步 |
+|---|---|---|
+| `ROOM_NOT_FOUND` / `ROOM_NOT_ENCLOSED` | roomIds 錯誤，或房間未封閉、面積為 0 | 重新用 `get_rooms_by_level` 取得有效房間 |
+| `NO_FLOOR_PLAN` | 找不到與房間同層的非樣板平面視圖 | 建立或切換到該樓層平面視圖 |
+| `NO_START_POINTS` | 房間邊界取不到，或所有內縮頂點都不在房間內（看 `StartPoints.VerticesRejectedByInRoomTest`、`Source`） | 檢查房間是否封閉、房間階段是否與視圖階段一致 |
+| `CREATE_MAPPED_EXCEPTION` | `CreateMapped` 擲出例外（視圖裁剪被分割、範圍過大、幾何過多） | 看 `CreateMapped.Exception`；改用未分割裁剪的視圖或縮小範圍 |
+| `CREATE_MAPPED_NULL` | Revit 回傳 null：視圖啟用裁剪且起點或終點在裁剪外，或起訖點過近 | 看 `View.CropActive`、`ExitTargets` 的座標；擴大或關閉裁剪 |
+| `CREATE_MAPPED_EMPTY` | 回傳 0 條路徑 | 看 `CreateMapped.StatusCounts` |
+| `ALL_PATHS_INVALID` | 回傳的路徑全為 null／失效或長度 0（`NullOrInvalidCount`、`ZeroLengthCount`），狀態常為 `NoPathOfTravel` | 起點或出口點可能被牆封閉；檢查 `ExitTargets` 的 `Branch` 與 `RoomIdAtTarget`（`rawCenter` 或 null 表示終點不在路徑側房間內） |
+| `ALL_REJECTED_INTERIOR` | 路徑存在，但取樣點被判定不在室內 | 看 `InteriorCheck.FirstRejections`：`RoomFoundAtSample=false` 通常是走廊沒有 Room 或階段不符；距最近允許門中心很近則可能是門檻處理問題 |
+
+診斷開關（非正式檢核用，結果不是有效審查）：`interiorCheck: "off"` 不剔除室內檢核失敗的路徑但仍回報條數與取樣點；`createBarriers: false` 不建立臨時阻斷牆。使用任一者時回傳帶 `DiagnosticMode: true`。
+
+`CandidateExits[].CoveredVertices` 的意義：`CreateMapped` 對「每個起點 × 每個出口」各算一條路徑，因此它是「至少有一條通過全程室內檢核的路徑可到達該出口的內縮起點數」，`TotalVertices` 為內縮後的起點總數（不是原始邊界頂點數，也不代表每個起點只連最近出口）。
+
+---
 
 ## Role: Revit 建築法規自動化檢核專家 (Taiwan Building Code Egress Auditor)
 
@@ -69,11 +98,13 @@ metadata:
   - 回傳 `CandidateExits`（各候選出口距離比選明細，`IsNearest` 標示採用者）與 `ExitDoors[].AssignedRoomCount`（各出口被擇為最近出口的空間數）。
 - `maxAllowedMeters`: Step 2 判定之法規上限公尺數
 - `dimensionSegments`: （選填，預設 `true`）自動於逃生路徑每個轉折線段（長度 `>= 10cm`）上建立 Revit 原生線性尺寸標註（`Dimension`），極短轉折碎線段（`< 10cm`）仍計入總長但不單獨標註尺寸以維持圖面整潔。
+- `exitSideRoomIds`: （選填）位於避難路徑側的房間 ElementId（例如走廊），出口門兩側都有房間時用來指定路徑側。
+- `interiorCheck` / `createBarriers`: （選填，**診斷開關，不可用於正式審查**）見「失敗時怎麼看 Diagnostics」。
 - `occupancyCategory`: （選填）Step 2 判定之法規適用類組與構造別說明文字（例如 `"辦公場所（主要構造：防火構造）"`；類組代碼與條款須由使用者確認後再填，不可自行配對），將寫入檢討結果的「法規適用類組」欄位。
 - **全程室內尋路保障機制（三道防線）**：
-  1. **出口門目標點向室內側內縮**：自動依門扇方向與 `doc.GetRoomAtPoint` 將逃生終點鎖定於室內空間側，防止路徑由建築物外皮接近。
+  1. **出口門目標點向室內側內縮**：自動依門扇方向與 `doc.GetRoomAtPoint(point, 檢核視圖階段)` 將逃生終點鎖定於室內空間側（兩側皆有房間時取路徑側房間內的偏移點），防止路徑由建築物外皮接近。
   2. **非目標建築外門計算期臨時阻斷**：自動識別樓層中非屬 `exitDoorIds` 之建築外門（含帷幕牆外門），於 `PathOfTravel.CreateMapped` 計算期間在室外側建立臨時 U 型阻斷牆（算完立即清除），強制尋路引擎 100% 沿室內走廊與室內門行進，不會穿出中庭或室外空地。
-  3. **路徑線段全程室內幾何檢核**：對每條候選路徑線段進行 `doc.GetRoomAtPoint` 連續取樣驗證，自動剔除任何跨越建築外部無效區段之路徑。
+  3. **路徑線段全程室內幾何檢核**：對每條候選路徑線段進行 `doc.GetRoomAtPoint(point, 檢核視圖階段)` 連續取樣驗證，自動剔除任何跨越建築外部無效區段之路徑。
 
 等待 C# 端回傳每個房間的實測最遠距離（`ActualDistanceMeters`）、各轉折線段長度陣列（`SegmentLengthsMeters`）、新建轉折尺寸標註 ID（`SegmentDimensionIds`）、對應出口（`TargetExit`）、合格狀態（`IsCompliant`）、自動建立於 Revit 專案明細表清單中的「避難步行距離檢討表」明細表 ID（`ScheduleId`，**僅建立為 Revit 的 `ViewSchedule` 明細表，不直接排版放置到檢討樓層的圖紙上**）。
 

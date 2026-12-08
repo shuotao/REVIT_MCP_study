@@ -13,7 +13,7 @@ export const sheetCreateTools: Tool[] = [
             "每個視圖依名稱自動對應範本上的視埠（去掉結尾數字與括號內容後相同、且視圖類型相同，例如「樓梯_A-A'剖面1」對「樓梯_A-A'剖面」、「樓梯_3D模擬(2F)」對「樓梯_3D模擬」），" +
             "放在同一個中心位置並套同一個視埠類型與標題位置；也可用 likeViewId 指定對應哪個範本視圖、用 centerMm 直接給圖紙座標。" +
             "沒有範本 → 用 titleBlockTypeId（不填＝專案裡最常用的圖框，可用 get_titleblocks 查），視圖在圖框內（右側 20% 留給標題欄）自動排成格狀，之後可用 position_viewports_on_sheet 微調。" +
-            "建議先 dryRun:true 看對應與位置給使用者確認。一個視圖只能放在一張圖紙上（已在別張圖紙上的會略過並說明）。圖紙座標單位 mm。",
+            "建議先 dryRun:true 看對應與位置給使用者確認。一個視圖只能放在一張圖紙上（圖例可放多張；明細表不能用視埠放）。dryRun 會預測真實執行會不會略過：已在別張圖紙、樣板、明細表、清單內重複的視圖，problem 會寫原因（含所在圖紙編號），並回 wouldSkip／wouldPlace 數量；真實執行略過時也會說明是在哪張圖紙。圖紙座標單位 mm。",
         inputSchema: {
             type: "object",
             properties: {
@@ -54,7 +54,7 @@ export const sheetCreateTools: Tool[] = [
     {
         name: "set_viewport_title_position",
         description:
-            "讀或設定圖紙上某個視埠標題（視圖標題，含編號圈與名稱）的位置。不給 titleMm：只回報視埠框（box）與標題（title）在圖紙上的範圍（mm），不修改模型。" +
+            "讀或設定圖紙上某個視埠標題（視圖標題，含編號圈與名稱）的位置。不給 titleMm：只回報視埠框（box）與標題（title）在圖紙上的範圍（mm），不修改模型；回 hasTitle，視埠類型不顯示標題時 hasTitle=false、title=null 並附 note（沒有標題可回報）。給 titleMm 但視埠沒有標題時會回錯誤（沒有標題可移動）。" +
             "給 titleMm：把標題範圍的左下角移到這個圖紙座標（mm）。視埠本身不動。用途：標題疊到別的視圖、跑到圖紙外，或要對齊其他圖紙的標題位置。移完用 export_view_image 看圖紙確認。",
         inputSchema: {
             type: "object",

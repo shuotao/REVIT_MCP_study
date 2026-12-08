@@ -18,11 +18,16 @@ export const stairAnnotationTools: Tool[] = [
         name: "get_view_dimension_references",
         title: "讀取視圖尺寸標註參考",
         description:
-            "讀出一張視圖裡每個尺寸標註量的是哪些參考：連結模型或主模型的哪個元件（類別、名稱、所屬樓梯、樓層）、哪個面或邊、在視圖座標的位置（u/v mm），以及參考字串 stable、標註類型、標註線位置、各段數值與文字位置。也列出視圖裡的踏板／豎板編號（掛在哪個梯跑、參考位置 Left/Center/Right…、顯示規則、參數如起始編號）。只讀。用途：要把一張圖的標註照樣做到另一張圖之前，先看原本標了什麼。",
+            "讀出一張視圖裡每個尺寸標註量的是哪些參考：連結模型或主模型的哪個元件（類別、名稱、所屬樓梯、樓層）、哪個面或邊、在視圖座標的位置（u/v mm），以及參考字串 stable、標註類型、標註線位置、各段數值與文字位置。也列出視圖裡的踏板／豎板編號（掛在哪個梯跑、參考位置 Left/Center/Right…、顯示規則、參數如起始編號）。只讀。用途：要把一張圖的標註照樣做到另一張圖之前，先看原本標了什麼。" +
+            "回應可能很大（每個標註帶完整參考幾何，93 個標註約 28 萬字元），所以預設分頁：limit 預設 20（0＝不限、負數報錯）、offset 預設 0；一律回 dimensionCount（視圖內標註總數）、returnedCount、offset、truncated，被截斷時回 nextOffset，照著繼續翻頁。建議先用 summaryOnly:true 看全貌（每個標註只回 id、類型、段數、總值、參考到的元件 id／類別，不含幾何），再用 dimensionIds 取需要的完整內容。",
         inputSchema: {
             type: "object",
             properties: {
                 viewId: { type: "number", description: "視圖 Element ID" },
+                limit: { type: "integer", description: "一次最多回幾個標註（預設 20；0＝不限；負數會報錯）" },
+                offset: { type: "integer", description: "從第幾個標註開始（依標註 id 排序，預設 0）" },
+                dimensionIds: { type: "array", items: { type: "number" }, description: "只取這些標註 ID（選填）；分頁套用在篩選後的結果" },
+                summaryOnly: { type: "boolean", description: "true＝每個標註只回 id、類型名、段數、總值、參考到的元件 id／類別（不含幾何與 stable），編號系統也省略參數清單（預設 false）" },
             },
             required: ["viewId"],
         },
@@ -30,12 +35,17 @@ export const stairAnnotationTools: Tool[] = [
     {
         name: "get_linked_stairs",
         description:
-            "列出主模型與連結模型裡的樓梯（Revit 原生樓梯），每座附底／頂樓層、級數、級高、級深、範圍，以及梯跑（id、級數、起訖高程、寬度、路徑起訖點）與平台（id、高程、厚度）。給 viewId 時只列在該視圖裁剪範圍內的，位置用視圖座標（u/v/w mm）；不給 viewId 時沒有視圖座標，只回傳世界座標的 worldBox。linkInstanceId 找不到時回報錯誤。只讀。",
+            "列出主模型與連結模型裡的樓梯（Revit 原生樓梯），每座附底／頂樓層、級數、級高、級深、範圍，以及梯跑（id、級數、起訖高程、寬度、路徑起訖點）與平台（id、高程、厚度）。給 viewId 時只列在該視圖裁剪範圍內的，位置用視圖座標（u/v/w mm）；不給 viewId 時沒有視圖座標，只回傳世界座標的 worldBox。linkInstanceId 找不到時回報錯誤。只讀。" +
+            "回應預設分頁：limit 預設 20（0＝不限）、offset 預設 0；一律回真正總數 count、returnedCount、truncated，被截斷時回 nextOffset。梯跑路徑起訖點預設不回，要的話 includePaths:true。stairIds 可只取指定樓梯。",
         inputSchema: {
             type: "object",
             properties: {
                 viewId: { type: "number", description: "只列這張視圖裁剪範圍內的樓梯（選填）" },
                 linkInstanceId: { type: "number", description: "只看這個連結實體（選填；不填＝主模型＋所有已載入連結）" },
+                includePaths: { type: "boolean", description: "是否回梯跑路徑起訖點（預設 false）" },
+                limit: { type: "integer", description: "一次最多回幾座樓梯（預設 20；0＝不限；負數會報錯）" },
+                offset: { type: "integer", description: "從第幾座開始（預設 0）" },
+                stairIds: { type: "array", items: { type: "number" }, description: "只取這些樓梯 ID（選填）" },
             },
         },
     },
@@ -43,7 +53,7 @@ export const stairAnnotationTools: Tool[] = [
         name: "get_element_faces_in_view",
         title: "列出元件在視圖中的面",
         description:
-            "列出一個元件（主模型或連結模型，例如梯跑、平台、樓板、牆、柱）在某張剖面／立面裡看起來是一條線的平面：axis（U＝法向沿視圖左右、在圖上是直立線；V＝法向沿上下、在圖上是水平線）、位置 pos（mm）、範圍 extent、參考字串 stable（可直接給 create_dimensions_from_references）。元件是 Level／Grid 時回傳它本身的參考——但實測參考 Level 的尺寸標註在剖面上不會顯示，剖面要量樓層高度時改用該高程上看得見的實體面（梁頂、牆頂、樓板面）。只讀。",
+            "列出一個元件（主模型或連結模型，例如梯跑、平台、樓板、牆、柱）在某張剖面／立面裡看起來是一條線的平面：axis（U＝法向沿視圖左右、在圖上是直立線；V＝法向沿上下、在圖上是水平線）、位置 pos（mm）、範圍 extent、參考字串 stable（可直接給 create_dimensions_from_references）。回應含 diagnostics（找到幾個實體、檢查幾個面、各因什麼被略過：非平面／方向不對／不在裁剪範圍／沒有參考），0 個面時可據此判斷原因；梯跑／平台 0 個面時另有 hint 指向所屬樓梯元件（梯跑單獨取不到面，請改查所屬樓梯 stairsId）。元件是 Level／Grid 時回傳它本身的參考——但實測參考 Level 的尺寸標註在剖面上不會顯示，剖面要量樓層高度時改用該高程上看得見的實體面（梁頂、牆頂、樓板面）。只讀。",
         inputSchema: {
             type: "object",
             properties: {

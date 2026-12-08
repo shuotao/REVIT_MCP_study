@@ -56,6 +56,48 @@ namespace RevitMCP.Core
             public string Problem;
         }
 
+        /// <summary>
+        /// 回報這個視圖為什麼放不上圖紙（null＝可以放）。不建立任何東西；規則對齊真實執行時 Viewport.CanAddViewToSheet 會擋的情況。
+        /// 圖例（Legend）可放在多張圖紙；明細表不能用 Viewport 放（要用 ScheduleSheetInstance）。
+        /// </summary>
+        private static string AnnViewNotPlaceableReason(Document doc, View v, Dictionary<ElementId, string> placedOn, HashSet<ElementId> inThisRequest)
+        {
+            if (v.IsTemplate) return "這是視圖樣板，不能放上圖紙";
+            if (v is ViewSheet) return "這是圖紙本身，不能放進另一張圖紙";
+            if (v is ViewSchedule) return "明細表不能用視埠放（要用 ScheduleSheetInstance），這個工具不處理";
+            switch (v.ViewType)
+            {
+                case ViewType.DrawingSheet:
+                case ViewType.Schedule:
+                case ViewType.PanelSchedule:
+                case ViewType.ColumnSchedule:
+                case ViewType.ProjectBrowser:
+                case ViewType.SystemBrowser:
+                case ViewType.Internal:
+                case ViewType.Undefined:
+                case ViewType.Report:
+                case ViewType.CostReport:
+                case ViewType.LoadsReport:
+                    return $"這種視圖（{v.ViewType}）不能用視埠放上圖紙";
+            }
+            if (v.ViewType == ViewType.Legend) return null;
+            if (placedOn != null && placedOn.TryGetValue(v.Id, out string on)) return $"這個視圖已經在圖紙 {on} 上（一個視圖只能放在一張圖紙）";
+            if (inThisRequest != null && inThisRequest.Contains(v.Id)) return "這個視圖在本次清單中重複出現（只有第一個會放）";
+            return null;
+        }
+
+        private static Dictionary<ElementId, string> AnnViewPlacedOnSheets(Document doc)
+        {
+            var map = new Dictionary<ElementId, string>();
+            foreach (Viewport vp in new FilteredElementCollector(doc).OfClass(typeof(Viewport)).Cast<Viewport>())
+            {
+                if (map.ContainsKey(vp.ViewId)) continue;
+                var sh = doc.GetElement(vp.SheetId) as ViewSheet;
+                map[vp.ViewId] = sh == null ? "（未知）" : $"{sh.SheetNumber} {sh.Name}";
+            }
+            return map;
+        }
+
         private static bool AnnSetParam(Parameter tp, JToken value)
         {
             switch (tp.StorageType)
@@ -148,9 +190,21 @@ namespace RevitMCP.Core
 
             if (dryRun)
             {
+                // 純讀取：預測真實執行會不會略過（已在別張圖紙、不能用視埠放、清單內重複），不建立任何東西
+                var placedOn = AnnViewPlacedOnSheets(doc);
+                var seen = new HashSet<ElementId>();
+                foreach (var pi in plan)
+                {
+                    if (pi.View == null || pi.Problem != null) continue;
+                    string why = AnnViewNotPlaceableReason(doc, pi.View, placedOn, seen);
+                    if (why != null) pi.Problem = why;
+                    else seen.Add(pi.View.Id);
+                }
                 return new
                 {
                     dryRun = true,
+                    wouldSkip = plan.Count(i => i.View == null || i.Problem != null),
+                    wouldPlace = plan.Count(i => i.View != null && i.Problem == null),
                     number, name,
                     template = template == null ? null : $"{template.SheetNumber} {template.Name}",
                     titleBlockType = tbTypeName,
@@ -261,7 +315,8 @@ namespace RevitMCP.Core
                     }
                     if (!Viewport.CanAddViewToSheet(doc, sheet.Id, i.View.Id))
                     {
-                        results.Add(new { viewId = AnnId(i.View.Id), viewName = i.View.Name, status = "略過", reason = "不能放上這張圖紙（可能已經在別張圖紙上，或這種視圖不能用視埠放）" });
+                        string known = AnnViewNotPlaceableReason(doc, i.View, AnnViewPlacedOnSheets(doc), null);
+                        results.Add(new { viewId = AnnId(i.View.Id), viewName = i.View.Name, status = "略過", reason = known ?? "不能放上這張圖紙（Revit 拒絕，原因不明；可能這種視圖不能用視埠放）" });
                         continue;
                     }
                     Viewport vp = Viewport.Create(doc, sheet.Id, i.View.Id, i.Center);
@@ -332,18 +387,38 @@ namespace RevitMCP.Core
             IdType vpId = parameters["viewportId"]?.Value<IdType>() ?? 0;
             Viewport vp = doc.GetElement(vpId.ToElementId()) as Viewport ?? throw new Exception($"找不到視埠 ID: {vpId}");
 
-            object Ol(Outline o) => new { min = AnnMm(o.MinimumPoint), max = AnnMm(o.MaximumPoint) };
-            object Snapshot() => new
+            // 視埠類型不顯示標題時，GetLabelOutline 回傳沒初始化的空 Outline（min 約 +1e30、max 約 -1e30），
+            // 乘上 304.8 就變成 3.048e+32。用「min>max 或非有限／離譜大小」判斷標題是否存在。
+            bool ValidOutline(Outline o)
             {
-                box = Ol(vp.GetBoxOutline()),
-                title = Ol(vp.GetLabelOutline()),
-                labelLineLengthMm = Math.Round(vp.LabelLineLength * AnnFt, 2),
-            };
+                if (o == null) return false;
+                double[] v = { o.MinimumPoint.X, o.MinimumPoint.Y, o.MaximumPoint.X, o.MaximumPoint.Y };
+                foreach (double d in v) if (double.IsNaN(d) || double.IsInfinity(d) || Math.Abs(d) > 1e6) return false;
+                return o.MinimumPoint.X <= o.MaximumPoint.X && o.MinimumPoint.Y <= o.MaximumPoint.Y;
+            }
+            Outline SafeLabel() { try { return vp.GetLabelOutline(); } catch { return null; } }
+            object Ol(Outline o) => new { min = AnnMm(o.MinimumPoint), max = AnnMm(o.MaximumPoint) };
+            bool HasTitle() => ValidOutline(SafeLabel());
+            object Snapshot()
+            {
+                Outline lo = SafeLabel();
+                bool has = ValidOutline(lo);
+                return new
+                {
+                    box = Ol(vp.GetBoxOutline()),
+                    hasTitle = has,
+                    title = has ? Ol(lo) : null,
+                    labelLineLengthMm = Math.Round(vp.LabelLineLength * AnnFt, 2),
+                    note = has ? null : "這個視埠沒有可回報的標題（視埠類型可能設為不顯示標題）",
+                };
+            }
 
             var before = Snapshot();
             if (!(parameters["titleMm"] is JObject t))
                 return new { viewportId = AnnId(vp.Id), viewName = doc.GetElement(vp.ViewId)?.Name, before };
 
+            if (!HasTitle())
+                throw new Exception("這個視埠沒有可移動的標題（視埠類型可能設為不顯示標題），請先換成會顯示標題的視埠類型再移動");
             Outline lab = vp.GetLabelOutline();
             XYZ target = new XYZ(t["x"].Value<double>() / AnnFt, t["y"].Value<double>() / AnnFt, 0);
             XYZ delta = new XYZ(target.X - lab.MinimumPoint.X, target.Y - lab.MinimumPoint.Y, 0);

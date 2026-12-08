@@ -254,6 +254,36 @@ namespace RevitMCP.Core
             };
         }
 
+        /// <summary>讀分頁參數：limit（預設 20，0＝不限，負數報錯）、offset（預設 0，負數報錯）。</summary>
+        private static void AnnPaging(JObject parameters, out int limit, out int offset)
+        {
+            limit = parameters["limit"] == null || parameters["limit"].Type == JTokenType.Null ? 20 : parameters["limit"].Value<int>();
+            offset = parameters["offset"] == null || parameters["offset"].Type == JTokenType.Null ? 0 : parameters["offset"].Value<int>();
+            if (limit < 0) throw new Exception($"limit 不能是負數（收到 {limit}）；要全部請給 0");
+            if (offset < 0) throw new Exception($"offset 不能是負數（收到 {offset}）");
+        }
+
+        private static HashSet<long> AnnIdSet(JToken t)
+        {
+            if (!(t is JArray arr) || arr.Count == 0) return null;
+            return new HashSet<long>(arr.Select(x => x.Value<long>()));
+        }
+
+        /// <summary>輕量版：只解析參考指到哪個元件（不算幾何），給 summaryOnly 用。</summary>
+        private static (long? id, string category, bool linked) AnnLightReference(Document doc, Reference r)
+        {
+            try
+            {
+                bool linked = r.LinkedElementId != null && r.LinkedElementId != ElementId.InvalidElementId;
+                Element hostEl = doc.GetElement(r.ElementId);
+                if (!linked) return (hostEl == null ? (long?)null : AnnId(hostEl.Id), hostEl?.Category?.Name, false);
+                Document ld = (hostEl as RevitLinkInstance)?.GetLinkDocument();
+                Element el = ld?.GetElement(r.LinkedElementId);
+                return (AnnId(r.LinkedElementId), el?.Category?.Name, true);
+            }
+            catch { return (null, null, false); }
+        }
+
         private static object AnnTryUV(AnnViewFrame f, Func<XYZ> get)
         {
             try { return f.UV(get()); } catch { return null; }
@@ -291,9 +321,58 @@ namespace RevitMCP.Core
                 .Where(d => d.OwnerViewId == view.Id)
                 .ToList();
 
+            // 分頁／篩選：先依 id 排序讓分頁穩定，再取指定範圍（只對取到的標註算昂貴的參考幾何）
+            AnnPaging(parameters, out int limit, out int offset);
+            bool summaryOnly = parameters["summaryOnly"]?.Value<bool>() ?? false;
+            HashSet<long> idFilter = AnnIdSet(parameters["dimensionIds"]);
+            if (idFilter != null) dims = dims.Where(d => idFilter.Contains(AnnId(d.Id))).ToList();
+            dims = dims.OrderBy(d => AnnId(d.Id)).ToList();
+            int dimensionCount = dims.Count;
+            var pageDims = dims.Skip(offset);
+            if (limit > 0) pageDims = pageDims.Take(limit);
+            var pageList = pageDims.ToList();
+            bool truncated = offset + pageList.Count < dimensionCount;
+
             var dimList = new List<object>();
-            foreach (Dimension dim in dims)
+            foreach (Dimension dim in pageList)
             {
+                if (summaryOnly)
+                {
+                    int segCount = dim.NumberOfSegments > 0 ? dim.NumberOfSegments : 1;
+                    double? total = null;
+                    try
+                    {
+                        if (dim.NumberOfSegments > 0)
+                        {
+                            double sum = 0; bool any = false;
+                            foreach (DimensionSegment sg in dim.Segments) if (sg.Value.HasValue) { sum += sg.Value.Value; any = true; }
+                            if (any) total = Math.Round(sum * AnnFt, 1);
+                        }
+                        else if (dim.Value.HasValue) total = Math.Round(dim.Value.Value * AnnFt, 1);
+                    }
+                    catch { }
+                    var refElems = new List<object>();
+                    var seenRef = new HashSet<string>();
+                    int refCount = 0;
+                    foreach (Reference r in dim.References)
+                    {
+                        refCount++;
+                        var lr = AnnLightReference(doc, r);
+                        string key = lr.id + "|" + lr.linked;
+                        if (seenRef.Add(key)) refElems.Add(new { elementId = lr.id, category = lr.category, linked = lr.linked });
+                    }
+                    dimList.Add(new
+                    {
+                        id = AnnId(dim.Id),
+                        typeName = dim.DimensionType?.Name,
+                        segmentCount = segCount,
+                        totalValueMm = total,
+                        referenceCount = refCount,
+                        referencedElements = refElems,
+                    });
+                    continue;
+                }
+
                 Line line = null;
                 try { line = dim.Curve as Line; } catch { }
                 XYZ dir = line?.Direction;
@@ -419,7 +498,7 @@ namespace RevitMCP.Core
                     justifyOffsetMm = Math.Round(ns.JustifyOffset * AnnFt, 2),
                     orientation = ns.NumberOrientation.ToString(),
                     referenceOffsetMm = Math.Round(ns.ReferenceOffset * AnnFt, 2),
-                    parameters = prms,
+                    parameters = summaryOnly ? null : prms,
                 });
             }
 
@@ -429,7 +508,13 @@ namespace RevitMCP.Core
                 viewName = view.Name,
                 frame = new { right = f.Vec(view.RightDirection), up = f.Vec(view.UpDirection), viewPlaneWMm = Math.Round(f.PlaneW * AnnFt, 1) },
                 crop = AnnCropRange(view, f)?.ToJson(),
-                dimensionCount = dimList.Count,
+                dimensionCount,
+                returnedCount = dimList.Count,
+                offset,
+                limit,
+                summaryOnly,
+                truncated,
+                nextOffset = truncated ? offset + dimList.Count : (int?)null,
                 dimensions = dimList,
                 numberSystemCount = numbers.Count,
                 numberSystems = numbers,
@@ -446,6 +531,9 @@ namespace RevitMCP.Core
             AnnViewFrame f = view != null ? new AnnViewFrame(view) : null;
             AnnRange crop = view != null ? AnnCropRange(view, f) : null;
             long linkFilter = parameters["linkInstanceId"]?.Value<long>() ?? 0;
+            bool includePaths = parameters["includePaths"]?.Value<bool>() ?? false;
+            AnnPaging(parameters, out int limit, out int offset);
+            HashSet<long> stairIdFilter = AnnIdSet(parameters["stairIds"]);
 
             var sources = new List<(RevitLinkInstance li, Document d)>();
             if (linkFilter <= 0) sources.Add((null, doc));
@@ -471,6 +559,7 @@ namespace RevitMCP.Core
                 foreach (Stairs st in new FilteredElementCollector(d).OfCategory(BuiltInCategory.OST_Stairs)
                              .WhereElementIsNotElementType().ToElements().OfType<Stairs>())
                 {
+                    if (stairIdFilter != null && !stairIdFilter.Contains(AnnId(st.Id))) continue;
                     BoundingBoxXYZ bb = st.get_BoundingBox(null);
                     AnnRange range = frame != null ? AnnBoxRange(frame, bb, tf) : null;
                     if (crop != null && range != null && !range.OverlapsUV(crop, 1.0)) continue;
@@ -483,7 +572,7 @@ namespace RevitMCP.Core
                     {
                         if (!(d.GetElement(rid) is StairsRun run)) continue;
                         object path = null;
-                        try
+                        if (includePaths) try
                         {
                             CurveLoop cl = run.GetStairsPath();
                             List<Curve> cs = cl.ToList();
@@ -545,12 +634,23 @@ namespace RevitMCP.Core
                 }
             }
 
+            int total = result.Count;
+            var pageS = result.Skip(offset);
+            if (limit > 0) pageS = pageS.Take(limit);
+            var pagedStairs = pageS.ToList();
+            bool truncated = offset + pagedStairs.Count < total;
             return new
             {
                 viewId = view == null ? (long?)null : AnnId(view.Id),
                 crop = crop?.ToJson(),
-                count = result.Count,
-                stairs = result,
+                count = total,
+                returnedCount = pagedStairs.Count,
+                offset,
+                limit,
+                includePaths,
+                truncated,
+                nextOffset = truncated ? offset + pagedStairs.Count : (int?)null,
+                stairs = pagedStairs,
             };
         }
 
@@ -615,17 +715,19 @@ namespace RevitMCP.Core
             AnnRange crop = withinCrop ? AnnCropRange(view, f) : null;
             var faces = new List<(string axis, double pos, object json)>();
             var edges = new List<object>();
-            int skippedNoRef = 0;
+            int skippedNoRef = 0, solidsFound = 0, emptySolids = 0, instancesFound = 0, geometryObjects = 0;
+            int facesExamined = 0, skippedNonPlanar = 0, skippedOrientation = 0, skippedAxis = 0, skippedOutsideCrop = 0;
 
             void AddFace(Face fc, Transform t)
             {
-                if (!(fc is PlanarFace pf)) return;
+                facesExamined++;
+                if (!(fc is PlanarFace pf)) { skippedNonPlanar++; return; }
                 XYZ n = t.OfVector(pf.FaceNormal).Normalize();
-                if (Math.Abs(n.DotProduct(f.Dir)) > 0.01) return; // 不是側看成線的面
+                if (Math.Abs(n.DotProduct(f.Dir)) > 0.01) { skippedOrientation++; return; } // 不是側看成線的面
                 string axis = f.Axis(n);
-                if (!string.IsNullOrEmpty(axisFilter) && !string.Equals(axis, axisFilter, StringComparison.OrdinalIgnoreCase)) return;
+                if (!string.IsNullOrEmpty(axisFilter) && !string.Equals(axis, axisFilter, StringComparison.OrdinalIgnoreCase)) { skippedAxis++; return; }
                 AnnRange rg = AnnFaceRange(pf, t, f);
-                if (crop != null && !rg.OverlapsUV(crop, 1.0)) return;
+                if (crop != null && !rg.OverlapsUV(crop, 1.0)) { skippedOutsideCrop++; return; }
                 if (pf.Reference == null) { skippedNoRef++; return; }
                 XYZ o = t.OfPoint(pf.Origin);
                 double pos = axis == "U" ? f.U(o) : axis == "V" ? f.V(o) : 0;
@@ -660,6 +762,8 @@ namespace RevitMCP.Core
             {
                 foreach (GeometryObject o in g)
                 {
+                    geometryObjects++;
+                    if (o is Solid s0) { if (s0.Faces.Size > 0) solidsFound++; else emptySolids++; }
                     if (o is Solid s && s.Faces.Size > 0)
                     {
                         foreach (Face fc in s.Faces) AddFace(fc, t);
@@ -667,14 +771,39 @@ namespace RevitMCP.Core
                     }
                     else if (o is GeometryInstance gi)
                     {
+                        instancesFound++;
                         Walk(gi.GetSymbolGeometry(), t.Multiply(gi.Transform));
                     }
                 }
             }
             Walk(ge, tf);
 
+            string hint = null;
+            if (faces.Count == 0 && (el is StairsRun || el is StairsLanding))
+            {
+                long? parent = AnnStairsParent(el);
+                hint = "這是樓梯的梯跑／平台，單獨取不到可用的面（原因待查；實測同一座樓梯的上層元件取得到面）。請改查它所屬的樓梯元件"
+                    + (parent.HasValue ? $"（elementId = {parent.Value}）" : "（用 get_linked_stairs 找 id）")
+                    + "，再從回傳的面挑需要的。";
+            }
+
             return new
             {
+                hint,
+                diagnostics = new
+                {
+                    geometryObjects,
+                    solidsFound,
+                    emptySolids,
+                    geometryInstances = instancesFound,
+                    facesExamined,
+                    skippedNonPlanar,
+                    skippedByOrientation = skippedOrientation,
+                    skippedByAxisFilter = skippedAxis,
+                    skippedOutsideCrop,
+                    skippedNoReference = skippedNoRef,
+                    cropApplied = crop != null,
+                },
                 elementId = AnnId(el.Id),
                 className = el.GetType().Name,
                 category = el.Category?.Name,

@@ -245,6 +245,118 @@ namespace RevitMCP.Core
             }
         }
 
+        // ===== deviation from source (2026-12-08 live-test fix): diagnostics types =====
+        private class StartPointDiag
+        {
+            public int BoundaryVertexCount { get; set; }
+            public int VerticesRejectedByInRoomTest { get; set; }
+            public int StartPointsUsed { get; set; }
+            public string Source { get; set; } = "insetVertices"; // insetVertices | locationPointFallback
+        }
+
+        private class CreateMappedDiag
+        {
+            public bool ReturnedNull { get; set; }
+            public int RawCount { get; set; }
+            public int NullOrInvalidCount { get; set; }
+            public int ZeroLengthCount { get; set; }
+            public Dictionary<string, int>? StatusCounts { get; set; }
+            public string? Exception { get; set; }
+        }
+
+        private class InteriorRejection
+        {
+            public int CurveIndex { get; set; }
+            public double SampleXmm { get; set; }
+            public double SampleYmm { get; set; }
+            public double? DistanceToNearestAllowedDoorCenterMm { get; set; }
+            public bool RoomFoundAtSample { get; set; }
+            public string? Note { get; set; }
+        }
+
+        private class InteriorCheckDiag
+        {
+            public string Mode { get; set; } = "strict";
+            public int Tested { get; set; }
+            public int Rejected { get; set; } // 「off」模式下為「若啟用將被剔除」的條數
+            public List<InteriorRejection> FirstRejections { get; set; } = new List<InteriorRejection>();
+        }
+
+        private class RoomDiag
+        {
+            public string? PhaseName { get; set; }
+            public StartPointDiag StartPoints { get; set; } = new StartPointDiag();
+            public CreateMappedDiag CreateMapped { get; set; } = new CreateMappedDiag();
+            public InteriorCheckDiag InteriorCheck { get; set; } = new InteriorCheckDiag();
+        }
+
+        private class ExitTargetDiag
+        {
+            public long DoorId { get; set; }
+            public string Branch { get; set; } = "notResolved"; // plusSide | minusSide | bothSidesRouteSide | eightDirection | rawCenter | notResolved
+            public string? Reason { get; set; }
+            public long? RoomIdAtTarget { get; set; }
+            public string? RoomNameAtTarget { get; set; }
+            public double? XMm { get; set; }
+            public double? YMm { get; set; }
+        }
+
+        private class BarrierDiag
+        {
+            public bool CreateBarriersEnabled { get; set; } = true;
+            public int DoorsScanned { get; set; }
+            public int DoorsSkippedOtherLevel { get; set; }
+            public int DoorsSkippedNoRoomEitherSide { get; set; }
+            public int DoorsClassifiedExterior { get; set; }
+            public int BarrierGroupsBuilt { get; set; }
+            public int WallsCreated { get; set; }
+            public List<string> WallCreateFailures { get; set; } = new List<string>();
+            public string? WallTypeName { get; set; }
+            public double? WallTypeWidthMm { get; set; }
+            public int TempWallsRemoved { get; set; }
+        }
+
+        private static double Mm(double feet) =>
+            Math.Round(UnitUtils.ConvertFromInternalUnits(feet, UnitTypeId.Millimeters), 1);
+
+        /// <summary>
+        /// 取得平面視圖的階段（VIEW_PHASE）；視圖沒有階段時退回專案最後一個階段。
+        /// </summary>
+        private static Phase? ResolveViewPhase(Document doc, ViewPlan? view, out string source)
+        {
+            Phase? phase = null;
+            if (view != null)
+            {
+                try
+                {
+                    ElementId pid = view.get_Parameter(BuiltInParameter.VIEW_PHASE)?.AsElementId() ?? ElementId.InvalidElementId;
+                    if (pid != ElementId.InvalidElementId)
+                        phase = doc.GetElement(pid) as Phase;
+                }
+                catch
+                {
+                    phase = null;
+                }
+            }
+
+            if (phase != null)
+            {
+                source = "view";
+                return phase;
+            }
+
+            source = "lastProjectPhase";
+            Phase? last = null;
+            foreach (Phase p in doc.Phases)
+                last = p;
+            return last;
+        }
+
+        private static Room? RoomAt(Document doc, XYZ pt, Phase? phase)
+        {
+            return phase != null ? doc.GetRoomAtPoint(pt, phase) : doc.GetRoomAtPoint(pt);
+        }
+
         /// <summary>
         /// 從 JSON 參數解析並執行避難路徑檢核（供 CommandExecutor 呼叫）
         /// </summary>
@@ -267,8 +379,13 @@ namespace RevitMCP.Core
             double maxAllowedMeters = maxToken.Value<double>();
             bool dimensionSegments = parameters["dimensionSegments"]?.Value<bool>() ?? true;
             string? occupancyCategory = parameters["occupancyCategory"]?.Value<string>();
+            // deviation from source (2026-12-08 live-test fix): exitSideRoomIds / interiorCheck / createBarriers inputs
+            List<long> exitSideRoomIds = parameters["exitSideRoomIds"]?.Values<long>().ToList() ?? new List<long>();
+            string interiorCheck = parameters["interiorCheck"]?.Value<string>() ?? "strict";
+            bool createBarriers = parameters["createBarriers"]?.Value<bool>() ?? true;
 
-            return ExecuteEgressAudit(doc, roomIds, exitDoorIds, maxAllowedMeters, dimensionSegments, occupancyCategory);
+            return ExecuteEgressAudit(doc, roomIds, exitDoorIds, maxAllowedMeters, dimensionSegments, occupancyCategory,
+                exitSideRoomIds, interiorCheck, createBarriers);
         }
 
         /// <summary>
@@ -280,7 +397,10 @@ namespace RevitMCP.Core
             IList<long> exitDoorIds,
             double maxAllowedMeters,
             bool dimensionSegments = true,
-            string? occupancyCategory = null)
+            string? occupancyCategory = null,
+            IList<long>? exitSideRoomIds = null,
+            string interiorCheck = "strict",
+            bool createBarriers = true)
         {
             if (doc == null)
                 throw new ArgumentNullException(nameof(doc));
@@ -291,40 +411,18 @@ namespace RevitMCP.Core
             if (maxAllowedMeters <= 0)
                 throw new ArgumentException("法規容許上限 (maxAllowedMeters) 必須大於 0");
 
+            // deviation from source (2026-12-08 live-test fix): diagnostic switches (default behaviour unchanged)
+            string interiorMode = (interiorCheck ?? "strict").Trim().ToLowerInvariant();
+            if (interiorMode != "strict" && interiorMode != "off")
+                throw new ArgumentException("interiorCheck 僅接受 \"strict\"（預設）或 \"off\"（診斷用）");
+            bool interiorOff = interiorMode == "off";
+            bool diagnosticMode = interiorOff || !createBarriers;
+
             double maxAllowedFeet = UnitUtils.ConvertToInternalUnits(maxAllowedMeters, UnitTypeId.Meters);
             double insetFeet = UnitUtils.ConvertToInternalUnits(0.3, UnitTypeId.Meters);
             double minSegmentFeet = UnitUtils.ConvertToInternalUnits(0.1, UnitTypeId.Meters); // 最小標註線段門檻 10cm (0.1m)
             HashSet<long> targetExitDoorIdSet = new HashSet<long>(exitDoorIds);
-
-            // 解析所有出口門元素與座標（步驟 1：將出口門目標點向室內側微幅內縮，確保終點位於室內空間）
-            var exitTargets = new List<ExitDoorTarget>();
-            foreach (long rawDoorId in exitDoorIds)
-            {
-                ElementId doorElemId = ((IdType)rawDoorId).ToElementId();
-                Element doorElem = doc.GetElement(doorElemId);
-                if (doorElem == null)
-                    continue;
-
-                XYZ? doorPt = GetInteriorDoorTargetPoint(doc, doorElem, insetFeet);
-                if (doorPt == null)
-                    continue;
-
-                string mark = doorElem.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? string.Empty;
-                string label = !string.IsNullOrWhiteSpace(mark)
-                    ? $"{mark} (ID:{rawDoorId})"
-                    : $"{doorElem.Name} (ID:{rawDoorId})";
-
-                exitTargets.Add(new ExitDoorTarget
-                {
-                    DoorId = rawDoorId,
-                    ElementId = doorElemId,
-                    Label = label,
-                    Point = doorPt
-                });
-            }
-
-            if (exitTargets.Count == 0)
-                throw new InvalidOperationException("無法從 exitDoorIds 解析出任何有效的出口門座標");
+            HashSet<long> exitSideRoomIdSet = new HashSet<long>(exitSideRoomIds ?? new List<long>());
 
             ElementId dashPatternId = FindDashLinePatternId(doc);
             var roomResults = new List<object>();
@@ -347,6 +445,7 @@ namespace RevitMCP.Core
             // 預先收集有效 Room 與對應平面視圖，以便統一建立非目標外門臨時阻斷牆與清理舊路徑
             var validRooms = new List<Room>();
             ViewPlan? primaryViewPlan = null;
+            string primaryViewBranch = "none";
             foreach (long rawRoomId in roomIds)
             {
                 Room? r = doc.GetElement(((IdType)rawRoomId).ToElementId()) as Room;
@@ -355,83 +454,164 @@ namespace RevitMCP.Core
                     validRooms.Add(r);
                     if (primaryViewPlan == null)
                     {
-                        primaryViewPlan = ResolveFloorPlanForRoom(doc, r);
+                        primaryViewPlan = ResolveFloorPlanForRoom(doc, r, out primaryViewBranch);
                     }
                 }
             }
+
+            // deviation from source (2026-12-08 live-test fix): resolve the audit view's phase once and pass it down
+            Phase? primaryPhase = ResolveViewPhase(doc, primaryViewPlan, out string primaryPhaseSource);
+            string? primaryPhaseName = primaryPhase?.Name;
+            var viewPhaseCache = new Dictionary<long, Phase?>();
+
+            // 解析所有出口門元素與座標（步驟 1：將出口門目標點向室內側微幅內縮，確保終點位於室內空間）
+            var auditedRoomIdSet = new HashSet<long>(validRooms.Select(r => (long)r.Id.GetIdValue()));
+            var exitTargets = new List<ExitDoorTarget>();
+            var exitTargetDiags = new List<ExitTargetDiag>();
+            foreach (long rawDoorId in exitDoorIds)
+            {
+                ElementId doorElemId = ((IdType)rawDoorId).ToElementId();
+                Element doorElem = doc.GetElement(doorElemId);
+                if (doorElem == null)
+                {
+                    exitTargetDiags.Add(new ExitTargetDiag { DoorId = rawDoorId, Branch = "notResolved", Reason = "找不到該門元素" });
+                    continue;
+                }
+
+                XYZ? doorPt = GetInteriorDoorTargetPoint(
+                    doc, doorElem, insetFeet, primaryPhase, auditedRoomIdSet, exitSideRoomIdSet,
+                    out string targetBranch, out string? targetReason);
+                if (doorPt == null)
+                {
+                    exitTargetDiags.Add(new ExitTargetDiag { DoorId = rawDoorId, Branch = "notResolved", Reason = "無法取得門中心點" });
+                    continue;
+                }
+
+                Room? roomAtTarget = RoomAt(doc, new XYZ(doorPt.X, doorPt.Y, doorPt.Z + 2.0), primaryPhase);
+                exitTargetDiags.Add(new ExitTargetDiag
+                {
+                    DoorId = rawDoorId,
+                    Branch = targetBranch,
+                    Reason = targetReason,
+                    RoomIdAtTarget = roomAtTarget?.Id.GetIdValue(),
+                    RoomNameAtTarget = roomAtTarget?.Name,
+                    XMm = Mm(doorPt.X),
+                    YMm = Mm(doorPt.Y)
+                });
+
+                string mark = doorElem.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? string.Empty;
+                string label = !string.IsNullOrWhiteSpace(mark)
+                    ? $"{mark} (ID:{rawDoorId})"
+                    : $"{doorElem.Name} (ID:{rawDoorId})";
+
+                exitTargets.Add(new ExitDoorTarget
+                {
+                    DoorId = rawDoorId,
+                    ElementId = doorElemId,
+                    Label = label,
+                    Point = doorPt
+                });
+            }
+
+            if (exitTargets.Count == 0)
+                throw new InvalidOperationException("無法從 exitDoorIds 解析出任何有效的出口門座標");
+
+            var barrierDiag = new BarrierDiag { CreateBarriersEnabled = createBarriers };
+            string prepTransactionStatus = "NotRun";
+            bool rolledBack = false;
 
             using (TransactionGroup tg = new TransactionGroup(doc, "房間避難路徑檢核"))
             {
                 tg.Start();
 
-                // 1. 先確保 OST_Rooms 的 4 個共用參數已建立並綁定
-                EnsureRoomSharedParameters(doc);
-
-                // 2. 清理受檢房間先前的舊 PathOfTravel 與分段標註輔助線，並於非目標建築外門建立臨時阻斷牆（步驟 2）
-                List<ElementId> tempBarrierWallIds = new List<ElementId>();
-                List<XYZ> levelDoorCenters = new List<XYZ>();
-                if (primaryViewPlan != null)
-                {
-                    double primaryElevation = primaryViewPlan.GenLevel != null
-                        ? primaryViewPlan.GenLevel.Elevation
-                        : (validRooms.Count > 0
-                            ? (doc.GetElement(validRooms[0].LevelId) as Level)?.Elevation ?? 0.0
-                            : 0.0);
-
-                    using (Transaction prepTrans = new Transaction(doc, "準備室內避難尋路環境"))
-                    {
-                        prepTrans.Start();
-                        var fOpts = prepTrans.GetFailureHandlingOptions();
-                        fOpts.SetFailuresPreprocessor(new SilentFailuresPreprocessor());
-                        fOpts.SetClearAfterRollback(true);
-                        fOpts.SetForcedModalHandling(false);
-                        prepTrans.SetFailureHandlingOptions(fOpts);
-
-                        CleanupPreviousRoomAuditElements(doc, primaryViewPlan, validRooms, primaryElevation);
-                        tempBarrierWallIds = CreateTemporaryExteriorDoorBarriers(
-                            doc,
-                            primaryViewPlan,
-                            targetExitDoorIdSet,
-                            primaryElevation,
-                            out levelDoorCenters);
-                        doc.Regenerate();
-                        prepTrans.Commit();
-                    }
-                }
-
                 try
                 {
+                    // 1. 先確保 OST_Rooms 的 4 個共用參數已建立並綁定
+                    EnsureRoomSharedParameters(doc);
+
+                    // 2. 清理受檢房間先前的舊 PathOfTravel 與分段標註輔助線，並於非目標建築外門建立臨時阻斷牆（步驟 2）
+                    List<ElementId> tempBarrierWallIds = new List<ElementId>();
+                    List<XYZ> levelDoorCenters = new List<XYZ>();
+                    if (primaryViewPlan != null)
+                    {
+                        double primaryElevation = primaryViewPlan.GenLevel != null
+                            ? primaryViewPlan.GenLevel.Elevation
+                            : (validRooms.Count > 0
+                                ? (doc.GetElement(validRooms[0].LevelId) as Level)?.Elevation ?? 0.0
+                                : 0.0);
+
+                        using (Transaction prepTrans = new Transaction(doc, "準備室內避難尋路環境"))
+                        {
+                            prepTrans.Start();
+                            var fOpts = prepTrans.GetFailureHandlingOptions();
+                            fOpts.SetFailuresPreprocessor(new SilentFailuresPreprocessor());
+                            fOpts.SetClearAfterRollback(true);
+                            fOpts.SetForcedModalHandling(false);
+                            prepTrans.SetFailureHandlingOptions(fOpts);
+
+                            CleanupPreviousRoomAuditElements(doc, primaryViewPlan, validRooms, primaryElevation);
+                            tempBarrierWallIds = CreateTemporaryExteriorDoorBarriers(
+                                doc,
+                                primaryViewPlan,
+                                targetExitDoorIdSet,
+                                primaryElevation,
+                                primaryPhase,
+                                createBarriers,
+                                barrierDiag,
+                                out levelDoorCenters);
+                            doc.Regenerate();
+                            prepTransactionStatus = prepTrans.Commit().ToString();
+                        }
+                    }
+
                     // 3. 逐一檢核每個 Room
                     foreach (long rawRoomId in roomIds)
                     {
                         ElementId roomElemId = ((IdType)rawRoomId).ToElementId();
                         Room? room = doc.GetElement(roomElemId) as Room;
+                        var roomDiag = new RoomDiag();
+                        roomDiag.InteriorCheck.Mode = interiorMode;
+
+                        void FailRoom(string errorCode, string error)
+                        {
+                            failedCount++;
+                            roomResults.Add(new
+                            {
+                                RoomId = rawRoomId,
+                                RoomName = room?.Name,
+                                RoomNumber = room?.Number,
+                                Success = false,
+                                ErrorCode = errorCode,
+                                Error = error,
+                                Diagnostics = roomDiag
+                            });
+                            Logger.Info($"[EgressAudit] room={rawRoomId} FAIL code={errorCode} phase={roomDiag.PhaseName ?? "-"} " +
+                                $"startPts={roomDiag.StartPoints.StartPointsUsed}/{roomDiag.StartPoints.BoundaryVertexCount} " +
+                                $"raw={roomDiag.CreateMapped.RawCount} null={roomDiag.CreateMapped.NullOrInvalidCount} zero={roomDiag.CreateMapped.ZeroLengthCount} " +
+                                $"interiorTested={roomDiag.InteriorCheck.Tested} interiorRejected={roomDiag.InteriorCheck.Rejected}");
+                        }
 
                         if (room == null || room.Area <= 0)
                         {
-                            failedCount++;
-                            roomResults.Add(new
-                            {
-                                RoomId = rawRoomId,
-                                Success = false,
-                                Error = room == null ? "找不到該房間元素" : "房間未封閉或面積為 0"
-                            });
+                            FailRoom(room == null ? "ROOM_NOT_FOUND" : "ROOM_NOT_ENCLOSED",
+                                room == null ? "找不到該房間元素" : "房間未封閉或面積為 0");
                             continue;
                         }
 
-                        ViewPlan? viewPlan = ResolveFloorPlanForRoom(doc, room);
+                        ViewPlan? viewPlan = ResolveFloorPlanForRoom(doc, room, out string roomViewBranch);
                         if (viewPlan == null)
                         {
-                            failedCount++;
-                            roomResults.Add(new
-                            {
-                                RoomId = rawRoomId,
-                                RoomName = room.Name,
-                                Success = false,
-                                Error = "找不到對應樓層的平面視圖 (ViewPlan)"
-                            });
+                            FailRoom("NO_FLOOR_PLAN", "找不到與該房間同一樓層的非樣板平面視圖 (ViewPlan)；本工具不再退用其他樓層的作用中視圖");
                             continue;
                         }
+
+                        long viewKey = viewPlan.Id.GetIdValue();
+                        if (!viewPhaseCache.TryGetValue(viewKey, out Phase? roomPhase))
+                        {
+                            roomPhase = ResolveViewPhase(doc, viewPlan, out _);
+                            viewPhaseCache[viewKey] = roomPhase;
+                        }
+                        roomDiag.PhaseName = roomPhase?.Name;
 
                         double planElevation = viewPlan.GenLevel != null
                             ? viewPlan.GenLevel.Elevation
@@ -447,17 +627,12 @@ namespace RevitMCP.Core
                                 UnitUtils.ConvertFromInternalUnits(planElevation, UnitTypeId.Meters), 2);
                         }
 
-                        List<XYZ> startPoints = GetInsetRoomBoundaryVertices(room, insetFeet, planElevation);
+                        List<XYZ> startPoints = GetInsetRoomBoundaryVertices(room, insetFeet, planElevation, roomDiag.StartPoints);
+                        roomDiag.StartPoints.StartPointsUsed = startPoints.Count;
                         if (startPoints.Count == 0)
                         {
-                            failedCount++;
-                            roomResults.Add(new
-                            {
-                                RoomId = rawRoomId,
-                                RoomName = room.Name,
-                                Success = false,
-                                Error = "無法取得房間外圈頂點或內縮點"
-                            });
+                            FailRoom("NO_START_POINTS",
+                                "無法取得房間起點：房間邊界取不到，或所有頂點內縮後都不在房間內（請確認房間已封閉、且 Room 位於該平面視圖的階段）。見 Diagnostics.StartPoints");
                             continue;
                         }
 
@@ -474,7 +649,33 @@ namespace RevitMCP.Core
                             fOpts.SetForcedModalHandling(false);
                             trans.SetFailureHandlingOptions(fOpts);
 
-                            IList<PathOfTravel> createdPaths = PathOfTravel.CreateMapped(viewPlan, startPoints, exitPointsOnPlan);
+                            // deviation from source (2026-12-08 live-test fix): use the overload that reports per-path
+                            // calculation statuses (available since Revit 2020, present in the 2022-2027 API) and trap exceptions
+                            IList<PathOfTravel>? createdPaths = null;
+                            IList<PathOfTravelCalculationStatus>? calcStatuses = null;
+                            try
+                            {
+                                createdPaths = PathOfTravel.CreateMapped(viewPlan, startPoints, exitPointsOnPlan, out calcStatuses);
+                            }
+                            catch (Exception createEx)
+                            {
+                                roomDiag.CreateMapped.Exception = createEx.GetType().Name + ": " + createEx.Message;
+                                trans.RollBack();
+                                FailRoom("CREATE_MAPPED_EXCEPTION",
+                                    "PathOfTravel.CreateMapped 擲出例外：" + createEx.Message +
+                                    "（常見：視圖裁剪被分割、模型範圍過大或幾何過多）。見 Diagnostics.CreateMapped.Exception");
+                                continue;
+                            }
+
+                            var cm = roomDiag.CreateMapped;
+                            cm.ReturnedNull = createdPaths == null;
+                            cm.RawCount = createdPaths?.Count ?? 0;
+                            if (calcStatuses != null && calcStatuses.Count > 0)
+                            {
+                                cm.StatusCounts = calcStatuses
+                                    .GroupBy(s => s.ToString())
+                                    .ToDictionary(g => g.Key, g => g.Count());
+                            }
 
                             var interiorCandidates = new List<CandidateEgressPath>();
                             if (createdPaths != null)
@@ -482,15 +683,31 @@ namespace RevitMCP.Core
                                 foreach (PathOfTravel p in createdPaths)
                                 {
                                     if (p == null || !p.IsValidObject)
+                                    {
+                                        cm.NullOrInvalidCount++;
                                         continue;
+                                    }
 
                                     double lengthFeet = GetPathOfTravelLengthFeet(p);
                                     if (lengthFeet <= 1e-6)
+                                    {
+                                        cm.ZeroLengthCount++;
                                         continue;
+                                    }
 
                                     // 步驟 3：檢核路徑是否全程位於建築物室內空間（排除任何穿越室外空地／中庭之路徑）
-                                    if (!IsPathStrictlyInterior(doc, p, planElevation, levelDoorCenters))
-                                        continue;
+                                    // 診斷在刪除任何路徑之前完成，以免證據遺失。
+                                    roomDiag.InteriorCheck.Tested++;
+                                    bool interior = IsPathStrictlyInterior(
+                                        doc, p, planElevation, levelDoorCenters, roomPhase, out InteriorRejection? rejection);
+                                    if (!interior)
+                                    {
+                                        roomDiag.InteriorCheck.Rejected++;
+                                        if (rejection != null && roomDiag.InteriorCheck.FirstRejections.Count < 2)
+                                            roomDiag.InteriorCheck.FirstRejections.Add(rejection);
+                                        if (!interiorOff)
+                                            continue;
+                                    }
 
                                     int startIdx = FindClosestPointIndex(p.PathStart, startPoints);
                                     int exitIdx = FindClosestPointIndex(p.PathEnd, exitPointsOnPlan);
@@ -510,6 +727,8 @@ namespace RevitMCP.Core
                             //     （同一頂點對同一出口若有重複路徑取最短；再取各頂點中的最大值作為該出口之代表距離）
                             // (2) 優先採用「可由最多房間角落以室內路徑到達」的出口，避免部分角落無法到達而低估距離
                             // (3) 於上述出口中選取 L(R, E_k) 最短者作為該空間的唯一最近出口 E*，僅保留其最不利路徑
+                            // 註：CreateMapped 對「每個起點 × 每個終點」各產生一條路徑（官方文件：s0->e0, s1->e0, ... s0->e1 ...），
+                            // 並非每個起點只連最近終點；因此 CoveredVertexCount＝「至少有一條通過室內檢核的路徑可到達該出口的內縮起點數」。
                             List<ExitEvaluation> exitEvaluations = interiorCandidates
                                 .GroupBy(c => c.ExitIndex)
                                 .Select(g =>
@@ -568,15 +787,32 @@ namespace RevitMCP.Core
                             if (worstBestPath == null)
                             {
                                 trans.Commit();
-                                failedCount++;
-                                roomResults.Add(new
+                                string statusText = cm.StatusCounts != null
+                                    ? "；計算狀態：" + string.Join("、", cm.StatusCounts.Select(kv => kv.Key + "×" + kv.Value))
+                                    : string.Empty;
+                                if (cm.ReturnedNull)
                                 {
-                                    RoomId = rawRoomId,
-                                    RoomName = room.Name,
-                                    RoomNumber = room.Number,
-                                    Success = false,
-                                    Error = "PathOfTravel.CreateMapped 未能計算出任何全程位於室內的逃生路徑"
-                                });
+                                    FailRoom("CREATE_MAPPED_NULL",
+                                        "PathOfTravel.CreateMapped 回傳 null：Revit 判定此視圖無法產生路徑（官方文件列出的情形：視圖啟用裁剪且起點或終點在裁剪範圍外、起訖點過近）" + statusText +
+                                        "。請看 Diagnostics.View 的 CropActive 與 Diagnostics.ExitTargets");
+                                }
+                                else if (cm.RawCount == 0)
+                                {
+                                    FailRoom("CREATE_MAPPED_EMPTY", "PathOfTravel.CreateMapped 回傳空陣列（0 條路徑）" + statusText);
+                                }
+                                else if (roomDiag.InteriorCheck.Tested == 0)
+                                {
+                                    FailRoom("ALL_PATHS_INVALID",
+                                        $"CreateMapped 回傳 {cm.RawCount} 筆，但全數為 null／失效（{cm.NullOrInvalidCount}）或長度為 0（{cm.ZeroLengthCount}），無可用路徑" + statusText +
+                                        "（常見：起訖點被牆封閉、終點不可達，狀態含 NoPathOfTravel）");
+                                }
+                                else
+                                {
+                                    FailRoom("ALL_REJECTED_INTERIOR",
+                                        $"CreateMapped 產生 {roomDiag.InteriorCheck.Tested} 條有效路徑，但全數被「全程室內」檢核剔除" + statusText +
+                                        "。見 Diagnostics.InteriorCheck.FirstRejections（失敗取樣點、距最近允許門中心距離、該點是否找得到房間）；" +
+                                        "若取樣點 RoomFoundAtSample 皆為 false，先檢查房間階段與走廊是否有放置 Room");
+                                }
                                 continue;
                             }
 
@@ -634,6 +870,12 @@ namespace RevitMCP.Core
                                 ? prevCount + 1
                                 : 1;
 
+                            Logger.Info($"[EgressAudit] room={rawRoomId} OK phase={roomDiag.PhaseName ?? "-"} " +
+                                $"startPts={roomDiag.StartPoints.StartPointsUsed}/{roomDiag.StartPoints.BoundaryVertexCount} " +
+                                $"raw={cm.RawCount} null={cm.NullOrInvalidCount} zero={cm.ZeroLengthCount} " +
+                                $"interiorTested={roomDiag.InteriorCheck.Tested} interiorRejected={roomDiag.InteriorCheck.Rejected} " +
+                                $"viewBranch={roomViewBranch} compliant={isCompliant}");
+
                             roomResults.Add(new
                             {
                                 RoomId = rawRoomId,
@@ -650,58 +892,99 @@ namespace RevitMCP.Core
                                 TargetExit = chosenExit.Label,
                                 TargetExitDoorId = chosenExit.DoorId,
                                 NearestExitAutoSelected = exitTargets.Count > 1,
-                                CandidateExits = candidateExitSummaries
+                                CandidateExits = candidateExitSummaries,
+                                Diagnostics = roomDiag
                             });
                         }
                     }
-                }
-                finally
-                {
-                    // 移除尋路期間建立的非目標外門臨時阻斷牆，確保原建築模型不留任何臨時幾何
-                    if (tempBarrierWallIds.Count > 0)
-                    {
-                        using (Transaction cleanupTrans = new Transaction(doc, "移除臨時外門阻斷牆"))
-                        {
-                            cleanupTrans.Start();
-                            var fOpts = cleanupTrans.GetFailureHandlingOptions();
-                            fOpts.SetFailuresPreprocessor(new SilentFailuresPreprocessor());
-                            fOpts.SetClearAfterRollback(true);
-                            fOpts.SetForcedModalHandling(false);
-                            cleanupTrans.SetFailureHandlingOptions(fOpts);
 
-                            foreach (ElementId wid in tempBarrierWallIds)
+                    // deviation from source (2026-12-08 live-test fix): total failure must not change the model.
+                    if (compliantCount + nonCompliantCount == 0)
+                    {
+                        // 全部房間失敗：不重建明細表，整組 TransactionGroup 回復（共用參數、刪除的舊元素、臨時阻斷牆一併還原）
+                        tg.RollBack();
+                        rolledBack = true;
+                    }
+                    else
+                    {
+                        // 移除尋路期間建立的非目標外門臨時阻斷牆，確保原建築模型不留任何臨時幾何
+                        if (tempBarrierWallIds.Count > 0)
+                        {
+                            using (Transaction cleanupTrans = new Transaction(doc, "移除臨時外門阻斷牆"))
                             {
-                                try
+                                cleanupTrans.Start();
+                                var fOpts = cleanupTrans.GetFailureHandlingOptions();
+                                fOpts.SetFailuresPreprocessor(new SilentFailuresPreprocessor());
+                                fOpts.SetClearAfterRollback(true);
+                                fOpts.SetForcedModalHandling(false);
+                                cleanupTrans.SetFailureHandlingOptions(fOpts);
+
+                                foreach (ElementId wid in tempBarrierWallIds)
                                 {
-                                    if (doc.GetElement(wid) != null)
+                                    try
                                     {
-                                        doc.Delete(wid);
+                                        if (doc.GetElement(wid) != null)
+                                        {
+                                            doc.Delete(wid);
+                                            barrierDiag.TempWallsRemoved++;
+                                        }
+                                    }
+                                    catch
+                                    {
+                                        // 忽略單一臨時牆刪除失敗
                                     }
                                 }
-                                catch
-                                {
-                                    // 忽略單一臨時牆刪除失敗
-                                }
+                                cleanupTrans.Commit();
                             }
-                            cleanupTrans.Commit();
                         }
-                    }
-                    // 隨距離檢討自動於 Revit 專案中建立或更新「避難步行距離檢討表」明細表（ViewSchedule），但不直接排版到圖紙上
-                    using (Transaction schedTrans = new Transaction(doc, "建立或更新避難步行距離檢討明細表"))
-                    {
-                        schedTrans.Start();
-                        ViewSchedule egressSchedule = EgressSheetNoteService.EnsureOrUpdateEgressSchedule(
-                            doc,
-                            out resolvedScheduleFields,
-                            removeSheetInstances: true);
-                        resolvedScheduleId = egressSchedule.Id.GetIdValue();
-                        resolvedScheduleName = egressSchedule.Name;
-                        schedTrans.Commit();
+
+                        // 隨距離檢討自動於 Revit 專案中建立或更新「避難步行距離檢討表」明細表（ViewSchedule），但不直接排版到圖紙上
+                        using (Transaction schedTrans = new Transaction(doc, "建立或更新避難步行距離檢討明細表"))
+                        {
+                            schedTrans.Start();
+                            ViewSchedule egressSchedule = EgressSheetNoteService.EnsureOrUpdateEgressSchedule(
+                                doc,
+                                out resolvedScheduleFields,
+                                removeSheetInstances: true);
+                            resolvedScheduleId = egressSchedule.Id.GetIdValue();
+                            resolvedScheduleName = egressSchedule.Name;
+                            schedTrans.Commit();
+                        }
+
+                        tg.Assimilate();
                     }
                 }
-
-                tg.Assimilate();
+                catch
+                {
+                    if (tg.HasStarted() && !tg.HasEnded())
+                    {
+                        try { tg.RollBack(); } catch { /* 已無作用中交易 */ }
+                    }
+                    throw;
+                }
             }
+
+            // View diagnostics
+            ElementId? templateId = primaryViewPlan != null && primaryViewPlan.ViewTemplateId != ElementId.InvalidElementId
+                ? primaryViewPlan.ViewTemplateId
+                : null;
+            var viewDiag = new
+            {
+                ViewId = primaryViewPlan?.Id.GetIdValue(),
+                ViewName = primaryViewPlan?.Name,
+                PhaseName = primaryPhaseName,
+                PhaseSource = primaryPhaseSource,
+                CropActive = primaryViewPlan?.CropBoxActive,
+                TemplateId = templateId?.GetIdValue(),
+                LevelName = primaryViewPlan?.GenLevel?.Name,
+                ResolvedBy = primaryViewBranch // active | firstMatchOnLevel | none
+            };
+
+            Logger.Info($"[EgressAudit] run rooms={roomIds.Count} ok={compliantCount + nonCompliantCount} failed={failedCount} " +
+                $"rolledBack={rolledBack} phase={primaryPhaseName ?? "-"} exits={exitTargets.Count} " +
+                $"doorsScanned={barrierDiag.DoorsScanned} extDoors={barrierDiag.DoorsClassifiedExterior} " +
+                $"barrierGroups={barrierDiag.BarrierGroupsBuilt} walls={barrierDiag.WallsCreated} wallFailures={barrierDiag.WallCreateFailures.Count} " +
+                $"prep={prepTransactionStatus} diagnosticMode={diagnosticMode}");
 
             return new
             {
@@ -709,6 +992,14 @@ namespace RevitMCP.Core
                 CompliantCount = compliantCount,
                 NonCompliantCount = nonCompliantCount,
                 FailedCount = failedCount,
+                RolledBack = rolledBack,
+                RollbackNote = rolledBack
+                    ? "全部房間檢核失敗，已回復整組 TransactionGroup：模型未被修改（共用參數、舊路徑／標註、明細表皆維持原狀，未建立任何新元素）。請依各房間 ErrorCode 與 Diagnostics 排除原因後再執行。"
+                    : null,
+                DiagnosticMode = diagnosticMode,
+                DiagnosticModeNote = diagnosticMode
+                    ? "此次使用了診斷開關（interiorCheck=off 或 createBarriers=false），結果不是有效的法規檢核，不得作為合格判定或送審依據。"
+                    : null,
                 MaxAllowedMeters = maxAllowedMeters,
                 OccupancyCategory = resolvedOccupancyCategory,
                 LevelName = resolvedLevelName,
@@ -726,16 +1017,26 @@ namespace RevitMCP.Core
                     AssignedRoomCount = assignedRoomCounts.TryGetValue(t.DoorId, out int cnt) ? cnt : 0
                 }).ToList(),
                 MultiExitNearestSelection = exitTargets.Count > 1,
+                Diagnostics = new
+                {
+                    View = viewDiag,
+                    ExitTargets = exitTargetDiags,
+                    Barriers = barrierDiag,
+                    PrepTransactionStatus = prepTransactionStatus
+                },
                 Results = roomResults
             };
         }
 
         /// <summary>
         /// 取得房間外圈邊界頂點，並向房間中心（或 8 方位放射搭配 room.IsPointInRoom）內縮指定距離。
+        /// deviation from source (2026-12-08 live-test fix): in-room tests now use planElevation + 2 ft (the same
+        /// elevation offset the rest of the class uses) instead of the boundary curve's Z, and fill a diagnostics object.
         /// </summary>
-        private static List<XYZ> GetInsetRoomBoundaryVertices(Room room, double insetFeet, double planElevation)
+        private static List<XYZ> GetInsetRoomBoundaryVertices(Room room, double insetFeet, double planElevation, StartPointDiag diag)
         {
             var result = new List<XYZ>();
+            double testZ = planElevation + 2.0;
             var boundaryOptions = new SpatialElementBoundaryOptions
             {
                 SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish
@@ -744,9 +1045,10 @@ namespace RevitMCP.Core
             IList<IList<BoundarySegment>>? loops = room.GetBoundarySegments(boundaryOptions);
             if (loops == null || loops.Count == 0)
             {
-                if (room.Location is LocationPoint lp && room.IsPointInRoom(lp.Point))
+                if (room.Location is LocationPoint lp && room.IsPointInRoom(new XYZ(lp.Point.X, lp.Point.Y, testZ)))
                 {
                     result.Add(new XYZ(lp.Point.X, lp.Point.Y, planElevation));
+                    diag.Source = "locationPointFallback";
                 }
                 return result;
             }
@@ -770,13 +1072,13 @@ namespace RevitMCP.Core
                 }
             }
 
+            diag.BoundaryVertexCount = rawVertices.Count;
             if (rawVertices.Count == 0)
                 return result;
 
             // 計算房間中心點（以頂點幾何中心為主，若需要也可參考 LocationPoint）
             double avgX = rawVertices.Average(v => v.X);
             double avgY = rawVertices.Average(v => v.Y);
-            double testZ = rawVertices[0].Z;
             XYZ roomCenter = new XYZ(avgX, avgY, testZ);
 
             foreach (XYZ vertex in rawVertices)
@@ -818,8 +1120,11 @@ namespace RevitMCP.Core
                     }
                 }
 
-                if (validInsetPoint != null &&
-                    !result.Any(existing => existing.DistanceTo(validInsetPoint) < 1e-2))
+                if (validInsetPoint == null)
+                {
+                    diag.VerticesRejectedByInRoomTest++;
+                }
+                else if (!result.Any(existing => existing.DistanceTo(validInsetPoint) < 1e-2))
                 {
                     result.Add(validInsetPoint);
                 }
@@ -829,12 +1134,17 @@ namespace RevitMCP.Core
             if (result.Count == 0 && room.Location is LocationPoint locPt)
             {
                 result.Add(new XYZ(locPt.Point.X, locPt.Point.Y, planElevation));
+                diag.Source = "locationPointFallback";
             }
 
             return result;
         }
 
-        private static ViewPlan? ResolveFloorPlanForRoom(Document doc, Room room)
+        /// <summary>
+        /// deviation from source (2026-12-08 live-test fix): the fallback that returned the active plan view on a
+        /// DIFFERENT level is removed (returns null instead); the branch taken is reported.
+        /// </summary>
+        private static ViewPlan? ResolveFloorPlanForRoom(Document doc, Room room, out string branch)
         {
             if (doc.ActiveView is ViewPlan activePlan &&
                 !activePlan.IsTemplate &&
@@ -842,6 +1152,7 @@ namespace RevitMCP.Core
                 activePlan.GenLevel != null &&
                 activePlan.GenLevel.Id == room.LevelId)
             {
+                branch = "active";
                 return activePlan;
             }
 
@@ -854,7 +1165,8 @@ namespace RevitMCP.Core
                     vp.GenLevel != null &&
                     vp.GenLevel.Id == room.LevelId);
 
-            return matchingPlan ?? (doc.ActiveView as ViewPlan);
+            branch = matchingPlan != null ? "firstMatchOnLevel" : "none";
+            return matchingPlan;
         }
 
         private static XYZ? GetElementCenterPoint(Element elem)
@@ -874,9 +1186,23 @@ namespace RevitMCP.Core
 
         /// <summary>
         /// 步驟 1：取得出口門位於「室內空間側」的目標點，避免目標點落在門框外皮或室外側而導致尋路從建築外部接近。
+        /// deviation from source (2026-12-08 live-test fix): phase-aware room lookups; when rooms exist on BOTH sides the
+        /// point is offset into the route-side room (exitSideRoomIds > audited room > larger area) instead of returning
+        /// the raw door centre (which lies inside the wall opening); the producing branch is reported.
         /// </summary>
-        private static XYZ? GetInteriorDoorTargetPoint(Document doc, Element doorElem, double insetFeet)
+        private static XYZ? GetInteriorDoorTargetPoint(
+            Document doc,
+            Element doorElem,
+            double insetFeet,
+            Phase? phase,
+            ISet<long> auditedRoomIds,
+            ISet<long> exitSideRoomIds,
+            out string branch,
+            out string? reason)
         {
+            branch = "rawCenter";
+            reason = null;
+
             XYZ? basePt = GetElementCenterPoint(doorElem);
             if (basePt == null)
                 return null;
@@ -901,24 +1227,52 @@ namespace RevitMCP.Core
                         XYZ plusTest = new XYZ(basePt.X + facing.X * offset, basePt.Y + facing.Y * offset, testZ);
                         XYZ minusTest = new XYZ(basePt.X - facing.X * offset, basePt.Y - facing.Y * offset, testZ);
 
-                        Room? roomPlus = doc.GetRoomAtPoint(plusTest);
-                        Room? roomMinus = doc.GetRoomAtPoint(minusTest);
+                        Room? roomPlus = RoomAt(doc, plusTest, phase);
+                        Room? roomMinus = RoomAt(doc, minusTest, phase);
 
                         if (roomPlus != null && roomMinus == null)
                         {
+                            branch = "plusSide";
                             return new XYZ(plusTest.X, plusTest.Y, levelZ);
                         }
                         if (roomMinus != null && roomPlus == null)
                         {
+                            branch = "minusSide";
                             return new XYZ(minusTest.X, minusTest.Y, levelZ);
                         }
                         if (roomPlus != null && roomMinus != null)
                         {
-                            // 雙側皆為室內空間（室內安全梯門或防火門），確認中心點或微偏點即可
-                            Room? centerRoom = doc.GetRoomAtPoint(new XYZ(basePt.X, basePt.Y, testZ));
-                            if (centerRoom != null)
-                                return new XYZ(basePt.X, basePt.Y, levelZ);
-                            return new XYZ(plusTest.X, plusTest.Y, levelZ);
+                            // 雙側皆為室內空間：不可回傳門中心（位於牆開口內）；改取「避難路徑側」房間內的偏移點
+                            long idPlus = roomPlus.Id.GetIdValue();
+                            long idMinus = roomMinus.Id.GetIdValue();
+                            bool usePlus;
+
+                            bool explicitPlus = exitSideRoomIds.Contains(idPlus);
+                            bool explicitMinus = exitSideRoomIds.Contains(idMinus);
+                            bool auditedPlus = auditedRoomIds.Contains(idPlus);
+                            bool auditedMinus = auditedRoomIds.Contains(idMinus);
+
+                            if (explicitPlus != explicitMinus)
+                            {
+                                usePlus = explicitPlus;
+                                reason = $"exitSideRoomIds 指定路徑側房間 {(usePlus ? idPlus : idMinus)}（另一側 {(usePlus ? idMinus : idPlus)}）";
+                            }
+                            else if (auditedPlus != auditedMinus)
+                            {
+                                usePlus = auditedPlus;
+                                reason = $"受檢房間側 {(usePlus ? idPlus : idMinus)}（另一側 {(usePlus ? idMinus : idPlus)} 不在 roomIds 內）";
+                            }
+                            else
+                            {
+                                usePlus = roomPlus.Area >= roomMinus.Area;
+                                double areaPlus = UnitUtils.ConvertFromInternalUnits(roomPlus.Area, UnitTypeId.SquareMeters);
+                                double areaMinus = UnitUtils.ConvertFromInternalUnits(roomMinus.Area, UnitTypeId.SquareMeters);
+                                reason = $"面積較大者 {(usePlus ? idPlus : idMinus)}：{idPlus}={areaPlus:0.##} m2、{idMinus}={areaMinus:0.##} m2（無法判定時請以 exitSideRoomIds 指定）";
+                            }
+
+                            branch = "bothSidesRouteSide";
+                            XYZ chosen = usePlus ? plusTest : minusTest;
+                            return new XYZ(chosen.X, chosen.Y, levelZ);
                         }
                     }
                 }
@@ -927,13 +1281,16 @@ namespace RevitMCP.Core
                 foreach (XYZ dir in EightDirections)
                 {
                     XYZ cand = new XYZ(basePt.X + dir.X * insetFeet, basePt.Y + dir.Y * insetFeet, testZ);
-                    if (doc.GetRoomAtPoint(cand) != null)
+                    if (RoomAt(doc, cand, phase) != null)
                     {
+                        branch = "eightDirection";
                         return new XYZ(cand.X, cand.Y, levelZ);
                     }
                 }
             }
 
+            branch = "rawCenter";
+            reason = "門兩側皆找不到 Room（階段 " + (phase?.Name ?? "未指定") + "），退回門中心點";
             return new XYZ(basePt.X, basePt.Y, levelZ);
         }
 
@@ -1074,12 +1431,18 @@ namespace RevitMCP.Core
 
         /// <summary>
         /// 步驟 2：識別樓層中所有「非目標出口之建築外門」，並於其室外側建立臨時 U 型阻斷牆，強制 PathOfTravel 只能走室內走廊與內門。
+        /// deviation from source (2026-12-08 live-test fix): phase-aware room lookups; thinnest Basic WallType; walls are set
+        /// non-room-bounding; only doors hosted on the audit view's level are processed; a door with no Room on either side is
+        /// skipped (counted) instead of walled; Wall.Create failures are collected instead of swallowed.
         /// </summary>
         private static List<ElementId> CreateTemporaryExteriorDoorBarriers(
             Document doc,
             ViewPlan viewPlan,
             HashSet<long> targetExitDoorIds,
             double planElevation,
+            Phase? phase,
+            bool createWalls,
+            BarrierDiag diag,
             out List<XYZ> validInteriorAndTargetDoorCenters)
         {
             var barrierWallIds = new List<ElementId>();
@@ -1092,10 +1455,20 @@ namespace RevitMCP.Core
             WallType? basicWallType = new FilteredElementCollector(doc)
                 .OfClass(typeof(WallType))
                 .Cast<WallType>()
-                .FirstOrDefault(wt => wt.Kind == WallKind.Basic);
+                .Where(wt => wt.Kind == WallKind.Basic)
+                .OrderBy(wt => wt.Width)
+                .FirstOrDefault();
 
-            if (basicWallType == null)
-                return barrierWallIds;
+            if (basicWallType != null)
+            {
+                diag.WallTypeName = basicWallType.Name;
+                diag.WallTypeWidthMm = Mm(basicWallType.Width);
+            }
+            else if (createWalls)
+            {
+                diag.WallCreateFailures.Add("找不到 Basic 牆類型，無法建立臨時阻斷牆");
+                createWalls = false;
+            }
 
             double testZ = planElevation + 2.0;
 
@@ -1110,16 +1483,18 @@ namespace RevitMCP.Core
                 if (door == null || !door.IsValidObject)
                     continue;
 
-                // 確認該門位於當前檢討樓層高度附近
+                diag.DoorsScanned++;
+
+                // 只處理宿主在檢核視圖樓層的門（已移除「距其他樓層 6 ft 內」的規則）
+                if (door.LevelId != levelId)
+                {
+                    diag.DoorsSkippedOtherLevel++;
+                    continue;
+                }
+
                 XYZ? doorPt = GetElementCenterPoint(door);
                 if (doorPt == null)
                     continue;
-
-                if (door.LevelId != ElementId.InvalidElementId && door.LevelId != levelId)
-                {
-                    if (Math.Abs(doorPt.Z - planElevation) > 6.0)
-                        continue;
-                }
 
                 long doorId = door.Id.GetIdValue();
                 XYZ centerOnPlan = new XYZ(doorPt.X, doorPt.Y, planElevation);
@@ -1136,10 +1511,24 @@ namespace RevitMCP.Core
                 XYZ minusNear = new XYZ(centerOnPlan.X - facing.X * 2.0, centerOnPlan.Y - facing.Y * 2.0, testZ);
                 XYZ minusFar = new XYZ(centerOnPlan.X - facing.X * 3.5, centerOnPlan.Y - facing.Y * 3.5, testZ);
 
-                bool hasRoomPlus = doc.GetRoomAtPoint(plusNear) != null || doc.GetRoomAtPoint(plusFar) != null;
-                bool hasRoomMinus = doc.GetRoomAtPoint(minusNear) != null || doc.GetRoomAtPoint(minusFar) != null;
+                bool hasRoomPlus = RoomAt(doc, plusNear, phase) != null || RoomAt(doc, plusFar, phase) != null;
+                bool hasRoomMinus = RoomAt(doc, minusNear, phase) != null || RoomAt(doc, minusFar, phase) != null;
+
+                bool isTargetExit = targetExitDoorIds.Contains(doorId);
+
+                // 兩側都沒有 Room：無從判斷室外側，不建牆（目標出口門仍保留通行）
+                if (!hasRoomPlus && !hasRoomMinus)
+                {
+                    if (isTargetExit)
+                        validInteriorAndTargetDoorCenters.Add(centerOnPlan);
+                    else
+                        diag.DoorsSkippedNoRoomEitherSide++;
+                    continue;
+                }
 
                 bool isExteriorDoor = !hasRoomPlus || !hasRoomMinus;
+                if (isExteriorDoor)
+                    diag.DoorsClassifiedExterior++;
 
                 BoundingBoxXYZ? doorBbox = door.get_BoundingBox(null);
                 double bboxSpan = doorBbox != null
@@ -1147,24 +1536,26 @@ namespace RevitMCP.Core
                     : 6.0;
                 double dynamicHalfWidth = Math.Max(4.5, bboxSpan * 0.5 + 1.5);
 
-                if (targetExitDoorIds.Contains(doorId))
+                if (isTargetExit)
                 {
                     // 目標逃生出口門：允許通行，但若是外門，則於其「室外側」外推處加上 U 型防堵罩，防止路徑從建築物外部繞入此出口門
                     validInteriorAndTargetDoorCenters.Add(centerOnPlan);
 
-                    if (isExteriorDoor && (hasRoomPlus ^ hasRoomMinus))
+                    if (createWalls && isExteriorDoor && (hasRoomPlus ^ hasRoomMinus))
                     {
                         XYZ extDir = !hasRoomPlus ? facing : -facing;
                         CreateExteriorDoorUCapBarrier(
                             doc,
-                            basicWallType.Id,
+                            basicWallType!.Id,
                             levelId,
                             centerOnPlan,
                             hand,
                             extDir,
                             dynamicHalfWidth,
                             1.8, // 往室外側外推 1.8 ft (~55cm)
-                            barrierWallIds);
+                            barrierWallIds,
+                            doorId,
+                            diag);
                     }
                     continue;
                 }
@@ -1176,18 +1567,23 @@ namespace RevitMCP.Core
                     continue;
                 }
 
+                if (!createWalls)
+                    continue;
+
                 // 非目標之建築外門：於門扇開口處與室外側建立臨時阻斷牆，封鎖穿出建築物外部的捷徑
                 XYZ exteriorDir = !hasRoomPlus ? facing : (!hasRoomMinus ? -facing : facing);
                 CreateExteriorDoorUCapBarrier(
                     doc,
-                    basicWallType.Id,
+                    basicWallType!.Id,
                     levelId,
                     centerOnPlan,
                     hand,
                     exteriorDir,
                     dynamicHalfWidth,
                     1.0, // 往室外側外推 1.0 ft (~30cm)
-                    barrierWallIds);
+                    barrierWallIds,
+                    doorId,
+                    diag);
             }
 
             return barrierWallIds;
@@ -1202,61 +1598,90 @@ namespace RevitMCP.Core
             XYZ extDir,
             double halfWidthFeet,
             double extDepthFeet,
-            List<ElementId> createdWallIds)
+            List<ElementId> createdWallIds,
+            long doorId,
+            BarrierDiag diag)
         {
-            try
+            // 側翼起點位於門外側 0.2 ft (~6cm)，完全不碰觸或嵌入原外牆／帷幕牆
+            XYZ pLeftWall = doorCenter - handDir * halfWidthFeet + extDir * 0.2;
+            XYZ pLeftExt = doorCenter - handDir * halfWidthFeet + extDir * extDepthFeet;
+            XYZ pRightWall = doorCenter + handDir * halfWidthFeet + extDir * 0.2;
+            XYZ pRightExt = doorCenter + handDir * halfWidthFeet + extDir * extDepthFeet;
+
+            diag.BarrierGroupsBuilt++;
+
+            var endpoints = new (XYZ A, XYZ B)[]
             {
-                // 側翼起點位於門外側 0.2 ft (~6cm)，完全不碰觸或嵌入原外牆／帷幕牆
-                XYZ pLeftWall = doorCenter - handDir * halfWidthFeet + extDir * 0.2;
-                XYZ pLeftExt = doorCenter - handDir * halfWidthFeet + extDir * extDepthFeet;
-                XYZ pRightWall = doorCenter + handDir * halfWidthFeet + extDir * 0.2;
-                XYZ pRightExt = doorCenter + handDir * halfWidthFeet + extDir * extDepthFeet;
+                (pLeftExt, pRightExt),
+                (pLeftWall, pLeftExt),
+                (pRightWall, pRightExt)
+            };
 
-                Line[] barrierLines = new Line[]
+            foreach (var seg in endpoints)
+            {
+                try
                 {
-                    Line.CreateBound(pLeftExt, pRightExt),
-                    Line.CreateBound(pLeftWall, pLeftExt),
-                    Line.CreateBound(pRightWall, pRightExt)
-                };
-
-                foreach (Line line in barrierLines)
-                {
-                    if (line.Length <= 0.1)
+                    if (seg.A.DistanceTo(seg.B) <= 0.1)
                         continue;
 
+                    Line line = Line.CreateBound(seg.A, seg.B);
                     Wall w = Wall.Create(doc, line, wallTypeId, levelId, 10.0, 0.0, false, false);
                     if (w != null)
                     {
                         WallUtils.DisallowWallJoinAtEnd(w, 0);
                         WallUtils.DisallowWallJoinAtEnd(w, 1);
+
+                        // deviation from source (2026-12-08 live-test fix): temporary walls must not bound Rooms
+                        try
+                        {
+                            Parameter? bounding = w.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
+                            if (bounding != null && !bounding.IsReadOnly)
+                                bounding.Set(0);
+                        }
+                        catch (Exception rbEx)
+                        {
+                            if (diag.WallCreateFailures.Count < 50)
+                                diag.WallCreateFailures.Add($"door={doorId}: 無法關閉 Room Bounding：{rbEx.Message}");
+                        }
+
                         createdWallIds.Add(w.Id);
+                        diag.WallsCreated++;
                     }
                 }
-            }
-            catch
-            {
-                // 忽略單一臨時阻斷牆建立例外
+                catch (Exception ex)
+                {
+                    if (diag.WallCreateFailures.Count < 50)
+                        diag.WallCreateFailures.Add($"door={doorId}: {ex.GetType().Name}: {ex.Message}");
+                }
             }
         }
 
         /// <summary>
         /// 步驟 3：檢核 PathOfTravel 的所有轉折線段是否全程位於建築物室內空間（Room 涵蓋範圍或室內門過渡區）。
+        /// deviation from source (2026-12-08 live-test fix): phase-aware; returns the first failing sample for diagnostics.
         /// </summary>
         private static bool IsPathStrictlyInterior(
             Document doc,
             PathOfTravel path,
             double planElevation,
-            IList<XYZ> validDoorCenters)
+            IList<XYZ> validDoorCenters,
+            Phase? phase,
+            out InteriorRejection? rejection)
         {
+            rejection = null;
             IList<Curve>? curves = path.GetCurves();
             if (curves == null || curves.Count == 0)
+            {
+                rejection = new InteriorRejection { CurveIndex = -1, Note = "路徑沒有任何線段" };
                 return false;
+            }
 
             double testZ = planElevation + 2.0;
             double sampleStepFeet = 1.5; // 每隔約 45cm 取樣檢查一次
 
-            foreach (Curve curve in curves)
+            for (int ci = 0; ci < curves.Count; ci++)
             {
+                Curve curve = curves[ci];
                 if (curve == null || curve.Length <= 1e-4)
                     continue;
 
@@ -1267,8 +1692,27 @@ namespace RevitMCP.Core
                 {
                     double param = (double)i / steps;
                     XYZ pt = curve.Evaluate(param, true);
-                    if (!IsPointInAnyRoomOrDoorThreshold(doc, pt, testZ, validDoorCenters))
+                    if (!IsPointInAnyRoomOrDoorThreshold(doc, pt, testZ, validDoorCenters, phase))
                     {
+                        double? nearest = null;
+                        if (validDoorCenters != null)
+                        {
+                            foreach (XYZ c in validDoorCenters)
+                            {
+                                double d = Math.Sqrt(Math.Pow(pt.X - c.X, 2) + Math.Pow(pt.Y - c.Y, 2));
+                                if (nearest == null || d < nearest.Value)
+                                    nearest = d;
+                            }
+                        }
+
+                        rejection = new InteriorRejection
+                        {
+                            CurveIndex = ci,
+                            SampleXmm = Mm(pt.X),
+                            SampleYmm = Mm(pt.Y),
+                            DistanceToNearestAllowedDoorCenterMm = nearest.HasValue ? Mm(nearest.Value) : (double?)null,
+                            RoomFoundAtSample = RoomAt(doc, new XYZ(pt.X, pt.Y, testZ), phase) != null
+                        };
                         return false;
                     }
                 }
@@ -1281,10 +1725,11 @@ namespace RevitMCP.Core
             Document doc,
             XYZ pt,
             double testZ,
-            IList<XYZ> validDoorCenters)
+            IList<XYZ> validDoorCenters,
+            Phase? phase)
         {
             XYZ testPt = new XYZ(pt.X, pt.Y, testZ);
-            if (doc.GetRoomAtPoint(testPt) != null)
+            if (RoomAt(doc, testPt, phase) != null)
                 return true;
 
             // 若取樣點剛好落在室內門框或隔間牆厚度過渡區（約 35cm = 1.15 ft 內），檢查其四向微幅偏移是否位於 Room 內
@@ -1292,11 +1737,11 @@ namespace RevitMCP.Core
             foreach (XYZ dir in EightDirections)
             {
                 XYZ probe = new XYZ(pt.X + dir.X * probeOffset, pt.Y + dir.Y * probeOffset, testZ);
-                if (doc.GetRoomAtPoint(probe) != null)
+                if (RoomAt(doc, probe, phase) != null)
                 {
                     // 確認反方向或鄰近點也在室內（或是位於有效門中心點 3.0 ft 內），避免將外牆外側 35cm 誤判為室內
                     XYZ oppositeProbe = new XYZ(pt.X - dir.X * probeOffset, pt.Y - dir.Y * probeOffset, testZ);
-                    if (doc.GetRoomAtPoint(oppositeProbe) != null)
+                    if (RoomAt(doc, oppositeProbe, phase) != null)
                         return true;
                 }
             }
