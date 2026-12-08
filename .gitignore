@@ -132,7 +132,9 @@ domain/MCP knowledge/
 
 # Fork 逆向盤點報告（點名個人活動，私密、本地保留，不入庫）
 # 腳本 scripts/fork-audit.ps1 仍入庫；只有產出報告排除。
-docs/fork-audit/
+# 例外：newsletter-*/ 是對外寄送的電子報（只含公開致謝與 Autodesk 範例模型截圖），入庫。
+docs/fork-audit/*
+!docs/fork-audit/newsletter-*/
 
 
 # Personal knowledge vault (see templates/personal-vault/ and docs/BIM_MCP/reference/personal-llm-wiki.html)
