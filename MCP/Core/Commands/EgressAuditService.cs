@@ -174,7 +174,11 @@ namespace RevitMCP.Core
                         {
                             GUID = spec.Guid,
                             Visible = true,
-                            UserModifiable = true
+                            UserModifiable = true,
+                            // deviation from source (2026-12-09 live-test fix): lets Parameter.ClearValue() reset a result
+                            // (needed by clearPreviousResults; numeric parameters cannot be emptied any other way).
+                            // Only affects parameters created from now on; existing ones keep their definition.
+                            HideWhenNoValue = true
                         };
 
                         Definition externalDef = defGroup.Definitions.Create(options);
@@ -316,6 +320,267 @@ namespace RevitMCP.Core
             public int TempWallsRemoved { get; set; }
         }
 
+        // ===== deviation from source (2026-12-09 live-test fix): new helper types =====
+        private class RemovedPathsInView
+        {
+            public long? ViewId { get; set; }
+            public string? ViewName { get; set; }
+            public int Count { get; set; }
+            public int TagCount { get; set; }
+        }
+
+        private class PerExitStats
+        {
+            public Dictionary<string, int> Statuses { get; } = new Dictionary<string, int>();
+            public int InvalidOrNull { get; set; }
+            public int ZeroLength { get; set; }
+            public int RejectedByInterior { get; set; }
+        }
+
+        public const string DiagnosticComplianceText = "診斷模式（非有效檢核）";
+
+        /// <summary>Formats a length (internal feet) with the document's own project units (the same units the schedule uses).</summary>
+        private static string FormatProjectLength(Document doc, double feet)
+        {
+            try
+            {
+                return UnitFormatUtils.Format(doc.GetUnits(), SpecTypeId.Length, feet, false);
+            }
+            catch
+            {
+                return Math.Round(feet, 4).ToString("0.####") + " ft（內部單位；專案單位格式化失敗）";
+            }
+        }
+
+        /// <summary>The project's length display unit (id + label), or null if it cannot be read.</summary>
+        private static object? DescribeProjectLengthUnit(Document doc)
+        {
+            try
+            {
+                FormatOptions fo = doc.GetUnits().GetFormatOptions(SpecTypeId.Length);
+                ForgeTypeId unitId = fo.GetUnitTypeId();
+                string label;
+                try { label = LabelUtils.GetLabelForUnit(unitId); }
+                catch { label = unitId.TypeId; }
+                return new { UnitTypeId = unitId.TypeId, Label = label };
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>True when the room still carries a value in any of the four egress result parameters.</summary>
+        private static bool RoomHasEgressResult(Room room)
+        {
+            try
+            {
+                Parameter? isC = room.get_Parameter(GuidIsCompliant);
+                if (isC != null && isC.HasValue && !string.IsNullOrEmpty(isC.AsString())) return true;
+                Parameter? te = room.get_Parameter(GuidTargetExit);
+                if (te != null && te.HasValue && !string.IsNullOrEmpty(te.AsString())) return true;
+                Parameter? ad = room.get_Parameter(GuidActualDist);
+                if (ad != null && ad.HasValue && Math.Abs(ad.AsDouble()) > 1e-9) return true;
+                Parameter? ma = room.get_Parameter(GuidMaxAllowed);
+                if (ma != null && ma.HasValue && Math.Abs(ma.AsDouble()) > 1e-9) return true;
+            }
+            catch
+            {
+                // parameter missing / unreadable: treated as no result
+            }
+            return false;
+        }
+
+        /// <summary>Rooms in the whole document that are NOT in this run but still carry earlier egress results.</summary>
+        private static List<Room> FindRoomsWithPreviousResults(Document doc, ISet<long> runRoomIds)
+        {
+            var list = new List<Room>();
+            foreach (Room r in new FilteredElementCollector(doc)
+                         .OfCategory(BuiltInCategory.OST_Rooms)
+                         .WhereElementIsNotElementType()
+                         .OfType<Room>())
+            {
+                if (r == null || !r.IsValidObject || runRoomIds.Contains(r.Id.GetIdValue()))
+                    continue;
+                if (RoomHasEgressResult(r))
+                    list.Add(r);
+            }
+            return list;
+        }
+
+        /// <summary>Clears the four result parameters of a room. Numeric ones use ClearValue(); if the parameter definition does
+        /// not allow it (created before HideWhenNoValue was set) they fall back to 0 and the fallback is counted.</summary>
+        private static void ClearRoomResults(Room room, ref int zeroFallbackCount)
+        {
+            foreach (Guid g in new[] { GuidIsCompliant, GuidTargetExit })
+            {
+                Parameter? p = room.get_Parameter(g);
+                if (p != null && !p.IsReadOnly)
+                    p.Set(string.Empty);
+            }
+            foreach (Guid g in new[] { GuidActualDist, GuidMaxAllowed })
+            {
+                Parameter? p = room.get_Parameter(g);
+                if (p == null || p.IsReadOnly)
+                    continue;
+                bool cleared = false;
+                try { cleared = p.ClearValue(); } catch { cleared = false; }
+                if (!cleared)
+                {
+                    p.Set(0.0);
+                    zeroFallbackCount++;
+                }
+            }
+        }
+
+        /// <summary>The level an exit door is hosted on; tries LevelId, the family level parameters, then the host's level.</summary>
+        private static ElementId ResolveDoorLevelId(Document doc, FamilyInstance fi, out string source)
+        {
+            if (fi.LevelId != ElementId.InvalidElementId && doc.GetElement(fi.LevelId) is Level)
+            {
+                source = "LevelId";
+                return fi.LevelId;
+            }
+
+            foreach (BuiltInParameter bip in new[] { BuiltInParameter.FAMILY_LEVEL_PARAM, BuiltInParameter.INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM })
+            {
+                try
+                {
+                    Parameter? p = fi.get_Parameter(bip);
+                    if (p != null && p.StorageType == StorageType.ElementId)
+                    {
+                        ElementId id = p.AsElementId();
+                        if (id != ElementId.InvalidElementId && doc.GetElement(id) is Level)
+                        {
+                            source = bip.ToString();
+                            return id;
+                        }
+                    }
+                }
+                catch
+                {
+                    // try the next source
+                }
+            }
+
+            try
+            {
+                Element? host = fi.Host;
+                if (host != null)
+                {
+                    if (host.LevelId != ElementId.InvalidElementId && doc.GetElement(host.LevelId) is Level)
+                    {
+                        source = "host.LevelId";
+                        return host.LevelId;
+                    }
+                    Parameter? baseC = host.get_Parameter(BuiltInParameter.WALL_BASE_CONSTRAINT);
+                    if (baseC != null && baseC.StorageType == StorageType.ElementId)
+                    {
+                        ElementId id = baseC.AsElementId();
+                        if (id != ElementId.InvalidElementId && doc.GetElement(id) is Level)
+                        {
+                            source = "host.WALL_BASE_CONSTRAINT";
+                            return id;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // fall through
+            }
+
+            source = "unresolved";
+            return ElementId.InvalidElementId;
+        }
+
+        /// <summary>
+        /// Rejects bad exit doors BEFORE any transaction: missing element, not a door, or hosted on a level other than the
+        /// audit view's level. A door whose level cannot be determined is not rejected; a warning is returned instead.
+        /// </summary>
+        private static List<object> ValidateExitDoors(Document doc, IList<long> exitDoorIds, ViewPlan? auditView)
+        {
+            var checks = new List<object>();
+            Level? auditLevel = auditView?.GenLevel;
+
+            foreach (long rawId in exitDoorIds)
+            {
+                Element? e = doc.GetElement(((IdType)rawId).ToElementId());
+                if (e == null)
+                    throw new ArgumentException($"[EXIT_DOOR_NOT_FOUND] 找不到出口門元素 ID {rawId}（exitDoorIds）。未修改模型。");
+
+                bool isDoor = e is FamilyInstance && e.Category != null
+                    && e.Category.Id.GetIdValue() == (IdType)(int)BuiltInCategory.OST_Doors;
+                if (!isDoor)
+                    throw new ArgumentException($"[EXIT_DOOR_NOT_A_DOOR] 元素 ID {rawId} 不是門（類別：{e.Category?.Name ?? "無"}）。exitDoorIds 只能是門的族群實例。未修改模型。");
+
+                var fi = (FamilyInstance)e;
+                ElementId doorLevelId = ResolveDoorLevelId(doc, fi, out string levelSource);
+                string? doorLevelName = doorLevelId != ElementId.InvalidElementId ? doc.GetElement(doorLevelId)?.Name : null;
+
+                if (auditLevel == null)
+                {
+                    checks.Add(new
+                    {
+                        DoorId = rawId,
+                        DoorLevel = doorLevelName,
+                        AuditLevel = (string?)null,
+                        LevelSource = levelSource,
+                        Warning = "找不到檢核視圖的樓層，無法驗證出口門樓層（房間將因 NO_FLOOR_PLAN 失敗）"
+                    });
+                    continue;
+                }
+
+                if (doorLevelId == ElementId.InvalidElementId)
+                {
+                    checks.Add(new
+                    {
+                        DoorId = rawId,
+                        DoorLevel = (string?)null,
+                        AuditLevel = auditLevel.Name,
+                        LevelSource = levelSource,
+                        Warning = "無法判定此出口門所在樓層（LevelId 無效，且族群樓層參數與宿主樓層皆取不到），未做樓層驗證；請自行確認它與檢核視圖同層"
+                    });
+                    continue;
+                }
+
+                if (doorLevelId != auditLevel.Id)
+                    throw new ArgumentException(
+                        $"[EXIT_DOOR_WRONG_LEVEL] 出口門 {rawId} 位於樓層「{doorLevelName}」，但檢核視圖「{auditView!.Name}」的樓層為「{auditLevel.Name}」。" +
+                        "出口門必須與檢核視圖同層，否則路徑必然全數無效。未修改模型。");
+
+                checks.Add(new
+                {
+                    DoorId = rawId,
+                    DoorLevel = doorLevelName,
+                    AuditLevel = auditLevel.Name,
+                    LevelSource = levelSource,
+                    Warning = (string?)null
+                });
+            }
+
+            return checks;
+        }
+
+        private static string BuildExitReason(PerExitStats? st, int rawCount, bool returnedNull)
+        {
+            if (st == null)
+                return returnedNull ? "CreateMapped 回傳 null，未對此出口產生任何路徑" : "CreateMapped 未對此出口產生任何路徑";
+
+            var parts = new List<string>();
+            foreach (var kv in st.Statuses.Where(kv => kv.Key != "Success").OrderBy(kv => kv.Key))
+                parts.Add($"{kv.Key} × {kv.Value}");
+            if (st.RejectedByInterior > 0)
+                parts.Add($"全程室內檢核剔除 × {st.RejectedByInterior}");
+            if (st.InvalidOrNull > 0)
+                parts.Add($"無效／null 路徑 × {st.InvalidOrNull}");
+            if (st.ZeroLength > 0)
+                parts.Add($"長度為 0 × {st.ZeroLength}");
+            if (parts.Count == 0)
+                parts.Add(rawCount == 0 ? "CreateMapped 未產生任何路徑" : "無可用路徑（無法逐出口歸因）");
+            return string.Join("；", parts);
+        }
+
         private static double Mm(double feet) =>
             Math.Round(UnitUtils.ConvertFromInternalUnits(feet, UnitTypeId.Millimeters), 1);
 
@@ -383,9 +648,11 @@ namespace RevitMCP.Core
             List<long> exitSideRoomIds = parameters["exitSideRoomIds"]?.Values<long>().ToList() ?? new List<long>();
             string interiorCheck = parameters["interiorCheck"]?.Value<string>() ?? "strict";
             bool createBarriers = parameters["createBarriers"]?.Value<bool>() ?? true;
+            // deviation from source (2026-12-09 live-test fix): clearPreviousResults input
+            bool clearPreviousResults = parameters["clearPreviousResults"]?.Value<bool>() ?? false;
 
             return ExecuteEgressAudit(doc, roomIds, exitDoorIds, maxAllowedMeters, dimensionSegments, occupancyCategory,
-                exitSideRoomIds, interiorCheck, createBarriers);
+                exitSideRoomIds, interiorCheck, createBarriers, clearPreviousResults);
         }
 
         /// <summary>
@@ -400,7 +667,8 @@ namespace RevitMCP.Core
             string? occupancyCategory = null,
             IList<long>? exitSideRoomIds = null,
             string interiorCheck = "strict",
-            bool createBarriers = true)
+            bool createBarriers = true,
+            bool clearPreviousResults = false)
         {
             if (doc == null)
                 throw new ArgumentNullException(nameof(doc));
@@ -417,6 +685,9 @@ namespace RevitMCP.Core
                 throw new ArgumentException("interiorCheck 僅接受 \"strict\"（預設）或 \"off\"（診斷用）");
             bool interiorOff = interiorMode == "off";
             bool diagnosticMode = interiorOff || !createBarriers;
+
+            // deviation from source (2026-12-09 live-test fix): one CandidateExits entry per requested door, so duplicates are dropped
+            exitDoorIds = exitDoorIds.Distinct().ToList();
 
             double maxAllowedFeet = UnitUtils.ConvertToInternalUnits(maxAllowedMeters, UnitTypeId.Meters);
             double insetFeet = UnitUtils.ConvertToInternalUnits(0.3, UnitTypeId.Meters);
@@ -463,6 +734,9 @@ namespace RevitMCP.Core
             Phase? primaryPhase = ResolveViewPhase(doc, primaryViewPlan, out string primaryPhaseSource);
             string? primaryPhaseName = primaryPhase?.Name;
             var viewPhaseCache = new Dictionary<long, Phase?>();
+
+            // deviation from source (2026-12-09 live-test fix): reject missing / non-door / other-level exit doors before any transaction
+            List<object> exitDoorChecks = ValidateExitDoors(doc, exitDoorIds, primaryViewPlan);
 
             // 解析所有出口門元素與座標（步驟 1：將出口門目標點向室內側微幅內縮，確保終點位於室內空間）
             var auditedRoomIdSet = new HashSet<long>(validRooms.Select(r => (long)r.Id.GetIdValue()));
@@ -519,6 +793,15 @@ namespace RevitMCP.Core
             var barrierDiag = new BarrierDiag { CreateBarriersEnabled = createBarriers };
             string prepTransactionStatus = "NotRun";
             bool rolledBack = false;
+            string rollbackReason = string.Empty; // diagnosticMode | allRoomsFailed
+            int diagnosticMeasuredCount = 0;
+            // deviation from source (2026-12-09 live-test fix): previous-results bookkeeping (fix 3) and removed old paths (fix 7)
+            bool doClear = clearPreviousResults && !diagnosticMode;
+            List<Room> previousOutside = FindRoomsWithPreviousResults(doc, auditedRoomIdSet);
+            int clearZeroFallbackCount = 0;
+            var removedPreviousPaths = new List<RemovedPathsInView>();
+            object? scheduleRebuildInfo = null;
+            string scheduleFilterDescription = "（未重建明細表）";
 
             using (TransactionGroup tg = new TransactionGroup(doc, "房間避難路徑檢核"))
             {
@@ -549,7 +832,18 @@ namespace RevitMCP.Core
                             fOpts.SetForcedModalHandling(false);
                             prepTrans.SetFailureHandlingOptions(fOpts);
 
-                            CleanupPreviousRoomAuditElements(doc, primaryViewPlan, validRooms, primaryElevation);
+                            var cleanupTargets = new List<Room>(validRooms);
+                            if (doClear)
+                            {
+                                // deviation from source (2026-12-09 live-test fix): clearPreviousResults - wipe results of rooms
+                                // outside this run and remove their previous paths / tags too
+                                foreach (Room stale in previousOutside)
+                                {
+                                    ClearRoomResults(stale, ref clearZeroFallbackCount);
+                                    cleanupTargets.Add(stale);
+                                }
+                            }
+                            removedPreviousPaths = CleanupPreviousRoomAuditElements(doc, primaryViewPlan, cleanupTargets, primaryElevation);
                             tempBarrierWallIds = CreateTemporaryExteriorDoorBarriers(
                                 doc,
                                 primaryViewPlan,
@@ -572,9 +866,24 @@ namespace RevitMCP.Core
                         var roomDiag = new RoomDiag();
                         roomDiag.InteriorCheck.Mode = interiorMode;
 
-                        void FailRoom(string errorCode, string error)
+                        void FailRoom(string errorCode, string error, List<object>? failCandidateExits = null)
                         {
                             failedCount++;
+                            // deviation from source (2026-12-09 live-test fix): CandidateExits always lists every requested exit door
+                            List<object> failExits = failCandidateExits ?? exitTargets
+                                .Select(t => (object)new
+                                {
+                                    DoorId = t.DoorId,
+                                    Label = t.Label,
+                                    FarthestDistanceMeters = (double?)null,
+                                    FarthestDistanceDisplay = (string?)null,
+                                    CoveredVertices = 0,
+                                    TotalVertices = roomDiag.StartPoints.StartPointsUsed,
+                                    IsNearest = false,
+                                    Usable = false,
+                                    Reason = "此房間未進入逐出口路徑評估（" + errorCode + "）"
+                                })
+                                .ToList();
                             roomResults.Add(new
                             {
                                 RoomId = rawRoomId,
@@ -583,6 +892,7 @@ namespace RevitMCP.Core
                                 Success = false,
                                 ErrorCode = errorCode,
                                 Error = error,
+                                CandidateExits = failExits,
                                 Diagnostics = roomDiag
                             });
                             Logger.Info($"[EgressAudit] room={rawRoomId} FAIL code={errorCode} phase={roomDiag.PhaseName ?? "-"} " +
@@ -677,14 +987,44 @@ namespace RevitMCP.Core
                                     .ToDictionary(g => g.Key, g => g.Count());
                             }
 
+                            // deviation from source (2026-12-09 live-test fix): per-exit status bookkeeping. CreateMapped orders its
+                            // results s0->e0, s1->e0, ... s0->e1 ..., so with N starts and M exits index i belongs to exit i / N when the
+                            // counts match; otherwise the per-exit attribution of invalid paths / statuses is unavailable.
+                            int exitCountForStats = exitTargets.Count;
+                            var perExitStats = new Dictionary<int, PerExitStats>();
+                            PerExitStats StatsFor(int ei)
+                            {
+                                if (!perExitStats.TryGetValue(ei, out PerExitStats? st))
+                                {
+                                    st = new PerExitStats();
+                                    perExitStats[ei] = st;
+                                }
+                                return st;
+                            }
+                            bool indexAttributable = startPoints.Count > 0 && createdPaths != null
+                                && createdPaths.Count == startPoints.Count * exitCountForStats;
+                            if (calcStatuses != null && startPoints.Count > 0 && calcStatuses.Count == startPoints.Count * exitCountForStats)
+                            {
+                                for (int si = 0; si < calcStatuses.Count; si++)
+                                {
+                                    PerExitStats st = StatsFor(si / startPoints.Count);
+                                    string key = calcStatuses[si].ToString();
+                                    st.Statuses[key] = st.Statuses.TryGetValue(key, out int sc) ? sc + 1 : 1;
+                                }
+                            }
+
                             var interiorCandidates = new List<CandidateEgressPath>();
                             if (createdPaths != null)
                             {
+                                int pathIndex = -1;
                                 foreach (PathOfTravel p in createdPaths)
                                 {
+                                    pathIndex++;
+                                    int attributedExit = indexAttributable ? pathIndex / startPoints.Count : -1;
                                     if (p == null || !p.IsValidObject)
                                     {
                                         cm.NullOrInvalidCount++;
+                                        if (attributedExit >= 0) StatsFor(attributedExit).InvalidOrNull++;
                                         continue;
                                     }
 
@@ -692,6 +1032,7 @@ namespace RevitMCP.Core
                                     if (lengthFeet <= 1e-6)
                                     {
                                         cm.ZeroLengthCount++;
+                                        if (attributedExit >= 0) StatsFor(attributedExit).ZeroLength++;
                                         continue;
                                     }
 
@@ -706,7 +1047,10 @@ namespace RevitMCP.Core
                                         if (rejection != null && roomDiag.InteriorCheck.FirstRejections.Count < 2)
                                             roomDiag.InteriorCheck.FirstRejections.Add(rejection);
                                         if (!interiorOff)
+                                        {
+                                            StatsFor(FindClosestPointIndex(p.PathEnd, exitPointsOnPlan)).RejectedByInterior++;
                                             continue;
+                                        }
                                     }
 
                                     int startIdx = FindClosestPointIndex(p.PathStart, startPoints);
@@ -757,19 +1101,43 @@ namespace RevitMCP.Core
 
                             CandidateEgressPath? worstBestPath = nearestExitEval?.WorstPath;
 
-                            var candidateExitSummaries = exitEvaluations
-                                .OrderBy(e => e.WorstPath.LengthFeet)
-                                .Select(e => new
+                            // deviation from source (2026-12-09 live-test fix): exactly one entry per requested exit door; an exit with
+                            // no interior-valid path is listed as Usable=false with a Reason built from its per-exit counts.
+                            var candidateExitSummaries = new List<object>();
+                            foreach (ExitEvaluation e in exitEvaluations.OrderBy(e => e.WorstPath.LengthFeet))
+                            {
+                                candidateExitSummaries.Add(new
                                 {
                                     DoorId = exitTargets[e.ExitIndex].DoorId,
                                     Label = exitTargets[e.ExitIndex].Label,
-                                    FarthestDistanceMeters = Math.Round(
+                                    FarthestDistanceMeters = (double?)Math.Round(
                                         UnitUtils.ConvertFromInternalUnits(e.WorstPath.LengthFeet, UnitTypeId.Meters), 2),
+                                    FarthestDistanceDisplay = FormatProjectLength(doc, e.WorstPath.LengthFeet),
                                     CoveredVertices = e.CoveredVertexCount,
                                     TotalVertices = startPoints.Count,
-                                    IsNearest = nearestExitEval != null && e.ExitIndex == nearestExitEval.ExitIndex
-                                })
-                                .ToList();
+                                    IsNearest = nearestExitEval != null && e.ExitIndex == nearestExitEval.ExitIndex,
+                                    Usable = true,
+                                    Reason = (string?)null
+                                });
+                            }
+                            for (int xi = 0; xi < exitTargets.Count; xi++)
+                            {
+                                if (exitEvaluations.Any(e => e.ExitIndex == xi))
+                                    continue;
+                                perExitStats.TryGetValue(xi, out PerExitStats? xst);
+                                candidateExitSummaries.Add(new
+                                {
+                                    DoorId = exitTargets[xi].DoorId,
+                                    Label = exitTargets[xi].Label,
+                                    FarthestDistanceMeters = (double?)null,
+                                    FarthestDistanceDisplay = (string?)null,
+                                    CoveredVertices = 0,
+                                    TotalVertices = startPoints.Count,
+                                    IsNearest = false,
+                                    Usable = false,
+                                    Reason = BuildExitReason(xst, cm.RawCount, cm.ReturnedNull)
+                                });
+                            }
 
                             // 其餘路徑全數 doc.Delete()
                             if (createdPaths != null)
@@ -794,24 +1162,24 @@ namespace RevitMCP.Core
                                 {
                                     FailRoom("CREATE_MAPPED_NULL",
                                         "PathOfTravel.CreateMapped 回傳 null：Revit 判定此視圖無法產生路徑（官方文件列出的情形：視圖啟用裁剪且起點或終點在裁剪範圍外、起訖點過近）" + statusText +
-                                        "。請看 Diagnostics.View 的 CropActive 與 Diagnostics.ExitTargets");
+                                        "。請看 Diagnostics.View 的 CropActive 與 Diagnostics.ExitTargets", candidateExitSummaries);
                                 }
                                 else if (cm.RawCount == 0)
                                 {
-                                    FailRoom("CREATE_MAPPED_EMPTY", "PathOfTravel.CreateMapped 回傳空陣列（0 條路徑）" + statusText);
+                                    FailRoom("CREATE_MAPPED_EMPTY", "PathOfTravel.CreateMapped 回傳空陣列（0 條路徑）" + statusText, candidateExitSummaries);
                                 }
                                 else if (roomDiag.InteriorCheck.Tested == 0)
                                 {
                                     FailRoom("ALL_PATHS_INVALID",
                                         $"CreateMapped 回傳 {cm.RawCount} 筆，但全數為 null／失效（{cm.NullOrInvalidCount}）或長度為 0（{cm.ZeroLengthCount}），無可用路徑" + statusText +
-                                        "（常見：起訖點被牆封閉、終點不可達，狀態含 NoPathOfTravel）");
+                                        "（常見：起訖點被牆封閉、終點不可達，狀態含 NoPathOfTravel）", candidateExitSummaries);
                                 }
                                 else
                                 {
                                     FailRoom("ALL_REJECTED_INTERIOR",
                                         $"CreateMapped 產生 {roomDiag.InteriorCheck.Tested} 條有效路徑，但全數被「全程室內」檢核剔除" + statusText +
                                         "。見 Diagnostics.InteriorCheck.FirstRejections（失敗取樣點、距最近允許門中心距離、該點是否找得到房間）；" +
-                                        "若取樣點 RoomFoundAtSample 皆為 false，先檢查房間階段與走廊是否有放置 Room");
+                                        "若取樣點 RoomFoundAtSample 皆為 false，先檢查房間階段與走廊是否有放置 Room", candidateExitSummaries);
                                 }
                                 continue;
                             }
@@ -824,10 +1192,15 @@ namespace RevitMCP.Core
                             ExitDoorTarget chosenExit = exitTargets[worstBestPath.ExitIndex];
 
                             // 4. 寫入房間的 4 個 GUID 共用參數（長度以 Internal Feet 寫入）
-                            SetRoomParameter(room, GuidActualDist, actualDistFeet);
-                            SetRoomParameter(room, GuidMaxAllowed, maxAllowedFeet);
-                            SetRoomParameter(room, GuidIsCompliant, complianceStatus);
-                            SetRoomParameter(room, GuidTargetExit, chosenExit.Label);
+                            // deviation from source (2026-12-09 live-test fix): diagnostic runs never write parameters
+                            // (the whole TransactionGroup is rolled back at the end anyway; this is belt and braces).
+                            if (!diagnosticMode)
+                            {
+                                SetRoomParameter(room, GuidActualDist, actualDistFeet);
+                                SetRoomParameter(room, GuidMaxAllowed, maxAllowedFeet);
+                                SetRoomParameter(room, GuidIsCompliant, complianceStatus);
+                                SetRoomParameter(room, GuidTargetExit, chosenExit.Label);
+                            }
 
                             // 5. 使用 View.SetElementOverrides 上色並嘗試建立 IndependentTag
                             OverrideGraphicSettings ogs = new OverrideGraphicSettings();
@@ -850,7 +1223,7 @@ namespace RevitMCP.Core
                             ElementId? createdTagId = TryCreatePathMidpointTag(doc, viewPlan, worstBestPath.Path);
 
                             // 6. 針對逃生路徑每個轉折線段（>= 10cm）建立 Revit 原生線性尺寸標註
-                            var (segmentLengthsMeters, segmentDimensionIds) = CreatePathSegmentDimensions(
+                            var (segmentLengthsMeters, segmentDimensionIds, segmentLengthsDisplay) = CreatePathSegmentDimensions(
                                 doc,
                                 viewPlan,
                                 worstBestPath.Path,
@@ -861,7 +1234,10 @@ namespace RevitMCP.Core
 
                             trans.Commit();
 
-                            if (isCompliant)
+                            // deviation from source (2026-12-09 live-test fix): diagnostic runs are measured, never judged
+                            if (diagnosticMode)
+                                diagnosticMeasuredCount++;
+                            else if (isCompliant)
                                 compliantCount++;
                             else
                                 nonCompliantCount++;
@@ -882,13 +1258,18 @@ namespace RevitMCP.Core
                                 RoomName = room.Name,
                                 RoomNumber = room.Number,
                                 Success = true,
-                                PathOfTravelId = worstBestPath.Path.Id.GetIdValue(),
-                                TagId = createdTagId?.GetIdValue(),
+                                // deviation from source (2026-12-09 live-test fix): in diagnostic mode the elements are rolled back,
+                                // so their ids are not returned (null) and compliance is replaced by a neutral text.
+                                PathOfTravelId = diagnosticMode ? (long?)null : worstBestPath.Path.Id.GetIdValue(),
+                                TagId = diagnosticMode ? null : createdTagId?.GetIdValue(),
                                 ActualDistanceMeters = actualDistMeters,
+                                ActualDistanceDisplay = FormatProjectLength(doc, actualDistFeet),
                                 MaxAllowedMeters = maxAllowedMeters,
+                                MaxAllowedDisplay = FormatProjectLength(doc, maxAllowedFeet),
                                 SegmentLengthsMeters = segmentLengthsMeters,
-                                SegmentDimensionIds = segmentDimensionIds,
-                                IsCompliant = complianceStatus,
+                                SegmentLengthsDisplay = segmentLengthsDisplay,
+                                SegmentDimensionIds = diagnosticMode ? new List<long>() : segmentDimensionIds,
+                                IsCompliant = diagnosticMode ? DiagnosticComplianceText : complianceStatus,
                                 TargetExit = chosenExit.Label,
                                 TargetExitDoorId = chosenExit.DoorId,
                                 NearestExitAutoSelected = exitTargets.Count > 1,
@@ -898,12 +1279,21 @@ namespace RevitMCP.Core
                         }
                     }
 
+                    // deviation from source (2026-12-09 live-test fix): a diagnostic run NEVER persists anything - the whole
+                    // TransactionGroup is rolled back (paths, tags, dimensions, parameters, schedule, shared parameters).
                     // deviation from source (2026-12-08 live-test fix): total failure must not change the model.
-                    if (compliantCount + nonCompliantCount == 0)
+                    if (diagnosticMode)
+                    {
+                        tg.RollBack();
+                        rolledBack = true;
+                        rollbackReason = "diagnosticMode";
+                    }
+                    else if (compliantCount + nonCompliantCount == 0)
                     {
                         // 全部房間失敗：不重建明細表，整組 TransactionGroup 回復（共用參數、刪除的舊元素、臨時阻斷牆一併還原）
                         tg.RollBack();
                         rolledBack = true;
+                        rollbackReason = "allRoomsFailed";
                     }
                     else
                     {
@@ -945,9 +1335,12 @@ namespace RevitMCP.Core
                             ViewSchedule egressSchedule = EgressSheetNoteService.EnsureOrUpdateEgressSchedule(
                                 doc,
                                 out resolvedScheduleFields,
-                                removeSheetInstances: true);
+                                removeSheetInstances: true,
+                                rebuildInfo: out EgressScheduleRebuildInfo rebuildInfo);
                             resolvedScheduleId = egressSchedule.Id.GetIdValue();
                             resolvedScheduleName = egressSchedule.Name;
+                            scheduleFilterDescription = rebuildInfo.FilterDescription;
+                            scheduleRebuildInfo = rebuildInfo;
                             schedTrans.Commit();
                         }
 
@@ -986,30 +1379,67 @@ namespace RevitMCP.Core
                 $"barrierGroups={barrierDiag.BarrierGroupsBuilt} walls={barrierDiag.WallsCreated} wallFailures={barrierDiag.WallCreateFailures.Count} " +
                 $"prep={prepTransactionStatus} diagnosticMode={diagnosticMode}");
 
+            // deviation from source (2026-12-09 live-test fix): report previous results / removed paths honestly
+            // (a rolled-back run removed and cleared nothing)
+            Func<IEnumerable<Room>, List<object>> roomRefs = rooms => rooms
+                .Select(r => (object)new { RoomId = r.Id.GetIdValue(), RoomNumber = r.Number, RoomName = r.Name })
+                .ToList();
+            bool clearedApplied = doClear && !rolledBack;
+            List<object> clearedPreviousResults = clearedApplied ? roomRefs(previousOutside) : new List<object>();
+            List<object> roomsWithPreviousResults = clearedApplied ? new List<object>() : roomRefs(previousOutside);
+            List<object> removedPathsReport = rolledBack
+                ? new List<object>()
+                : removedPreviousPaths.Select(x => (object)new { ViewId = x.ViewId, ViewName = x.ViewName, Count = x.Count, TagCount = x.TagCount }).ToList();
+            List<object>? wouldHaveRemoved = rolledBack && removedPreviousPaths.Count > 0
+                ? removedPreviousPaths.Select(x => (object)new { ViewId = x.ViewId, ViewName = x.ViewName, Count = x.Count, TagCount = x.TagCount }).ToList()
+                : null;
+
+            string? rollbackNote = null;
+            if (rolledBack && rollbackReason == "diagnosticMode")
+                rollbackNote = "診斷模式（interiorCheck=off 或 createBarriers=false）的執行一律回復整組 TransactionGroup：路徑、標籤、尺寸標註、房間參數、明細表與共用參數都不會留在模型中，因此不回傳這些元素的 ElementId。診斷執行永不修改模型。";
+            else if (rolledBack)
+                rollbackNote = "全部房間檢核失敗，已回復整組 TransactionGroup：模型未被修改（共用參數、舊路徑／標註、明細表皆維持原狀，未建立任何新元素）。請依各房間 ErrorCode 與 Diagnostics 排除原因後再執行。";
+
             return new
             {
                 TotalRooms = roomIds.Count,
                 CompliantCount = compliantCount,
                 NonCompliantCount = nonCompliantCount,
                 FailedCount = failedCount,
+                MeasuredInDiagnosticMode = diagnosticMode ? diagnosticMeasuredCount : (int?)null,
                 RolledBack = rolledBack,
-                RollbackNote = rolledBack
-                    ? "全部房間檢核失敗，已回復整組 TransactionGroup：模型未被修改（共用參數、舊路徑／標註、明細表皆維持原狀，未建立任何新元素）。請依各房間 ErrorCode 與 Diagnostics 排除原因後再執行。"
-                    : null,
+                RollbackNote = rollbackNote,
                 DiagnosticMode = diagnosticMode,
                 DiagnosticModeNote = diagnosticMode
-                    ? "此次使用了診斷開關（interiorCheck=off 或 createBarriers=false），結果不是有效的法規檢核，不得作為合格判定或送審依據。"
+                    ? "此次使用了診斷開關（interiorCheck=off 或 createBarriers=false），結果不是有效的法規檢核，不得作為合格判定或送審依據；整組操作已回復，模型未被修改（診斷執行永不修改模型）。各房間 IsCompliant 以「" + DiagnosticComplianceText + "」取代，僅保留實測距離。"
                     : null,
                 MaxAllowedMeters = maxAllowedMeters,
+                MaxAllowedDisplay = FormatProjectLength(doc, maxAllowedFeet),
+                ProjectLengthUnit = DescribeProjectLengthUnit(doc),
+                UnitsNote = "「…Meters」欄位一律為公尺；「…Display」欄位與明細表「避難步行距離檢討表」使用專案長度單位（ProjectLengthUnit），兩者為同一數值的不同表示。",
                 OccupancyCategory = resolvedOccupancyCategory,
                 LevelName = resolvedLevelName,
                 LevelElevationMeters = resolvedLevelElevationMeters,
                 ViewId = resolvedViewId,
                 ViewName = resolvedViewName,
-                ScheduleId = resolvedScheduleId,
+                ScheduleId = rolledBack ? (long?)null : resolvedScheduleId,
                 ScheduleName = resolvedScheduleName,
                 ScheduleFields = resolvedScheduleFields,
+                ScheduleFilter = rolledBack ? "（未重建明細表）" : scheduleFilterDescription,
+                ScheduleRebuild = scheduleRebuildInfo,
                 SchedulePlacedOnSheet = false,
+                ClearPreviousResults = clearPreviousResults,
+                ClearedPreviousResults = clearedPreviousResults,
+                ClearedNumericParamsZeroFallbackCount = clearedApplied ? clearZeroFallbackCount : 0,
+                RoomsWithPreviousResults = roomsWithPreviousResults,
+                PreviousResultsNote = roomsWithPreviousResults.Count > 0
+                    ? "上列房間不在本次 roomIds 內，仍帶有先前執行寫入的檢核結果；明細表會混合不同次執行的結果。需要時以 clearPreviousResults=true 清除。"
+                    : null,
+                RemovedPreviousPaths = removedPathsReport,
+                RemovedPreviousPathsNote = wouldHaveRemoved != null
+                    ? "本次已回復，舊路徑實際未刪除；若未回復將會移除的路徑記於 PathsThatWouldHaveBeenRemoved。"
+                    : null,
+                PathsThatWouldHaveBeenRemoved = wouldHaveRemoved,
                 ExitDoors = exitTargets.Select(t => new
                 {
                     DoorId = t.DoorId,
@@ -1020,6 +1450,7 @@ namespace RevitMCP.Core
                 Diagnostics = new
                 {
                     View = viewDiag,
+                    ExitDoorChecks = exitDoorChecks,
                     ExitTargets = exitTargetDiags,
                     Barriers = barrierDiag,
                     PrepTransactionStatus = prepTransactionStatus
@@ -1295,40 +1726,52 @@ namespace RevitMCP.Core
         }
 
         /// <summary>
-        /// 清理受檢房間先前留下的舊 PathOfTravel 與轉折線段標註輔助線，避免重複執行時殘留舊路徑。
+        /// 清理受檢房間先前留下的舊 PathOfTravel（及其標籤）與轉折線段標註輔助線，避免重複執行時殘留舊路徑。
+        /// deviation from source (2026-12-09 live-test fix): previous paths whose start lies in a target room are now removed in
+        /// ALL views of the document (together with the tags attached to them), not only the audit view. Dimensions and
+        /// detail-line ticks are still removed only in the audit view (proximity rule unchanged); other views never lose them.
+        /// Returns one entry per view that lost paths.
         /// </summary>
-        private static void CleanupPreviousRoomAuditElements(
+        private static List<RemovedPathsInView> CleanupPreviousRoomAuditElements(
             Document doc,
             ViewPlan viewPlan,
             IList<Room> targetRooms,
             double planElevation)
         {
+            var removed = new List<RemovedPathsInView>();
             if (targetRooms == null || targetRooms.Count == 0)
-                return;
+                return removed;
 
-            double testZ = planElevation + 2.0;
-            var existingPaths = new FilteredElementCollector(doc, viewPlan.Id)
+            // each target room is tested at its own level elevation (+2 ft); falls back to the audit plane elevation
+            var roomTestZ = new List<(Room Room, double Z)>();
+            foreach (Room r in targetRooms)
+            {
+                double elev = (doc.GetElement(r.LevelId) as Level)?.Elevation ?? planElevation;
+                roomTestZ.Add((r, elev + 2.0));
+            }
+
+            var existingPaths = new FilteredElementCollector(doc)
                 .OfClass(typeof(PathOfTravel))
                 .Cast<PathOfTravel>()
                 .ToList();
 
             if (existingPaths.Count == 0)
-                return;
+                return removed;
 
-            var endpointsToClean = new List<XYZ>();
-            var pathIdsToDelete = new List<ElementId>();
+            var endpointsToClean = new List<XYZ>();                       // audit view only (dimension / tick proximity cleanup)
+            var pathsToDelete = new List<(ElementId PathId, ElementId ViewId)>();
 
             foreach (PathOfTravel oldPath in existingPaths)
             {
                 if (oldPath == null || !oldPath.IsValidObject)
                     continue;
 
-                XYZ startTest = new XYZ(oldPath.PathStart.X, oldPath.PathStart.Y, testZ);
-                bool belongsToTargetRoom = targetRooms.Any(r =>
+                XYZ pathStart = oldPath.PathStart;
+                bool belongsToTargetRoom = roomTestZ.Any(rz =>
                 {
                     try
                     {
-                        return r.IsPointInRoom(startTest);
+                        return rz.Room.IsPointInRoom(new XYZ(pathStart.X, pathStart.Y, rz.Z));
                     }
                     catch
                     {
@@ -1339,19 +1782,23 @@ namespace RevitMCP.Core
                 if (!belongsToTargetRoom)
                     continue;
 
-                IList<Curve>? curves = oldPath.GetCurves();
-                if (curves != null)
+                ElementId ownerViewId = oldPath.OwnerViewId;
+                if (ownerViewId == viewPlan.Id)
                 {
-                    foreach (Curve c in curves)
+                    IList<Curve>? curves = oldPath.GetCurves();
+                    if (curves != null)
                     {
-                        if (c == null)
-                            continue;
-                        endpointsToClean.Add(new XYZ(c.GetEndPoint(0).X, c.GetEndPoint(0).Y, planElevation));
-                        endpointsToClean.Add(new XYZ(c.GetEndPoint(1).X, c.GetEndPoint(1).Y, planElevation));
+                        foreach (Curve c in curves)
+                        {
+                            if (c == null)
+                                continue;
+                            endpointsToClean.Add(new XYZ(c.GetEndPoint(0).X, c.GetEndPoint(0).Y, planElevation));
+                            endpointsToClean.Add(new XYZ(c.GetEndPoint(1).X, c.GetEndPoint(1).Y, planElevation));
+                        }
                     }
                 }
 
-                pathIdsToDelete.Add(oldPath.Id);
+                pathsToDelete.Add((oldPath.Id, ownerViewId));
             }
 
             if (endpointsToClean.Count > 0)
@@ -1413,20 +1860,74 @@ namespace RevitMCP.Core
                 }
             }
 
-            foreach (ElementId pid in pathIdsToDelete)
+            // 各視圖：先刪除掛在待刪路徑上的標籤，再刪除路徑本身
+            foreach (var viewGroup in pathsToDelete.GroupBy(x => x.ViewId.GetIdValue()))
             {
-                try
+                ElementId viewId = viewGroup.First().ViewId;
+                var pathIdSet = new HashSet<long>(viewGroup.Select(x => (long)x.PathId.GetIdValue()));
+                int deletedPaths = 0;
+                int deletedTags = 0;
+
+                if (viewId != ElementId.InvalidElementId)
                 {
-                    if (doc.GetElement(pid) != null)
+                    try
                     {
-                        doc.Delete(pid);
+                        var tags = new FilteredElementCollector(doc, viewId)
+                            .OfClass(typeof(IndependentTag))
+                            .Cast<IndependentTag>()
+                            .ToList();
+                        foreach (IndependentTag tag in tags)
+                        {
+                            try
+                            {
+                                bool attached = tag.GetTaggedLocalElementIds().Any(id => pathIdSet.Contains(id.GetIdValue()));
+                                if (attached && doc.GetElement(tag.Id) != null)
+                                {
+                                    doc.Delete(tag.Id);
+                                    deletedTags++;
+                                }
+                            }
+                            catch
+                            {
+                                // 忽略單一標籤刪除失敗（路徑刪除時 Revit 通常也會一併移除其標籤）
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // 標籤蒐集失敗不阻擋路徑清理
                     }
                 }
-                catch
+
+                foreach (var item in viewGroup)
                 {
-                    // 忽略單一舊路徑刪除失敗
+                    try
+                    {
+                        if (doc.GetElement(item.PathId) != null)
+                        {
+                            doc.Delete(item.PathId);
+                            deletedPaths++;
+                        }
+                    }
+                    catch
+                    {
+                        // 忽略單一舊路徑刪除失敗
+                    }
+                }
+
+                if (deletedPaths > 0)
+                {
+                    removed.Add(new RemovedPathsInView
+                    {
+                        ViewId = viewId == ElementId.InvalidElementId ? (long?)null : viewId.GetIdValue(),
+                        ViewName = viewId == ElementId.InvalidElementId ? null : doc.GetElement(viewId)?.Name,
+                        Count = deletedPaths,
+                        TagCount = deletedTags
+                    });
                 }
             }
+
+            return removed;
         }
 
         /// <summary>
@@ -1884,7 +2385,7 @@ namespace RevitMCP.Core
         /// <summary>
         /// 針對逃生路徑的每個轉折線段提取長度，並對長度 >= minSegmentFeet (預設 10cm) 的線段建立 Revit 原生線性尺寸標註 (Dimension)。
         /// </summary>
-        private static (List<double> SegmentLengthsMeters, List<long> SegmentDimensionIds) CreatePathSegmentDimensions(
+        private static (List<double> SegmentLengthsMeters, List<long> SegmentDimensionIds, List<string> SegmentLengthsDisplay) CreatePathSegmentDimensions(
             Document doc,
             ViewPlan viewPlan,
             PathOfTravel path,
@@ -1895,11 +2396,12 @@ namespace RevitMCP.Core
         {
             var segmentLengthsMeters = new List<double>();
             var segmentDimensionIds = new List<long>();
+            var segmentLengthsDisplay = new List<string>(); // deviation from source (2026-12-09 live-test fix): project-unit strings
 
             IList<Curve>? curves = path.GetCurves();
             if (curves == null || curves.Count == 0)
             {
-                return (segmentLengthsMeters, segmentDimensionIds);
+                return (segmentLengthsMeters, segmentDimensionIds, segmentLengthsDisplay);
             }
 
             GraphicsStyle? invisibleStyle = dimensionSegments ? TryFindInvisibleLineStyle(doc) : null;
@@ -1916,6 +2418,7 @@ namespace RevitMCP.Core
                 double segMeters = Math.Round(
                     UnitUtils.ConvertFromInternalUnits(curve.Length, UnitTypeId.Meters), 2);
                 segmentLengthsMeters.Add(segMeters);
+                segmentLengthsDisplay.Add(FormatProjectLength(doc, curve.Length));
 
                 // 過濾小於 10cm (minSegmentFeet) 的微小轉折碎線段，或未啟用分段標註時跳過
                 if (!dimensionSegments || curve.Length < minSegmentFeet)
@@ -1983,7 +2486,7 @@ namespace RevitMCP.Core
                 }
             }
 
-            return (segmentLengthsMeters, segmentDimensionIds);
+            return (segmentLengthsMeters, segmentDimensionIds, segmentLengthsDisplay);
         }
 
         private static GraphicsStyle? TryFindInvisibleLineStyle(Document doc)

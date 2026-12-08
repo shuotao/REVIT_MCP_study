@@ -9,6 +9,19 @@ namespace RevitMCP.Core
     /// <summary>
     /// 避難檢核圖紙自動排版服務 (Egress Sheet &amp; Note Service)
     /// </summary>
+    /// <summary>
+    /// deviation from source (2026-12-09 live-test fix): what EnsureOrUpdateEgressSchedule deleted / created, so callers can report it.
+    /// </summary>
+    public class EgressScheduleRebuildInfo
+    {
+        public bool OldScheduleDeleted { get; set; }
+        public long? OldScheduleId { get; set; }
+        public long NewScheduleId { get; set; }
+        public int RemovedSchedulePlacementCount { get; set; }
+        public List<object> RemovedSchedulePlacements { get; set; } = new List<object>();
+        public string FilterDescription { get; set; } = string.Empty;
+    }
+
     public class EgressSheetNoteService
     {
         public const string DefaultScheduleName = "避難步行距離檢討表";
@@ -118,12 +131,14 @@ namespace RevitMCP.Core
         public static ViewSchedule EnsureOrUpdateEgressSchedule(
             Document doc,
             out List<string> addedFieldNames,
-            bool removeSheetInstances = true)
+            bool removeSheetInstances,
+            out EgressScheduleRebuildInfo rebuildInfo)
         {
             if (doc == null)
                 throw new ArgumentNullException(nameof(doc));
 
             addedFieldNames = new List<string>();
+            rebuildInfo = new EgressScheduleRebuildInfo();
 
             // 先移除舊有同名明細表並重新建立，以確保欄位順序與名稱一致為「避難步行距離檢討表」
             ViewSchedule? existingSchedule = new FilteredElementCollector(doc)
@@ -135,14 +150,30 @@ namespace RevitMCP.Core
 
             if (existingSchedule != null)
             {
+                rebuildInfo.OldScheduleId = existingSchedule.Id.GetIdValue();
+
+                // deviation from source (2026-12-09 live-test fix): record every placement that disappears with the old schedule
+                // (deleting the schedule view removes its sheet placements whether or not removeSheetInstances is set)
+                var placements = new FilteredElementCollector(doc)
+                    .OfClass(typeof(ScheduleSheetInstance))
+                    .Cast<ScheduleSheetInstance>()
+                    .Where(ssi => ssi.ScheduleId == existingSchedule.Id)
+                    .ToList();
+                foreach (ScheduleSheetInstance ssi in placements)
+                {
+                    ViewSheet? ownerSheet = doc.GetElement(ssi.OwnerViewId) as ViewSheet;
+                    rebuildInfo.RemovedSchedulePlacements.Add(new
+                    {
+                        ScheduleSheetInstanceId = ssi.Id.GetIdValue(),
+                        SheetId = ownerSheet?.Id.GetIdValue(),
+                        SheetNumber = ownerSheet?.SheetNumber
+                    });
+                }
+                rebuildInfo.RemovedSchedulePlacementCount = placements.Count;
+
                 if (removeSheetInstances)
                 {
-                    var existingInstances = new FilteredElementCollector(doc)
-                        .OfClass(typeof(ScheduleSheetInstance))
-                        .Cast<ScheduleSheetInstance>()
-                        .Where(ssi => ssi.ScheduleId == existingSchedule.Id)
-                        .Select(ssi => ssi.Id)
-                        .ToList();
+                    var existingInstances = placements.Select(ssi => ssi.Id).ToList();
 
                     foreach (ElementId ssiId in existingInstances)
                     {
@@ -160,10 +191,14 @@ namespace RevitMCP.Core
                 try
                 {
                     doc.Delete(existingSchedule.Id);
+                    rebuildInfo.OldScheduleDeleted = true;
                 }
                 catch
                 {
                     // 若舊明細表因故無法刪除，後續命名會自動附加序號避免衝突
+                    rebuildInfo.OldScheduleDeleted = false;
+                    rebuildInfo.RemovedSchedulePlacementCount = 0;
+                    rebuildInfo.RemovedSchedulePlacements = new List<object>();
                 }
             }
 
@@ -181,9 +216,51 @@ namespace RevitMCP.Core
             AddSharedParameterField(doc, schedule, schedulableFields, EgressAuditService.GuidActualDist, EgressAuditService.ParamActualDist, addedFieldNames);
             AddSharedParameterField(doc, schedule, schedulableFields, EgressAuditService.GuidMaxAllowed, EgressAuditService.ParamMaxAllowed, addedFieldNames);
             AddSharedParameterField(doc, schedule, schedulableFields, EgressAuditService.GuidTargetExit, EgressAuditService.ParamTargetExit, addedFieldNames);
-            AddSharedParameterField(doc, schedule, schedulableFields, EgressAuditService.GuidIsCompliant, EgressAuditService.ParamIsCompliant, addedFieldNames);
+            ScheduleField isCompliantField = AddSharedParameterField(doc, schedule, schedulableFields, EgressAuditService.GuidIsCompliant, EgressAuditService.ParamIsCompliant, addedFieldNames);
 
+            // deviation from source (2026-12-09 live-test fix): list ONLY rooms that carry a result. Applied here, the single place the
+            // schedule is built (audit_room_egress and generate_egress_sheet_note both call this method).
+            rebuildInfo.FilterDescription = AddHasResultFilter(schedule, isCompliantField);
+
+            rebuildInfo.NewScheduleId = schedule.Id.GetIdValue();
             return schedule;
+        }
+
+        /// <summary>
+        /// deviation from source (2026-12-09 live-test fix): keeps only rooms whose "Egress_Is_Compliant" text result is non-empty.
+        /// Uses ScheduleFilterType.HasValue (present in the Revit 2022-2027 API) AND NotEqual "" as a belt-and-braces second filter
+        /// (filters are ANDed). Returns what was actually applied, including any failure message.
+        /// </summary>
+        private static string AddHasResultFilter(ViewSchedule schedule, ScheduleField resultField)
+        {
+            var applied = new List<string>();
+            var failures = new List<string>();
+
+            try
+            {
+                schedule.Definition.AddFilter(new ScheduleFilter(resultField.FieldId, ScheduleFilterType.HasValue));
+                applied.Add("HasValue");
+            }
+            catch (Exception ex)
+            {
+                failures.Add("HasValue 失敗：" + ex.Message);
+            }
+
+            try
+            {
+                schedule.Definition.AddFilter(new ScheduleFilter(resultField.FieldId, ScheduleFilterType.NotEqual, string.Empty));
+                applied.Add("NotEqual \"\"");
+            }
+            catch (Exception ex)
+            {
+                failures.Add("NotEqual \"\" 失敗：" + ex.Message);
+            }
+
+            string target = "欄位 " + EgressAuditService.ParamIsCompliant;
+            if (applied.Count == 0)
+                return "未套用篩選（明細表會列出所有房間）；" + string.Join("；", failures);
+            return target + "：" + string.Join(" + ", applied) + "（只列出有檢核結果的房間）" +
+                   (failures.Count > 0 ? "；" + string.Join("；", failures) : string.Empty);
         }
 
         /// <summary>
@@ -243,6 +320,8 @@ namespace RevitMCP.Core
                     string placementZone = "圖框內右下/右側空白區";
                     double adoptedWidthMm = 150.0;
                     List<string> addedFieldNames;
+                    EgressScheduleRebuildInfo scheduleRebuildInfo;
+                    var deletedTextNoteIds = new List<long>();
 
                     using (Transaction trans = new Transaction(doc, "建立避難步行距離檢討表與圖紙智慧尋空說明"))
                     {
@@ -252,7 +331,8 @@ namespace RevitMCP.Core
                         schedule = EnsureOrUpdateEgressSchedule(
                             doc,
                             out addedFieldNames,
-                            removeSheetInstances: !placeScheduleOnSheet);
+                            removeSheetInstances: !placeScheduleOnSheet,
+                            rebuildInfo: out scheduleRebuildInfo);
 
                         // 2. 若圖紙上已有先前產生的避難步行距離法規檢討文字備註，先移除避免被誤判為障礙物或重疊
                         var existingNotes = new FilteredElementCollector(doc, sheet.Id)
@@ -270,7 +350,9 @@ namespace RevitMCP.Core
                         {
                             try
                             {
+                                long oldNoteIdValue = oldNoteId.GetIdValue();
                                 doc.Delete(oldNoteId);
+                                deletedTextNoteIds.Add(oldNoteIdValue); // deviation from source (2026-12-09 live-test fix)
                             }
                             catch
                             {
@@ -353,6 +435,15 @@ namespace RevitMCP.Core
                         SheetName = sheet.Name,
                         ScheduleId = schedule.Id.GetIdValue(),
                         ScheduleName = schedule.Name,
+                        // deviation from source (2026-12-09 live-test fix): report what was deleted
+                        DeletedTextNoteCount = deletedTextNoteIds.Count,
+                        DeletedTextNoteIds = deletedTextNoteIds,
+                        ScheduleDeletedAndRecreated = scheduleRebuildInfo.OldScheduleDeleted,
+                        OldScheduleId = scheduleRebuildInfo.OldScheduleId,
+                        NewScheduleId = scheduleRebuildInfo.NewScheduleId,
+                        RemovedSchedulePlacementCount = scheduleRebuildInfo.RemovedSchedulePlacementCount,
+                        RemovedSchedulePlacements = scheduleRebuildInfo.RemovedSchedulePlacements,
+                        ScheduleFilter = scheduleRebuildInfo.FilterDescription,
                         PlacedScheduleOnSheet = placeScheduleOnSheet,
                         ScheduleSheetInstanceId = scheduleInstance?.Id.GetIdValue(),
                         AddedFields = addedFieldNames,
@@ -1230,7 +1321,7 @@ namespace RevitMCP.Core
             }
         }
 
-        private static void AddSharedParameterField(
+        private static ScheduleField AddSharedParameterField(
             Document doc,
             ViewSchedule schedule,
             IList<SchedulableField> schedulableFields,
@@ -1260,6 +1351,7 @@ namespace RevitMCP.Core
 
             ScheduleField field = schedule.Definition.AddField(matchedField);
             addedFieldNames.Add(field.GetName());
+            return field;
         }
     }
 }
