@@ -19,7 +19,7 @@ export const stairAnnotationTools: Tool[] = [
         title: "讀取視圖尺寸標註參考",
         description:
             "讀出一張視圖裡每個尺寸標註量的是哪些參考：連結模型或主模型的哪個元件（類別、名稱、所屬樓梯、樓層）、哪個面或邊、在視圖座標的位置（u/v mm），以及參考字串 stable、標註類型、標註線位置、各段數值與文字位置。也列出視圖裡的踏板／豎板編號（掛在哪個梯跑、參考位置 Left/Center/Right…、顯示規則、參數如起始編號）。只讀。用途：要把一張圖的標註照樣做到另一張圖之前，先看原本標了什麼。" +
-            "回應可能很大（每個標註帶完整參考幾何，93 個標註約 28 萬字元），所以預設分頁：limit 預設 20（0＝不限、負數報錯）、offset 預設 0；一律回 dimensionCount（視圖內標註總數）、returnedCount、offset、truncated，被截斷時回 nextOffset，照著繼續翻頁。建議先用 summaryOnly:true 看全貌（每個標註只回 id、類型、段數、總值、參考到的元件 id／類別，不含幾何），再用 dimensionIds 取需要的完整內容。",
+            "回應可能很大（每個標註帶完整參考幾何，93 個標註約 28 萬字元），所以預設分頁：limit 預設 20（0＝不限、負數報錯）、offset 預設 0；一律回 dimensionCount（視圖內標註總數）、returnedCount、offset、truncated，被截斷時回 nextOffset，照著繼續翻頁。建議先用 summaryOnly:true 看全貌（每個標註只回 id、類型、段數、總值、參考到的元件 id／類別，不含幾何），再用 dimensionIds 取需要的完整內容。每個線性標註（完整與 summaryOnly 模式）都回 line：{origin:{u,v}, direction:{u,v,w,du,dv}（du/dv＝視圖平面單位向量）, orientation:\"alongU\"|\"alongV\"|\"oblique\", positionAxis:\"v\"|\"u\"|null, positionMm}。沿 U 的線 positionAxis 為 v、positionMm 即線的 v（唯一有意義的座標），沿 V 的線反之；斜向線兩者為 null，請用 origin＋direction。要移動標註線只改 positionMm，沿線方向的座標沒有意義（origin 在線上的位置是任意的）。",
         inputSchema: {
             type: "object",
             properties: {
@@ -74,7 +74,7 @@ export const stairAnnotationTools: Tool[] = [
         name: "create_dimensions_from_references",
         title: "依參考建立尺寸標註",
         description:
-            "用指定的參考字串（get_element_faces_in_view 或 get_view_dimension_references 給的 stable）在視圖裡建線性尺寸標註，可一次建多個。標註線用視圖座標兩點（u1,v1）→（u2,v2）決定方向與位置；可指定標註類型、每段文字位置。每個標註各自成敗，整批是一個復原步驟；標註建立後若調整文字位置失敗，該項仍回報 success:true 與 id，並在 textWarnings 說明失敗原因。textPositions 每個非 null 項目必須同時有 u 與 v，否則該項在建立前就失敗。回傳每個標註的 id、量到的數值（mm）、visibleInView（建完後在這張視圖上看不看得到——不在視圖篩選結果內，或標註線落在視圖裁剪範圍之外都為 false，並附 textWarnings 說明；參考 Level 常見前者）、createdLine（實際建出的標註線起訖，視圖座標 mm）與 lineOffsetMm（建出的線與要求 line 的垂直距離，> 1 mm 會有警告）——建完要核對數值與位置合不合理。references 無法解析時錯誤訊息會指出是第幾個（references[i]）及原因；Revit 拒絕整組參考時（例如 Invalid number of references）會附上逐項診斷（元件 id、類別、是否連結、是否 Grid／Level），並對 Grid／Level 改用其原生參考重試一次。",
+            "用指定的參考字串（get_element_faces_in_view 或 get_view_dimension_references 給的 stable）在視圖裡建線性尺寸標註，可一次建多個。標註線可用舊式兩點（u1,v1）→（u2,v2），或 origin＋direction、through、positionAxis＋positionMm；可指定標註類型、每段文字位置。每個標註各自成敗，整批是一個復原步驟；標註建立後若調整文字位置失敗，該項仍回報 success:true 與 id，並在 textWarnings 說明失敗原因。textPositions 每個非 null 項目必須同時有 u 與 v，否則該項在建立前就失敗。標註線必須垂直於被標註的參考面——方向由參考推得，呼叫端只需給位置（positionAxis＋positionMm，或 through 單點）；要移動標註線只改 positionMm，沿線方向的座標沒有意義。回傳每個標註的 id、量到的數值（mm）、requestedLine（實際採用的線）、datumReferenceSource（基準參考的取得方式：stable／gridCurve／viewSpecificCurve，無基準為 null）、visibleInView（建完後在這張視圖上看不看得到——不在視圖篩選結果內，或標註線落在視圖裁剪範圍之外都為 false，並附 textWarnings 說明；參考 Level 常見前者）、createdLine（實際建出的線，與 get_view_dimension_references 的 line 同一形狀；讀不到時為原因字串）與 lineOffsetMm（建出的線與要求的線的垂直距離，> 1 mm 會有警告；無法計算時為原因字串）——建完要核對數值與位置合不合理。references 無法解析時錯誤訊息會指出是第幾個（references[i]）及原因；Revit 拒絕整組參考時（例如 Invalid number of references）會附上逐項診斷（元件 id、類別、是否連結、是否 Grid／Level），並對 Grid／Level 依序改用 Grid 曲線參考、此視圖的 view-specific 曲線參考重試（datumReferenceSource 回報哪一種成功），錯誤訊息並附推得的量測方向。",
         inputSchema: {
             type: "object",
             properties: {
@@ -90,9 +90,13 @@ export const stairAnnotationTools: Tool[] = [
                                 properties: {
                                     u1: { type: "number" }, v1: { type: "number" },
                                     u2: { type: "number" }, v2: { type: "number" },
+                                    origin: { type: "object", properties: { u: { type: "number" }, v: { type: "number" } }, description: "標註線通過的點（視圖座標 mm），可直接用 get_view_dimension_references 的 line.origin" },
+                                    direction: { type: "object", properties: { du: { type: "number" }, dv: { type: "number" } }, description: "標註線方向（視圖平面單位向量），可直接用 line.direction；省略則由參考推得" },
+                                    through: { type: "object", properties: { u: { type: "number" }, v: { type: "number" } }, description: "單一通過點；方向由參考推得" },
+                                    positionAxis: { type: "string", enum: ["u", "v"], description: "與 positionMm 並用：沿 U 的線用 v、沿 V 的線用 u" },
+                                    positionMm: { type: "number", description: "標註線的位置座標（垂直於線方向的那個座標，mm）；方向由參考推得" },
                                 },
-                                required: ["u1", "v1", "u2", "v2"],
-                                description: "標註線上兩點（視圖座標 mm）",
+                                description: "標註線，四種寫法擇一：(1) u1,v1,u2,v2（舊式，兩點）；(2) origin＋direction；(3) through 單點；(4) positionAxis＋positionMm。標註線必須垂直於被標註的參考面，工具會由參考推得方向（面法向／垂直於 Grid 或邊）；給了方向但與推得方向差 > 1° 時自動修正並警告。只有垂直於線方向的座標有意義，沿線方向的座標沒有意義",
                             },
                             typeId: { type: "number", description: "尺寸標註類型 ID（選填，不填用預設）" },
                             textPositions: {

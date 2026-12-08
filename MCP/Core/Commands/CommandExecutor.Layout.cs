@@ -499,6 +499,7 @@ namespace RevitMCP.Core
             //   並沿用量測階段定案的標題線長與氣泡對齊位移。
             // ================================================
             var createdSheets = new List<string>();
+            int newSheetCount = 0;
             var placedViewports = new List<string>();
             // 放置後需以 SetBoxCenter 校正的視埠 (含標題的真實框中心 → 目標格子中心)
             var toRecenter = new List<(Viewport Vp, XYZ Center)>();
@@ -540,8 +541,8 @@ namespace RevitMCP.Core
                             currentSheetName = IncrementString(currentSheetName);
                             newSheet.Name = currentSheetName;
                             createdSheets.Add($"{newSheet.SheetNumber} — {newSheet.Name} [新增圖紙]");
+                            newSheetCount++;
                             targetSheetId = newSheet.Id;
-                            createdSheets.Add($"{newSheet.Name} ({newSheet.SheetNumber}) [新增圖紙]");
                         }
 
                         foreach (var (item, xTL, yTL) in sheetPlacements[s])
@@ -600,7 +601,8 @@ namespace RevitMCP.Core
             {
                 Success = true,
                 Message = "自動排版出圖成功！",
-                TotalPagesCreated = createdSheets.Count,
+                TotalPagesCreated = newSheetCount,
+                SheetsUsed = createdSheets.Count,
                 CreatedSheets = createdSheets,
                 PlacedViewports = placedViewports,
                 ExistingViewportsOnSheet = existingViewportsOnSheet,
