@@ -1,0 +1,145 @@
+---
+name: stair-annotation-replication
+description: "樓梯剖面標註複製 SOP：讀出一張已標註的樓梯剖面其尺寸標註量的是哪些參考，再到另一張視圖／另一層重建同樣的尺寸標註與踏板編號，支援樓梯在連結模型的情況。當使用者提到樓梯剖面標註、樓梯尺寸標註、踏板編號、梯跑、連結模型樓梯、依參考建尺寸、get_view_dimension_references、get_linked_stairs、get_element_faces_in_view、create_dimensions_from_references、create_stair_tread_numbers 時觸發。"
+metadata:
+  version: "0.1"
+  updated: "2026-12-08"
+  created: "2026-12-08"
+  contributors:
+    - "@jw1210（原始實作，fork 收編）"
+  references:
+    - "MCP/Core/Commands/CommandExecutor.StairAnnotations.cs"
+    - "MCP-Server/src/tools/stair-annotation-tools.ts"
+  related:
+    - sheet-viewport-management.md
+    - stair-compliance-check.md
+    - stair-hidden-line-workflow.md
+    - element-query-workflow.md
+  referenced_by: []
+  tags: [樓梯, stair, 剖面, 尺寸標註, dimension, 踏板編號, tread number, 梯跑, 連結模型, link, 參考, stable reference]
+---
+
+# 樓梯剖面標註複製（Stair Annotation Replication）
+
+把一張「已經標好的」樓梯剖面（例如 2F）上的尺寸標註與踏板編號，照樣重建到另一張剖面（例如 3F）。難點是：尺寸標註黏在**樓梯的面**上，樓梯又常在**連結模型**裡，所以標註不能直接複製——複製過去量到的還是原本那座樓梯（依據：`StairAnnotations.cs:20–24` 註解）。本流程分成「讀原標註 → 找新樓梯與它的面 → 用指定的參考重建」。
+
+> **驗證狀態**：本組工具由貢獻者 @jw1210 的 fork 收編；作者在自己的模型上測試過，維護者**尚未在 live Revit 驗證**。首次使用請在測試模型（不存檔）上先做一張。下文凡是「實測」兩字，指的是**程式碼註解或工具說明引用作者的實測**，不是維護者的實測。
+
+---
+
+## 1. 適用情境
+
+- 一座樓梯的剖面（或立面）已有尺寸標註與踏板編號，要在另一層或另一張視圖照做。
+- 樓梯在主模型或在**已載入**的連結模型都可以。
+- 不適用：沒有現成標註可參考、只想從零設計標註規則（本流程是「照另一張的做法重做」）；非 Revit 原生樓梯（`get_linked_stairs` 列的是 Revit 原生樓梯 `Stairs`，`StairAnnotations.cs:471–472`）。
+
+## 2. 座標系與單位（五支工具共用）
+
+- **視圖座標**，單位 mm：`u = 點 · 視圖 RightDirection`、`v = 點 · 視圖 UpDirection`、`w = 點 · 視圖 ViewDirection`，從**世界原點**量起，四捨五入到 0.1 mm（`StairAnnotations.cs:31–68`、座標慣例註解 `:26–27`）。
+- 程式註解說明：同一條剖切線的兩張剖面，u／v 可以直接比；剖面的 `v` 就是高程（`:26–27`）。這是程式註解的說法，對非鉛直剖面是否成立**待查證**。
+- 建立標註時，`line` 與 `textPositions` 的 u／v 以同一公式轉回 3D 點，w 取視圖平面（`AnnViewFrame.FromUV`，`:51–52`）。
+
+## 3. 五支工具各回傳什麼
+
+### 3.1 `get_view_dimension_references`（只讀）
+
+輸入 `viewId`。回傳（`StairAnnotations.cs:282–436`）：
+- `frame`（right／up 向量與 `viewPlaneWMm`）、`crop`（裁剪框在 u/v/w 的範圍；裁剪未啟用為 null）。
+- `dimensions`：視圖中屬於該視圖的每個尺寸標註——id、標註類型、`shape`、標註線（`origin` 與 `direction`，視圖座標）、`segments`（各段 `value` mm、`valueString`、`origin`、`textPosition`、`leaderEnd`、覆寫文字、前後綴）、`references`。
+- 每個 `reference`：`stable`（參考字串）、`linked`、`linkInstanceId`、`elementId`、`category`、`className`、`name`、`typeName`、`levelName`、`stairsId`（所屬樓梯）、`refType`、`geometry`（`kind` 為 Level／Grid／PlanarFace／Face／Edge／Curve／ReferencePlane；PlanarFace 含 `axis`（U／V／W／other）、`normal`、`u` 或 `v`、`posAlongDim`、`extent`）。
+- `numberSystems`：視圖中的踏板／豎板編號——id、類型、掛在哪個梯跑（`numberedElementId`、`linkInstanceId`、`runRisers`）、參考位置 `referenceOption`（Center／Left／Right／LeftQuarter／RightQuarter，靠比對梯跑五種參考推得，比不到則為 null：`:363–388`）、顯示規則、對齊、方向、偏移，以及全部參數（名稱、型別、唯讀、值）。
+
+**`stable` 是什麼**：Revit 的 `Reference.ConvertToStableRepresentation(doc)` 字串（`:223`），字串內含被參考元件的識別資訊。它指向**那個特定元件的那個面**——不是「樓梯的第三個踏面」這種語意。連結模型的參考會轉成以主模型為基準的字串（`CreateLinkReference(li)`，`:586`）。
+
+### 3.2 `get_linked_stairs`（只讀）
+
+輸入 `viewId`（選填）、`linkInstanceId`（選填）。回傳（`:442–555`）：
+- 每座樓梯：所屬連結（`linkInstanceId`、`linkName`；主模型為 null）、id、類型名、底／頂樓層、底／頂高程 mm、級數、級高、級深（mm）、`multistoryStairsId`、`runs`（id、級數 `risers`／`treads`、起訖高程、是否以豎板起迄、`widthMm`、`path` 起訖點）、`landings`（id、高程、`thicknessMm`）。
+- **有 `viewId`**：位置以視圖座標給 `box`（樓梯）與各梯跑／平台的 `box`、`path`；且若視圖**裁剪框啟用**，只列與裁剪範圍在 u/v 上重疊（容許 1 mm）的樓梯（`:447、:476`）。裁剪框未啟用則不篩選。
+- **沒有 `viewId`**：沒有視圖座標，`box`、`path` 為 null，**只有 `worldBox`**（世界座標 mm，取整數）（`:465、:537–541`）。
+- 不給 `linkInstanceId`＝主模型＋所有已載入的連結（未載入的連結被略過）；給了但找不到→錯誤「找不到指定的連結實例」；找到但**尚未載入**→錯誤「指定的連結實例尚未載入…請先在 Revit 載入該連結」（`:458–463`）。
+
+### 3.3 `get_element_faces_in_view`（只讀）
+
+輸入 `viewId`、`elementId`（連結模型時填連結模型裡的 ID）、`linkInstanceId`（選填）、`axis`（U／V／other，選填）、`withinCrop`（預設 true）、`includeEdges`（預設 false）。回傳（`:561–690`）：
+- 元件在視圖裡「看起來是一條線」的**平面**（`PlanarFace` 且法向與視線方向近乎垂直，`|n·視線| ≤ 0.01`，`:624`）：`axis`（U＝法向沿視圖左右、在圖上是直立線；V＝法向沿上下、在圖上是水平線）、`pos`（mm）、`normal`、`extent`、`areaM2`、`stable`；依 axis、pos 排序。
+- 沒有 Reference 的面不列，數量記在 `skippedNoReference`（`:629`）。
+- `includeEdges:true` 才另外列「沿視線方向、在剖面上看成一點的邊」（`:649`）。
+- 元件是 **Level** 或 **Grid** 時直接回傳它本身的參考（`datum`，含 `stable`），不列面（`:590–606`）。
+- 幾何取得：主模型元件以該視圖取幾何（`Options.View = view`）；連結模型元件改用視圖的細節層級（`Undefined` 時用 Fine）（`:608–610`）。只走訪實體（Solid）與其內嵌的 GeometryInstance（`:659–673`）。
+
+### 3.4 `create_dimensions_from_references`（修改模型）
+
+輸入 `viewId`、`dimensions[]`；每項 `references`（≥2 個 stable，依標註方向排序）、`line`（`u1,v1,u2,v2`）、`typeId`（選填）、`textPositions`（選填，每段 `{u,v}` 或 null）。行為（`:696–818`）：
+- **整批包成一個復原步驟**（TransactionGroup `Assimilate`）；每個標註最多兩個 Transaction（建立，`:742`；若有 `textPositions` 再一個調整文字，`:766`）；某一項失敗只影響該項（`success:false`＋`error`），其他照常。
+- `references` 少於 2 個、缺 `line`、`textPositions` 非 null 項目缺 u 或 v → 在**建立前**就失敗（`:714–735`）。
+- `typeId` 找不到對應的標註類型時**不報錯**，改用預設類型（`:738–739`）。
+- Revit 回傳空值或標註建立後被刪除→該項失敗（「參考可能不平行或不在此視圖」「參考無效」，`:746、:749`）。
+- 回傳每項：`id`、`valuesMm`（量到的數值）、`visibleInView`、`textWarnings`。
+
+### 3.5 `create_stair_tread_numbers`（修改模型）
+
+輸入 `viewId`、`items[]`；每項 `runId`（梯跑；連結模型時填連結模型裡的 ID）、`linkInstanceId`、`referenceOption`（預設 Center）、`copyFromNumberSystemId`、`parameterOverrides`。行為（`:824–957`）：
+- 以梯跑所屬樓梯的**底部樓層**作為編號的放置樓層（`:857–859`）。優先用「參考選項＋樓層」建立；失敗則改用梯跑參考建立，並在 `createdWith` 揭露原因（`:867–878`）。
+- `copyFromNumberSystemId`：照某個既有編號複製類型、顯示規則、對齊、方向、偏移與可寫參數（跳過 ElementId 型與無儲存型別的參數）（`:883–908`）。`parameterOverrides` 覆寫個別參數（名稱用 3.1 列出的名稱）；找不到參數、型別不支援會進 `paramWarnings`，不中斷（`:910–931`）。
+- 每項各自成敗，整批一個復原步驟；回傳 `id`、`risers`、`referenceOption`、`createdWith`、`paramWarnings`。
+- 此工具**沒有** `textWarnings`／`visibleInView`；請建完後用 3.1 讀回確認。
+
+## 4. 風險：複製來的 stable 仍指向來源樓梯
+
+從來源視圖讀到的 `stable` 字串指向**來源那座樓梯的那個面**（見 3.1）。若直接把它用在目標視圖的 `create_dimensions_from_references`，量到的仍是來源樓梯（依 `stable` 的語意推論；程式註解 `:21–22` 說的是直接複製標註會量到原樓梯）。是否會被 Revit 拒絕（例如「不在此視圖」）取決於 Revit 的行為，**待查證**；不論拒不拒絕，都不是我們要的結果。
+
+**所以必須在目標視圖重新取得參考**，作法見第 5 節 Step 3–4。
+
+## 5. 步驟
+
+**Step 0：錨定狀態。** 先 `get_active_view`（必要時 `get_all_views`）確認來源視圖與目標視圖的 ID。不要沿用上一輪的視圖 ID。
+
+**Step 1：讀來源標註。** `get_view_dimension_references(來源 viewId)`。整理成表：每個標註 → 它參考的元件（`category`／`className`／`stairsId`／`levelName`）、參考的面（`geometry.axis` 與 `geometry.u`（axis=U 時）或 `geometry.v`（axis=V 時））、標註線位置、各段數值與文字位置；以及每個踏板編號（`numberedElementId`、`referenceOption`、參數）。把「這個標註在量什麼」用語意描述（例如「某梯跑起點到平台面的水平距離」），而不是只記 ID。
+
+**Step 2：找目標樓梯。** `get_linked_stairs(目標 viewId[, linkInstanceId])`。依樓層、級數、位置挑出目標樓梯，記下它的 `linkInstanceId`、梯跑 `runs[].id`、平台 `landings[].id`。若樓梯在連結模型且回報「尚未載入」，請使用者先載入連結，不要繞過。
+
+**Step 3：取目標元件的面。** 對每個來源標註所參考的元件，找到目標樓梯上的對應元件（梯跑↔梯跑、平台↔平台、樓板、牆、柱…），呼叫 `get_element_faces_in_view(目標 viewId, elementId, linkInstanceId)`，把來源參考的 `geometry.u/v` 與目標面的 `pos` 比對（同一 axis；相對來源的偏移，通常樓層高差會造成 v 位移），挑出對應的面，取其 `stable`。
+- **非樓梯元件的 ID**（樓板、牆、梁、柱）：五支工具只列舉樓梯、梯跑與平台（`get_linked_stairs`，只收 `OST_Stairs`，`:471`），不會列出這些元件。連結模型用 `query_linked_elements`（`linkInstanceId`＋`category`，品類名稱如 Walls、StructuralFraming）；主模型用 `query_elements_with_filter`（`category` 為內部名稱，可加 `viewId`；欄位名稱需先用 `get_category_fields`），或請使用者在目標視圖點選後用 `get_selected_elements`（無參數）。來源參考的 `category`／`levelName` 用來決定查哪一類、哪一層。
+- 量**樓層高度**時：工具說明引用作者的實測——參考 Level 的標註在剖面裡建得出來也量得到數值，但**不會顯示**。改用該高程上看得見的實體面（梁頂、牆頂、樓板面）（`stair-annotation-tools.ts` 工具說明；`StairAnnotations.cs:754–755` 註解）。
+
+**Step 4：第一次確認（建立前）。** 把「來源標註 → 目標 stable、`line`（u/v）、預期數值」整理成清單給使用者看，**逐項確認後才建立**。預期數值應與來源 `segments[].value` 比較：不同層的級高、平台高度可能本來就不同，差異要標出來讓使用者判斷，而不是自行改數字。
+
+**Step 5：建立尺寸標註。** `create_dimensions_from_references`；先建 1–2 個，檢查再續。每項檢查：`success`、`valuesMm` 是否與預期相符、`visibleInView` 是否為 true、`textWarnings` 是否有內容（見第 6 節）。
+
+**Step 6：建立踏板編號。** `create_stair_tread_numbers`，`copyFromNumberSystemId` 填來源視圖的編號 id（來自 Step 1），`referenceOption` 與來源一致；起始編號等參數用 `parameterOverrides`。檢查 `paramWarnings`、`createdWith`。
+
+**Step 7：第二次確認（建立後）。** 對目標視圖再呼叫 `get_view_dimension_references`，與 Step 4 清單逐項對照（參考的元件是否為**目標**樓梯、`stairsId` 是否正確、數值是否合理）。請使用者目視確認標註的版面。
+
+## 6. 失敗模式（程式現在會回報的）
+
+| 現象 | 來源 | 處理 |
+|---|---|---|
+| `visibleInView:false`，且 `textWarnings` 出現「標註建立了但在這張視圖上不顯示（常見原因：參考了 Level）…」 | `StairAnnotations.cs:756–760` | 項目仍回 `success:true`。刪除該標註，改用實體面重建（Step 3） |
+| `textWarnings`：「標註已建立（id …），但調整文字位置失敗：…」 | `:787–790` | 標註已存在；只需調整文字位置，不要重建（會產生重複） |
+| `textWarnings`：「第 N 段文字位置不能調整」「文字位置不能調整」 | `:776、:782` | 該段文字位置 Revit 不允許調整，接受預設位置或改標註方式 |
+| 該項 `success:false`，`error` 為「references 至少要 2 個」「缺少 line」「textPositions[k] 必須是 {u, v} … 或 null」 | `:714–734` | 補正輸入；此類錯誤發生在建立前，不會留下標註 |
+| `success:false`：「Revit 沒有建立標註（參考可能不平行或不在此視圖）」「標註建立後被 Revit 刪除（參考無效）」 | `:746、:749` | 檢查參考是否為同一方向的面、是否屬於目標視圖可見的元件 |
+| `get_linked_stairs`／`get_element_faces_in_view` 錯誤：「找不到指定的連結實例」「指定的連結實例尚未載入」「連結模型沒有載入」 | `:459、:463、:578` | 確認 `linkInstanceId`，請使用者在 Revit 載入連結 |
+| `get_element_faces_in_view`／`create_stair_tread_numbers` 錯誤：「找不到連結實體 ID」 | `:577、:842` | 確認 `linkInstanceId` 是連結實體（RevitLinkInstance）的 ID，而非連結模型內元件的 ID |
+| `create_stair_tread_numbers` 對未載入的連結**不報**「未載入」，而是改在主模型找 `runId`（`li?.GetLinkDocument() ?? doc`，`:843`），通常回「找不到梯跑 ID」 | `:843–845` | 先用 `get_linked_stairs` 確認連結已載入 |
+| `get_element_faces_in_view` 回傳面數為 0 或 `skippedNoReference` > 0 | `:629、:684–688` | 試 `withinCrop:false`、`axis` 不篩選；有些面沒有可用的 Reference，無法標註 |
+| 踏板編號 `createdWith` 顯示 `reference（option+level 失敗：…）` | `:877` | 已用備援方式建立；請確認結果位置正確 |
+
+## 7. 兩步確認（原則）
+
+1. **建立前**：Step 4 的對照清單，使用者逐項點頭。
+2. **建立後**：Step 7 的回讀比對與目視確認。
+
+這兩步不可省略：本流程的主要風險是「看起來建成功、其實量到了錯的樓梯」，工具只會回報建成與否與數值，**不會**替你判斷量的是不是對的元件。
+
+## 8. 驗證狀態與待辦
+
+- 作者（@jw1210）在自己的模型上測試過；維護者**未在 live Revit 驗證**。
+- 待查證：非鉛直剖面時 `v` 是否仍等於高程；將來源 `stable` 直接用於目標視圖時 Revit 的實際反應；多層樓梯（`multistoryStairsId`）情境下的行為。
+- 待有實機環境時，以一座測試樓梯走完 Step 0–7，再提升本文版本號。
+
+## 9. 來源與致謝
+
+- @jw1210（原始實作，fork 收編）。
+- 相關：圖紙與視埠的建立與標題位置見 `domain/sheet-viewport-management.md` 的「新建圖紙並放視圖」一節。

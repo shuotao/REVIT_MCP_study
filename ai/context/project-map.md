@@ -61,4 +61,4 @@
 
 ## 維護備註
 
-`CLAUDE.md` 的 Key Source Files、Current Source-of-Truth Counts（262 工具／98 domain／62 skill）與 Build Commands 若更新，本檔的對應內容需一併同步，否則會變成過期的第二份事實來源，違背 `context-protocol.md` 要求 agent 先讀本檔取得情境的用意。
+`CLAUDE.md` 的 Key Source Files、Current Source-of-Truth Counts（262 工具／101 domain／62 skill）與 Build Commands 若更新，本檔的對應內容需一併同步，否則會變成過期的第二份事實來源，違背 `context-protocol.md` 要求 agent 先讀本檔取得情境的用意。

@@ -38,7 +38,7 @@ These counts must be derived from source, not copied by memory.
 | Item | Current Count | Source of Truth |
 |---|---:|---|
 | Runtime MCP tools | 262 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
-| Domain SOP files | 98 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
+| Domain SOP files | 101 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
 | Claude skills | 62 | `.claude/skills/*/SKILL.md` |
 
 When these numbers change, update `CLAUDE.md`, `README.md`, `README.zh-TW.md`, `docs/DOCUMENT_AUDIENCE_INVENTORY.md`, and any public site copy that makes grand-total claims. Then run `scripts/verify-qaqc.ps1 -SkipBuild -SkipDeploy`.
@@ -372,6 +372,9 @@ Read the matching file before applying a workflow or calculation.
 | 停車格重新編號, renumber_parking_spaces | `domain/parking-auto-numbering.md` |
 | 梁下淨高, 樑下淨高, 淨高檢討, 天花內管線空間, clear height, check_beam_clear_height | `domain/beam-clear-height-check.md` |
 | 管線間距, 管線淨距, 管線預留, 維修空間, 保溫間距, MEP spacing, check_mep_spacing | `domain/mep-spacing-clearance-check.md` |
+| Regenerate, SubTransaction, 0xc0000005, Revit 2027 崩潰, 剖面 Key Plan, SetElementOverrides, GRep, 交易內 Regenerate | `domain/revit-regenerate-in-subtransaction.md` |
+| DWG 建牆, CAD 雙線牆, 牆中心線, 女兒牆翻模, includeGeometry, centerlines, rawLines, 從圖面建牆 | `domain/dwg-double-line-wall-extraction.md` |
+| 樓梯剖面標註, 樓梯尺寸標註, 踏板編號, 梯跑, 連結模型樓梯, get_view_dimension_references, get_linked_stairs, get_element_faces_in_view, create_dimensions_from_references, create_stair_tread_numbers | `domain/stair-annotation-replication.md` |
 
 Meta and governance domain files:
 

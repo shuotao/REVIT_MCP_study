@@ -2,11 +2,12 @@
 name: sheet-viewport-management
 description: "圖紙與視埠管理工作流程：批次建立圖紙、自動修正圖號衝突、語義化重新排序、視埠定位。當使用者提到圖紙、sheet、視埠、viewport、圖框、titleblock、圖紙編號時觸發。"
 metadata:
-  version: "1.0"
-  updated: "2026-03-16"
+  version: "1.1"
+  updated: "2026-12-08"
   created: "2026-03-16"
   contributors:
     - "unknown"
+    - "@jw1210（原始實作，fork 收編；create_sheet_with_views、set_viewport_title_position）"
   references: []  # TODO: 月小聚補法規條號或外部依據
   related: []  # TODO: 月小聚補相關 domain（檔名）
   referenced_by:
@@ -290,6 +291,45 @@ graph TD
 2. 在外部（如 Excel）整理編號規則
 3. 使用 Revit 內建的「重新編號」功能
 4. 或開發專用的批次重編號工具
+
+---
+
+## 🆕 新建圖紙並放視圖：`create_sheet_with_views`、`set_viewport_title_position`
+
+> **驗證狀態**：本節兩支工具由貢獻者 @jw1210 的 fork 收編；作者在自己的模型上測試過，維護者**尚未在 live Revit 驗證**。首次使用請先在測試模型（不存檔）上以 `dryRun:true` 預覽。
+> 依據：`MCP/Core/Commands/CommandExecutor.SheetCreate.cs`、`MCP-Server/src/tools/sheet-create-tools.ts`。
+
+### `create_sheet_with_views`（一次完成：新建圖紙＋放視圖）
+
+- **必填**：`number`（圖紙編號，不能與既有重複，否則丟錯：`SheetCreate.cs:86–87`）、`name`、`views`（視圖 ID，或 `{viewId, likeViewId?, centerMm?}` 物件）。
+- **先問使用者有沒有範本圖紙**（例如同一系列的上一層）。
+  - **有範本**（`templateSheetId`）：沿用範本圖框類型與圖框位置（`:96、:180–187`）、可寫的圖紙參數（`copySheetParameters` 預設 true，`:82、:191–212`；編號、名稱、視圖名稱不抄），每個視圖依名稱自動對應範本上的視埠——名稱去掉括號內容（半形／全形）與結尾數字後相同，且**視圖類型相同**才算（`AnnNormViewName`，`:26–32`、`:122–131`）；對應到後使用同一中心位置（`:141`）、同一視埠類型與旋轉（`:268–273`）。範本上有多個名稱相同的視圖時不猜，回報問題要求改用 `likeViewId`（`:130`）。
+  - **標題位置**：只有新視埠與範本視埠大小差距在 5% 內才抄範本的標題偏移（`LabelOffset`）；否則用預設位置並在 `warnings` 提醒確認（`:274–289`）。
+  - **無範本**：圖框用 `titleBlockTypeId`，不填則用專案裡最常用的（`:96`、`:34–42`）；沒給位置的視圖在圖框內排成格狀，右側 20% 留給標題欄（`:227–253`）。讀不到圖框範圍時改以 A3 大小估計並警告（`:239–243`）。
+- **`centerMm`**：視埠中心的圖紙座標（mm），優先於範本位置（`:134–138`）。有範本時，對應不到範本視埠且未給 `centerMm` 的視圖同樣自動排格狀（`:228`）；明確給 `titleBlockTypeId` 時優先於範本圖框（`:96`）。
+- **`parameterOverrides`**：圖紙參數名稱 → 值；找不到或唯讀的參數只放進 `warnings`，不中斷（`:213–223`）。
+- **`dryRun:true`**：只回報打算建立的圖框、參數、每個視圖對應哪個範本視埠與位置，**不修改模型**（`:149–168`）。建議一律先 dryRun，給使用者確認後再正式建立。
+- **限制**：一個視圖只能放在一張圖紙；已在別張圖紙上或不能用視埠放的視圖會略過並說明原因，其餘照常（`:262–266`）。**只能新建圖紙**，不能把視圖放到既有圖紙。
+- 單一 Transaction，失敗整體回滾（`:173–309`）。
+
+### `set_viewport_title_position`（讀／移動視埠標題）
+
+- `viewportId`（來自 `get_sheet_viewport_details` 的 ViewportId）必填。
+- **不給 `titleMm`＝只讀**：回報視埠框（`box`）、標題範圍（`title`）與標題線長度，單位 mm，不修改模型（`:343–345`）。
+- **給 `titleMm {x,y}`＝移動**：把標題範圍的**左下角**移到該圖紙座標；**視埠本身不動**（`:347–355`）。回傳 `before` 與 `after` 供對照。
+- 用途：標題疊到別的視圖、跑到圖紙外、或要與其他圖紙的標題位置對齊。移完建議用 `export_view_image` 看圖紙確認（工具說明如此建議）。
+
+### 與既有工具的分工
+
+| 想做的事 | 用哪支 | 備註 |
+|---|---|---|
+| 批次建**空白**圖紙（依清單） | `create_sheets` | 只建圖紙，不放視圖 |
+| 新建**一張**圖紙並**同時放視圖**，可照範本圖框、參數、視埠類型與位置 | `create_sheet_with_views` | 本節；可 dryRun |
+| 視埠**已經在圖紙上**，批次移到指定錨點（view 錨點＋圖紙參考點＋偏移） | `position_viewports_on_sheet` | 移動視埠本身，支援多種識別方式與 dryRun |
+| 批次移動**多個**視埠的標題：`below-view-center`（置中於 view 正下方，`gapMm` 預設 5）或 `reset`（還原預設） | `move_viewport_titles` | 批次、有 dryRun；不支援任意座標 |
+| 讀取或把**單一**視埠標題移到**指定圖紙座標** | `set_viewport_title_position` | 單一視埠、可只讀 |
+
+重疊與取捨：`set_viewport_title_position` 與 `move_viewport_titles` 都在改標題位置，前者針對單一視埠＋任意座標（也可只讀），後者針對多個視埠＋兩種固定模式；`create_sheet_with_views` 的視圖放置與 `position_viewports_on_sheet` 的定位功能部分重疊，前者用於新建當下，後者用於事後微調。上方「開發建議 → 待實作功能」中的 `place_view_on_sheet`、`duplicate_sheet`，目前只有「新建圖紙時放視圖」由 `create_sheet_with_views` 部分涵蓋。
 
 ---
 
