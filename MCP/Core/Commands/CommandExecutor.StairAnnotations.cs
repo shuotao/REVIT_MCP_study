@@ -668,6 +668,12 @@ namespace RevitMCP.Core
             string axisFilter = parameters["axis"]?.Value<string>();
             bool withinCrop = parameters["withinCrop"]?.Value<bool>() ?? true;
             bool includeEdges = parameters["includeEdges"]?.Value<bool>() ?? false;
+            // 分頁：limit 預設 50（0＝不限，負數報錯）、offset 預設 0；summaryOnly 只回各方向數量與 diagnostics
+            int faceLimit = parameters["limit"] == null || parameters["limit"].Type == JTokenType.Null ? 50 : parameters["limit"].Value<int>();
+            int faceOffset = parameters["offset"] == null || parameters["offset"].Type == JTokenType.Null ? 0 : parameters["offset"].Value<int>();
+            if (faceLimit < 0) throw new Exception("limit 不可為負數（0＝不限）");
+            if (faceOffset < 0) throw new Exception("offset 不可為負數");
+            bool faceSummaryOnly = parameters["summaryOnly"]?.Value<bool>() ?? false;
 
             RevitLinkInstance li = null;
             Document edoc = doc;
@@ -701,7 +707,7 @@ namespace RevitMCP.Core
                 return new
                 {
                     elementId = AnnId(el.Id), className = "Grid", name = el.Name,
-                    datum = new { start = f.UV(a), end = f.UV(b), stable = Stable(new Reference(gr)) },
+                    datum = new { start = f.UV(a), end = f.UV(b), stable = Stable(gr.Curve?.Reference ?? new Reference(gr)) },
                 };
             }
 
@@ -787,6 +793,15 @@ namespace RevitMCP.Core
                     + "，再從回傳的面挑需要的。";
             }
 
+            var orderedFaces = faces.OrderBy(x => x.axis).ThenBy(x => x.pos).ToList();
+            int totalFaces = orderedFaces.Count;
+            var countsByAxis = orderedFaces.GroupBy(x => x.axis).OrderBy(g => g.Key)
+                .ToDictionary(g => g.Key, g => g.Count());
+            var pageFaces = faceSummaryOnly
+                ? new List<object>()
+                : orderedFaces.Skip(faceOffset).Take(faceLimit > 0 ? faceLimit : int.MaxValue).Select(x => x.json).ToList();
+            bool faceTruncated = !faceSummaryOnly && faceOffset + pageFaces.Count < totalFaces;
+
             return new
             {
                 hint,
@@ -810,12 +825,31 @@ namespace RevitMCP.Core
                 name = el.Name,
                 linkInstanceId = li == null ? (long?)null : AnnId(li.Id),
                 box = AnnBoxRange(f, el.get_BoundingBox(null), tf).ToJson(),
-                faceCount = faces.Count,
-                faces = faces.OrderBy(x => x.axis).ThenBy(x => x.pos).Select(x => x.json).ToList(),
+                faceCount = totalFaces,
+                returnedCount = pageFaces.Count,
+                truncated = faceTruncated,
+                nextOffset = faceTruncated ? faceOffset + pageFaces.Count : (int?)null,
+                summaryOnly = faceSummaryOnly,
+                countsByAxis,
+                faces = pageFaces,
                 edgeCount = edges.Count,
-                edges,
+                edges = faceSummaryOnly ? new List<object>() : edges,
                 skippedNoReference = skippedNoRef,
             };
+        }
+
+        /// <summary>參考的簡述（供建立失敗時診斷）：索引、元件 id、類別、是否連結、是否基準（Grid/Level）。</summary>
+        private static string AnnDescribeRefBrief(Document doc, int index, Reference r)
+        {
+            try
+            {
+                bool linked = r.LinkedElementId != null && r.LinkedElementId != ElementId.InvalidElementId;
+                Element el = doc.GetElement(r.ElementId);
+                string cat = el?.Category?.Name ?? "?";
+                bool datum = !linked && (el is Grid || el is Level);
+                return $"[{index}] id={AnnId(r.ElementId)} 類別={cat} 連結={linked} 基準(Grid/Level)={datum} 型態={r.ElementReferenceType}";
+            }
+            catch (Exception ex) { return $"[{index}] 無法描述（{ex.Message}）"; }
         }
 
         /// <summary>
@@ -844,8 +878,25 @@ namespace RevitMCP.Core
                         JObject ln = it["line"] as JObject ?? throw new Exception("缺少 line");
 
                         var ra = new ReferenceArray();
-                        foreach (JToken s in refs)
-                            ra.Append(Reference.ParseFromStableRepresentation(doc, s.Value<string>()));
+                        var refDiag = new List<string>();
+                        var parsedRefs = new List<Reference>();
+                        for (int ri = 0; ri < refs.Count; ri++)
+                        {
+                            string stableStr = refs[ri].Type == JTokenType.Null ? null : refs[ri].Value<string>();
+                            Reference pr = null;
+                            string perr = null;
+                            if (string.IsNullOrWhiteSpace(stableStr)) perr = "字串為空";
+                            else
+                            {
+                                try { pr = Reference.ParseFromStableRepresentation(doc, stableStr); }
+                                catch (Exception pex) { perr = pex.Message; }
+                            }
+                            if (pr == null)
+                                throw new Exception($"references[{ri}] 無法解析成 Revit 參考（{perr ?? "ParseFromStableRepresentation 回傳 null"}）：{stableStr}。請確認此字串來自同一份文件（連結模型的參考需為以主模型為基準的字串）");
+                            parsedRefs.Add(pr);
+                            ra.Append(pr);
+                            refDiag.Add(AnnDescribeRefBrief(doc, ri, pr));
+                        }
 
                         XYZ p1 = f.FromUV(ln["u1"].Value<double>(), ln["v1"].Value<double>());
                         XYZ p2 = f.FromUV(ln["u2"].Value<double>(), ln["v2"].Value<double>());
@@ -871,7 +922,40 @@ namespace RevitMCP.Core
                         using (Transaction t = TransactionHelper.Begin(doc, "建立尺寸標註"))
                         {
                             t.Start();
-                            dim = dt != null ? doc.Create.NewDimension(view, line, ra, dt) : doc.Create.NewDimension(view, line, ra);
+                            try
+                            {
+                                dim = dt != null ? doc.Create.NewDimension(view, line, ra, dt) : doc.Create.NewDimension(view, line, ra);
+                            }
+                            catch (Exception aex)
+                            {
+                                // 軸線 (Grid) 的參考用 ParseFromStableRepresentation 還原後常不被接受；
+                                // 改用 Grid.Curve.Reference（Level 用 GetPlaneReference）重試一次。
+                                var ra2 = new ReferenceArray();
+                                bool substituted = false;
+                                foreach (Reference pr in parsedRefs)
+                                {
+                                    Reference use = pr;
+                                    try
+                                    {
+                                        bool isLinkRef = pr.LinkedElementId != null && pr.LinkedElementId != ElementId.InvalidElementId;
+                                        Element pe = isLinkRef ? null : doc.GetElement(pr.ElementId);
+                                        if (pe is Grid pg && pg.Curve?.Reference != null) { use = pg.Curve.Reference; substituted = true; }
+                                        else if (pe is Level pl) { Reference lr = pl.GetPlaneReference(); if (lr != null) { use = lr; substituted = true; } }
+                                    }
+                                    catch { }
+                                    ra2.Append(use);
+                                }
+                                if (!substituted)
+                                    throw new Exception($"Revit 拒絕這組參考（{aex.Message}）。逐項診斷：{string.Join("；", refDiag)}");
+                                try
+                                {
+                                    dim = dt != null ? doc.Create.NewDimension(view, line, ra2, dt) : doc.Create.NewDimension(view, line, ra2);
+                                }
+                                catch (Exception aex2)
+                                {
+                                    throw new Exception($"Revit 拒絕這組參考（{aex.Message}；改用軸線／樓層原生參考重試後仍失敗：{aex2.Message}）。逐項診斷：{string.Join("；", refDiag)}");
+                                }
+                            }
                             if (dim == null) throw new Exception("Revit 沒有建立標註（參考可能不平行或不在此視圖）");
                             TransactionHelper.CommitOrThrow(t);
                         }
@@ -883,10 +967,47 @@ namespace RevitMCP.Core
                         // 實測：參考 Level（GetPlaneReference）的標註在剖面裡建得出來、量得到數值，
                         // 但不會顯示，用視圖篩選也找不到。建完就檢查，看不到要讓呼叫端知道（改用實體面重建）。
                         ElementId newId = dim.Id;
-                        bool visibleInView = new FilteredElementCollector(doc, view.Id)
+                        bool inCollector = new FilteredElementCollector(doc, view.Id)
                             .OfClass(typeof(Dimension)).ToElementIds().Contains(newId);
-                        if (!visibleInView)
+                        if (!inCollector)
                             textWarnings.Add("標註建立了但在這張視圖上不顯示（常見原因：參考了 Level）。請刪掉，改用該高程上看得見的實體面重建");
+
+                        // 讀回實際建出的標註線，與要求的線比較；並檢查是否落在裁剪範圍內
+                        object createdLineJson = null;
+                        double? perpOffsetMm = null;
+                        bool insideCrop = true;
+                        try
+                        {
+                            Line cl = dim.Curve as Line;
+                            AnnRange dr = new AnnRange();
+                            if (cl != null)
+                            {
+                                dr.Add(f, cl.GetEndPoint(0)); dr.Add(f, cl.GetEndPoint(1));
+                                createdLineJson = new { start = f.UV(cl.GetEndPoint(0)), end = f.UV(cl.GetEndPoint(1)) };
+                                // 要求的無限長線與建出標註線起點在視圖平面上的垂直距離
+                                double du = ln["u2"].Value<double>() - ln["u1"].Value<double>();
+                                double dv = ln["v2"].Value<double>() - ln["v1"].Value<double>();
+                                double len = Math.Sqrt(du * du + dv * dv);
+                                if (len > 1e-6)
+                                {
+                                    double cu = f.U(cl.GetEndPoint(0)) - ln["u1"].Value<double>();
+                                    double cv = f.V(cl.GetEndPoint(0)) - ln["v1"].Value<double>();
+                                    perpOffsetMm = Math.Round(Math.Abs(cu * dv - cv * du) / len, 1);
+                                }
+                            }
+                            else
+                            {
+                                try { BoundingBoxXYZ dbb = dim.get_BoundingBox(view); dr = AnnBoxRange(f, dbb, null); } catch { }
+                            }
+                            AnnRange cropR = AnnCropRange(view, f);
+                            if (cropR != null && !dr.Empty) insideCrop = dr.OverlapsUV(cropR, 1.0);
+                        }
+                        catch { }
+                        bool visibleInView = inCollector && insideCrop;
+                        if (!insideCrop)
+                            textWarnings.Add("標註建立了，但標註線落在這張視圖的裁剪範圍之外，畫面上看不到。請檢查 line 的位置與參考是否在這張視圖的範圍內（或刪除後重建）");
+                        if (perpOffsetMm.HasValue && perpOffsetMm.Value > 1.0)
+                            textWarnings.Add($"建出的標註線與要求的 line 相差 {perpOffsetMm.Value} mm（垂直於要求方向）；實際位置見 createdLine");
                         if (tps != null && tps.Count > 0)
                         {
                           // 標註已經提交；文字位置失敗只回報警告，不能讓這一項變成 success:false（會留下找不到的孤兒標註）
@@ -925,7 +1046,7 @@ namespace RevitMCP.Core
                         else
                             values.Add(dim.Value.HasValue ? Math.Round(dim.Value.Value * AnnFt, 1) : (double?)null);
 
-                        results.Add(new { index = i, success = true, id = AnnId(dim.Id), visibleInView, valuesMm = values, textWarnings });
+                        results.Add(new { index = i, success = true, id = AnnId(dim.Id), visibleInView, valuesMm = values, createdLine = createdLineJson, lineOffsetMm = perpOffsetMm, textWarnings });
                         okCount++;
                     }
                     catch (Exception ex)

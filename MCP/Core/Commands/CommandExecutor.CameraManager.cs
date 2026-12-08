@@ -165,11 +165,41 @@ namespace RevitMCP.Core
             List<Level> storeys = CameraMath.GetStoreyLevelsSorted(doc);
             CameraSectionOrientationMode configuredMode = CameraKeyPlanService.GetConfiguredSectionOrientationMode();
 
+            // 選填：summaryOnly（精簡欄位）、limit/offset（分頁）。全部省略＝與舊版完全相同的輸出。
+            bool summaryOnly = parameters?["summaryOnly"]?.Value<bool?>() ?? false;
+            bool hasLimit = parameters?["limit"] != null && parameters["limit"].Type != JTokenType.Null;
+            bool hasOffset = parameters?["offset"] != null && parameters["offset"].Type != JTokenType.Null;
+            int limit = hasLimit ? parameters["limit"].Value<int>() : 0;
+            int offset = hasOffset ? parameters["offset"].Value<int>() : 0;
+            if (limit < 0) throw new Exception("limit 不可為負數（0 或省略＝不限）");
+            if (offset < 0) throw new Exception("offset 不可為負數");
+            bool paged = summaryOnly || hasLimit || hasOffset;
+
+            var matched = snap.Cameras
+                .Where(r => string.IsNullOrEmpty(nameContains) ||
+                            (r.Name ?? "").IndexOf(nameContains, StringComparison.OrdinalIgnoreCase) >= 0)
+                .ToList();
+            int totalMatched = matched.Count;
+            IEnumerable<CameraRow> pageRows = matched.Skip(offset);
+            if (limit > 0) pageRows = pageRows.Take(limit);
+            var pageList = pageRows.ToList();
+
             var cameras = new List<object>();
-            foreach (CameraRow row in snap.Cameras)
+            foreach (CameraRow row in pageList)
             {
-                if (!string.IsNullOrEmpty(nameContains) &&
-                    (row.Name ?? "").IndexOf(nameContains, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (summaryOnly)
+                {
+                    cameras.Add(new
+                    {
+                        Id = row.ViewId.GetIdValue(),
+                        row.Name,
+                        Level = row.LevelName,
+                        HeightAboveLevelCm = row.HeightAboveLevelCm,
+                        YawDeg = Math.Round(row.HorizontalAngleDeg, 2),
+                        PitchDeg = Math.Round(row.PitchDeg, 2)
+                    });
+                    continue;
+                }
 
                 View3D view = doc.GetElement(row.ViewId) as View3D;
                 if (view == null) continue;
@@ -272,6 +302,23 @@ namespace RevitMCP.Core
                         Rotate90 = CameraKeyPlanService.GetCameraSectionRotate90(view)
                     }
                 });
+            }
+
+            if (paged)
+            {
+                bool truncatedCams = offset + pageList.Count < totalMatched;
+                return new
+                {
+                    Success = true,
+                    snap.DocumentTitle,
+                    Count = cameras.Count,
+                    TotalCount = totalMatched,
+                    ReturnedCount = cameras.Count,
+                    Truncated = truncatedCams,
+                    NextOffset = truncatedCams ? (int?)(offset + pageList.Count) : null,
+                    SummaryOnly = summaryOnly,
+                    Cameras = cameras
+                };
             }
 
             return new

@@ -42,6 +42,9 @@ namespace RevitMCP.Core
             if (cads.Count == 0) throw new Exception("目前視圖中找不到任何 CAD 連結或匯入");
 
             var layerNames = new HashSet<string>();
+            // 每圖層線段數：與 CollectLayerLines（preview_dwg_beams 的 rawLineCount）同一收集規則——
+            // Line 算 1 段；PolyLine 每個長度 > 0.005 ft 的相鄰頂點算 1 段（零長略過）；其餘幾何不計。
+            var lineCounts = new Dictionary<string, int>();
             var opts = new Options { ComputeReferences = true, View = vp };
 
             foreach (var cad in cads)
@@ -59,7 +62,18 @@ namespace RevitMCP.Core
                         if (obj.GraphicsStyleId == ElementId.InvalidElementId) continue;
                         var gs = doc.GetElement(obj.GraphicsStyleId) as GraphicsStyle;
                         if (gs?.GraphicsStyleCategory == null) continue;
-                        layerNames.Add(gs.GraphicsStyleCategory.Name);
+                        string lname = gs.GraphicsStyleCategory.Name;
+                        layerNames.Add(lname);
+                        int segs = 0;
+                        if (obj is Line) segs = 1;
+                        else if (obj is PolyLine plc)
+                        {
+                            var pts = plc.GetCoordinates();
+                            for (int i = 0; i < pts.Count - 1; i++)
+                                if (pts[i].DistanceTo(pts[i + 1]) > 0.005) segs++;
+                        }
+                        lineCounts.TryGetValue(lname, out int prev);
+                        lineCounts[lname] = prev + segs;
                     }
                 }
             }
@@ -77,6 +91,7 @@ namespace RevitMCP.Core
                 cadCount = cads.Count,
                 layerCount = sortedLayers.Count,
                 layers = sortedLayers,
+                layerDetails = sortedLayers.Select(l => new { name = l, lineCount = lineCounts.TryGetValue(l, out int c) ? c : 0 }).ToList(),
                 suggestedLayer = suggested
             };
         }

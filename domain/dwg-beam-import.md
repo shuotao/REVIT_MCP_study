@@ -2,8 +2,8 @@
 name: dwg-beam-import
 description: "從 CAD/DWG 圖紙自動翻模 Revit 結構樑的 SOP。包含單向/雙向大樑與次樑的處理，以及兩種建置模式：快速模式 (指定統一尺寸) 與 名稱對應模式 (依圖面文字對應)。也記錄了 Y/Z 軸對正與偏移值的關鍵防呆處理。"
 metadata:
-  version: "1.2"
-  updated: "2026-12-08"
+  version: "1.3"
+  updated: "2026-12-09"
   references: []
   related:
     - dwg-column-import.md
@@ -47,7 +47,7 @@ metadata:
 ### ⛔ 強制斷點：每步取得使用者同意，不一口氣跑完。
 
 **步驟 1 — 掃描圖層 ⛔ 斷點**
-呼叫 `get_dwg_beam_layers`，回報視圖名稱、CAD 數量、推薦樑圖層，並依序詢問：
+呼叫 `get_dwg_beam_layers`，回報視圖名稱、CAD 數量、推薦樑圖層（`layerDetails` 每層附 `lineCount`，與 `preview_dwg_beams` 的 `rawLineCount` 同一收集規則，可用來判斷哪一層才有線），並依序詢問：
 1. 這次先處理哪個批次？（大樑 / 次樑 / 地樑）
 2. 翻模模式：
    - **模式 A（快速）**：指定統一型別，全部套用，不需要文字圖層
@@ -154,6 +154,8 @@ else if (beamRole == "次樑" || beamRole == "次梁" || beamRole == "小梁" ||
 **修正後（2026-07-09）**：腳本現在正確複製到 `Addins\2024\RevitMCP\RevitMCP.dll`。
 
 ### 3.6 `preview_dwg_beams` 的 `includeGeometry` 選項（提案：@sx89514（issue #150））
+> 實測（2026-12-09，Revit 2025，程式產生的測試 DXF）：間距 150／200／400／2200 mm 的雙線被辨識、80／2600 mm 被拒絕；由中心線建出的牆與中心線偏差 0 mm。
+
 `preview_dwg_beams` 預設只回傳數量與前 5 筆 `sampleBeams`，不含座標。加上選填參數 `includeGeometry: true` 後，另外回傳：
 
 | 欄位 | 內容 | 單位／座標系 |

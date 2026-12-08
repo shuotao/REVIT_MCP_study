@@ -53,7 +53,7 @@ export const stairAnnotationTools: Tool[] = [
         name: "get_element_faces_in_view",
         title: "列出元件在視圖中的面",
         description:
-            "列出一個元件（主模型或連結模型，例如梯跑、平台、樓板、牆、柱）在某張剖面／立面裡看起來是一條線的平面：axis（U＝法向沿視圖左右、在圖上是直立線；V＝法向沿上下、在圖上是水平線）、位置 pos（mm）、範圍 extent、參考字串 stable（可直接給 create_dimensions_from_references）。回應含 diagnostics（找到幾個實體、檢查幾個面、各因什麼被略過：非平面／方向不對／不在裁剪範圍／沒有參考），0 個面時可據此判斷原因；梯跑／平台 0 個面時另有 hint 指向所屬樓梯元件（梯跑單獨取不到面，請改查所屬樓梯 stairsId）。元件是 Level／Grid 時回傳它本身的參考——但實測參考 Level 的尺寸標註在剖面上不會顯示，剖面要量樓層高度時改用該高程上看得見的實體面（梁頂、牆頂、樓板面）。只讀。",
+            "列出一個元件（主模型或連結模型，例如梯跑、平台、樓板、牆、柱）在某張剖面／立面裡看起來是一條線的平面：axis（U＝法向沿視圖左右、在圖上是直立線；V＝法向沿上下、在圖上是水平線）、位置 pos（mm）、範圍 extent、參考字串 stable（可直接給 create_dimensions_from_references）。回應含 diagnostics（找到幾個實體、檢查幾個面、各因什麼被略過：非平面／方向不對／不在裁剪範圍／沒有參考），0 個面時可據此判斷原因；梯跑／平台 0 個面時另有 hint 指向所屬樓梯元件（梯跑單獨取不到面，請改查所屬樓梯 stairsId）。回應大小控制（行為變更：舊版一次回全部面，單座樓梯可達 55–84 KB，現預設只回前 50 個面）：limit（預設 50，0＝不限，負數報錯）、offset（預設 0）、summaryOnly（true＝只回各 axis 的面數 countsByAxis 與 diagnostics，不含逐面內容）；一律回 faceCount（真實總數）、returnedCount、truncated，被截斷時有 nextOffset。元件是 Level／Grid 時回傳它本身的參考——但實測參考 Level 的尺寸標註在剖面上不會顯示，剖面要量樓層高度時改用該高程上看得見的實體面（梁頂、牆頂、樓板面）。只讀。",
         inputSchema: {
             type: "object",
             properties: {
@@ -63,6 +63,9 @@ export const stairAnnotationTools: Tool[] = [
                 axis: { type: "string", enum: ["U", "V", "other"], description: "只列這個方向的面（選填）" },
                 withinCrop: { type: "boolean", description: "只列在視圖裁剪範圍內的面（預設 true）" },
                 includeEdges: { type: "boolean", description: "也列出沿視線方向、在剖面上看成一點的邊（預設 false）" },
+                limit: { type: "integer", minimum: 0, description: "最多回傳幾個面（預設 50，0＝不限，負數報錯）" },
+                offset: { type: "integer", minimum: 0, description: "略過前幾個面（預設 0；用上一頁回傳的 nextOffset 翻頁）" },
+                summaryOnly: { type: "boolean", description: "true＝只回各 axis 的面數（countsByAxis）與 diagnostics，不含逐面內容（預設 false）" },
             },
             required: ["viewId", "elementId"],
         },
@@ -71,7 +74,7 @@ export const stairAnnotationTools: Tool[] = [
         name: "create_dimensions_from_references",
         title: "依參考建立尺寸標註",
         description:
-            "用指定的參考字串（get_element_faces_in_view 或 get_view_dimension_references 給的 stable）在視圖裡建線性尺寸標註，可一次建多個。標註線用視圖座標兩點（u1,v1）→（u2,v2）決定方向與位置；可指定標註類型、每段文字位置。每個標註各自成敗，整批是一個復原步驟；標註建立後若調整文字位置失敗，該項仍回報 success:true 與 id，並在 textWarnings 說明失敗原因。textPositions 每個非 null 項目必須同時有 u 與 v，否則該項在建立前就失敗。回傳每個標註的 id、量到的數值（mm）與 visibleInView（建完後在這張視圖上看不看得到；false 通常是參考了 Level，要刪掉改用實體面重建）——建完要核對數值合不合理。",
+            "用指定的參考字串（get_element_faces_in_view 或 get_view_dimension_references 給的 stable）在視圖裡建線性尺寸標註，可一次建多個。標註線用視圖座標兩點（u1,v1）→（u2,v2）決定方向與位置；可指定標註類型、每段文字位置。每個標註各自成敗，整批是一個復原步驟；標註建立後若調整文字位置失敗，該項仍回報 success:true 與 id，並在 textWarnings 說明失敗原因。textPositions 每個非 null 項目必須同時有 u 與 v，否則該項在建立前就失敗。回傳每個標註的 id、量到的數值（mm）、visibleInView（建完後在這張視圖上看不看得到——不在視圖篩選結果內，或標註線落在視圖裁剪範圍之外都為 false，並附 textWarnings 說明；參考 Level 常見前者）、createdLine（實際建出的標註線起訖，視圖座標 mm）與 lineOffsetMm（建出的線與要求 line 的垂直距離，> 1 mm 會有警告）——建完要核對數值與位置合不合理。references 無法解析時錯誤訊息會指出是第幾個（references[i]）及原因；Revit 拒絕整組參考時（例如 Invalid number of references）會附上逐項診斷（元件 id、類別、是否連結、是否 Grid／Level），並對 Grid／Level 改用其原生參考重試一次。",
         inputSchema: {
             type: "object",
             properties: {

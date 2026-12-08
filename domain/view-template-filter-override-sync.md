@@ -2,8 +2,8 @@
 name: view-template-filter-override-sync
 description: "視圖樣板篩選器圖形覆寫同步方法：把一個樣板中指定篩選器的投影/表面與切割覆寫，一致地套用到多個同類樣板。當使用者提到視圖樣板、view template、篩選器、filter、圖形覆寫、投影切割覆寫、樣板一致化、filter override、全樓層樣板統一時觸發。"
 metadata:
-  version: "0.2"
-  updated: "2026-12-08"
+  version: "0.3"
+  updated: "2026-12-09"
   created: "2026-08-03"
   contributors:
     - "SEven777-a (原始實作 — fork 收編)"
@@ -17,7 +17,7 @@ metadata:
 
 # 視圖樣板篩選器圖形覆寫同步方法
 
-> **驗證狀態**：本工具由貢獻者 fork 收編而來，來源 commit 未附實機驗證紀錄；收編時僅確認 TypeScript 與 C# 可編譯（Revit 2022／2024／2026／2027 組態編譯通過（實作者＋檢查者）），**尚未在 live Revit 模型實測**。首次使用請先在測試模型（不存檔）上驗證。
+> **驗證狀態**（2026-12-09，Revit 2025，Autodesk 範例模型）：dryRun 預測的變更與實際結果一致；實際複製一個篩選器後，目標樣板上的覆寫與來源逐欄位相同。**`overwriteExisting` 與 `copyVisibility` 路徑尚未實測。** 首次使用其他路徑請先在測試模型（不存檔）上驗證。
 
 
 ## 📋 概述

@@ -372,7 +372,7 @@ export const baseTools: Tool[] = [
     },
     {
         name: "set_layout_boundary",
-        description: "設定自動排版的可用範圍：讀取『目前圖紙 (Sheet) 視圖上被選取的細部線 (Detail Lines)』所圍出的矩形範圍並快取，作為後續 auto_layout_sheets 的裝箱邊界。使用前提：使用者需先切換到圖紙視圖、用細部線畫出範圍並選取。圖框 (Titleblock) 會自動沿用此圖紙。",
+        description: "設定自動排版的可用範圍：讀取『目前圖紙 (Sheet) 視圖上被選取的細部線 (Detail Lines)』所圍出的矩形範圍並快取，作為後續 auto_layout_sheets 的裝箱邊界。使用前提：使用者需先切換到圖紙視圖、用細部線畫出範圍並選取。圖框 (Titleblock) 會自動沿用此圖紙。回傳邊界在圖紙座標的 MinXMm/MinYMm/MaxXMm/MaxYMm、寬高，以及所屬圖紙的 SheetId/SheetNumber/SheetName。",
         inputSchema: {
             type: "object",
             properties: {},
@@ -381,7 +381,7 @@ export const baseTools: Tool[] = [
     },
     {
         name: "auto_layout_sheets",
-        description: "自動排版出圖：在 set_layout_boundary 設定的範圍內，將指定剖面/視圖以二維裝箱 (MaxRects) 塞入圖紙並自動放置視埠、換頁建立新圖紙。規則：跨圖紙依剖面編號『號段連續』(第一張 1–N、第二張 N+1–M…不跳號)，同一張圖紙內部放寬排列以最大化空間利用率；最後一張填充率過低時自動做末尾平衡。需先呼叫 set_layout_boundary。",
+        description: "自動排版出圖：在 set_layout_boundary 設定的範圍內，將指定剖面/視圖以二維裝箱 (MaxRects) 塞入圖紙並自動放置視埠、換頁建立新圖紙。規則：跨圖紙依剖面編號『號段連續』(第一張 1–N、第二張 N+1–M…不跳號)，同一張圖紙內部放寬排列以最大化空間利用率；最後一張填充率過低時自動做末尾平衡。需先呼叫 set_layout_boundary。第一張目標圖紙（來源圖紙）上與邊界相交的既有視埠（視埠框∪標題框）視為已佔用空間，新視圖不會與之重疊，剩餘空間放不下的視圖改放新圖紙；回傳 ExistingViewportsOnSheet 為被視為已佔用的既有視埠數。新圖紙圖號延續來源圖號尾端整數（無則附加 -1，並跳過專案中已存在的圖號），名稱以同一規則遞增；CreatedSheets 每項格式為「圖號 — 名稱 [新增圖紙／現有圖紙]」。",
         inputSchema: {
             type: "object",
             properties: {

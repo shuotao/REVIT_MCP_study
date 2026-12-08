@@ -2,8 +2,8 @@
 name: sheet-viewport-management
 description: "圖紙與視埠管理工作流程：批次建立圖紙、自動修正圖號衝突、語義化重新排序、視埠定位。當使用者提到圖紙、sheet、視埠、viewport、圖框、titleblock、圖紙編號時觸發。"
 metadata:
-  version: "1.1"
-  updated: "2026-12-08"
+  version: "1.2"
+  updated: "2026-12-09"
   created: "2026-03-16"
   contributors:
     - "unknown"
@@ -317,6 +317,7 @@ graph TD
 - `viewportId`（來自 `get_sheet_viewport_details` 的 ViewportId）必填。
 - **不給 `titleMm`＝只讀**：回報視埠框（`box`）、標題範圍（`title`）與標題線長度，單位 mm，不修改模型。另回 `hasTitle`：視埠類型不顯示標題時 `hasTitle:false`、`title:null`，並附繁中 `note`（沒有標題可回報）——不再回傳未初始化範圍（約 ±3.048e+32）。
 - **給 `titleMm {x,y}`＝移動**：把標題範圍的**左下角**移到該圖紙座標；**視埠本身不動**。視埠沒有標題（`hasTitle:false`）時不會假裝成功，直接回錯誤「沒有可移動的標題」，請先換成會顯示標題的視埠類型。回傳 `before` 與 `after` 供對照。
+- 實測（2026-12-09，Revit 2025，Autodesk 範例模型）：移動標題，實際位移恰為要求的 10 mm。
 - 用途：標題疊到別的視圖、跑到圖紙外、或要與其他圖紙的標題位置對齊。移完建議用 `export_view_image` 看圖紙確認（工具說明如此建議）。
 
 ### 與既有工具的分工

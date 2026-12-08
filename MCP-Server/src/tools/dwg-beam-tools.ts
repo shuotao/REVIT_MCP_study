@@ -11,7 +11,7 @@ export const dwgBeamTools: Tool[] = [
         name: "get_dwg_beam_layers",
         description:
             "掃描目前 Revit 平面視圖中所有 CAD 匯入/連結的圖層名稱，" +
-            "回傳圖層清單並自動推薦可能包含樑、標註文字的圖層。" +
+            "回傳圖層清單並自動推薦可能包含樑、標註文字的圖層；layerDetails 為每個圖層的 lineCount（線段數，與 preview_dwg_beams 的 rawLineCount 同一收集規則：Line 算 1 段、PolyLine 每個非零長相鄰頂點算 1 段），可用來判斷哪一層才是要處理的線。" +
             "使用前請確認 Revit 已開啟平面視圖且已匯入 CAD 檔案。",
         inputSchema: {
             type: "object",

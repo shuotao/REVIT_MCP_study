@@ -12,13 +12,27 @@ export const cameraManagerTools: Tool[] = [
     {
         name: "list_cameras",
         title: "列出透視相機（相機管理）",
-        description: "列出專案中所有透視相機，逐台回報相機管理面板看到的同一份資料：所在樓層（室內＝眼睛所在房間的樓層、室外＝眼睛正下方的建築樓層，附判定來源）、離樓板高度（cm 與 mm）、水平角（0°=+Y 順時針）、俯仰角、視野角（左／右／下／上邊界與水平／垂直總角）、遠裁剪、室內／室外與眼睛所在房間、相機放置時記錄的平面、③ 位置圖底圖挑選器會選哪張平面與步驟、已連結的 Key Plan 平面／剖面／等角視圖 id（KeyPlan.PlanLevelMismatch＝平面的樓層與相機目前樓層不符，重跑一鍵 4 視圖會重建）、剖面方向與剖面位置設定、這台相機是否啟用「剖面轉 90°」（SectionOrientation.Rotate90）、剖面是否被手動移過。唯讀。觸發條件：相機清單、相機管理、Key Plan、人視高檢查、camera list。",
+        description: "列出專案中所有透視相機，逐台回報相機管理面板看到的同一份資料：所在樓層（室內＝眼睛所在房間的樓層、室外＝眼睛正下方的建築樓層，附判定來源）、離樓板高度（cm 與 mm）、水平角（0°=+Y 順時針）、俯仰角、視野角（左／右／下／上邊界與水平／垂直總角）、遠裁剪、室內／室外與眼睛所在房間、相機放置時記錄的平面、③ 位置圖底圖挑選器會選哪張平面與步驟、已連結的 Key Plan 平面／剖面／等角視圖 id（KeyPlan.PlanLevelMismatch＝平面的樓層與相機目前樓層不符，重跑一鍵 4 視圖會重建）、剖面方向與剖面位置設定、這台相機是否啟用「剖面轉 90°」（SectionOrientation.Rotate90）、剖面是否被手動移過。唯讀。回應很大（約 2 KB／台）：可用 summaryOnly:true 只回每台的 Id、Name、Level、HeightAboveLevelCm、YawDeg、PitchDeg，或用 limit／offset 分頁（回 TotalCount、ReturnedCount、Truncated、NextOffset）；三者全省略時輸出與舊版完全相同。觸發條件：相機清單、相機管理、Key Plan、人視高檢查、camera list。",
         inputSchema: {
             type: "object",
             properties: {
                 nameContains: {
                     type: "string",
                     description: "只列名稱包含此字串的相機（不分大小寫；省略＝全部）"
+                },
+                summaryOnly: {
+                    type: "boolean",
+                    description: "true＝每台只回 Id、Name、Level、HeightAboveLevelCm、YawDeg、PitchDeg（預設 false）"
+                },
+                limit: {
+                    type: "integer",
+                    minimum: 0,
+                    description: "最多回傳幾台（省略或 0＝不限；負數報錯）"
+                },
+                offset: {
+                    type: "integer",
+                    minimum: 0,
+                    description: "略過前幾台（預設 0；用 NextOffset 翻頁）"
                 }
             },
             required: []

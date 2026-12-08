@@ -2,8 +2,8 @@
 name: dwg-double-line-wall-extraction
 description: "從 CAD/DWG 圖層取出雙線牆（或女兒牆）中心線並交給 create_wall 的 SOP：重用樑的雙線辨識（preview_dwg_beams includeGeometry），審查中心線與原始線段後，再逐批建牆。當使用者提到 DWG 建牆、CAD 雙線牆、牆中心線、女兒牆翻模、includeGeometry、centerlines、rawLines、create_wall 批次、從圖面建牆時觸發。"
 metadata:
-  version: "0.1"
-  updated: "2026-12-08"
+  version: "0.2"
+  updated: "2026-12-09"
   created: "2026-12-08"
   contributors:
     - "郭軍廷 @sx89514（提案，issue #150）"
@@ -119,7 +119,8 @@ metadata:
 
 - 提案：郭軍廷 @sx89514（issue #150）；其回報在 Revit 2023 可行。
 - 維護者：已讀過 `DwgBeamExecutor.cs` 與 `create_wall` 的程式碼並據以撰寫本文，但**尚未在實機 Revit 驗證牆的整條流程**。
-- 待辦：以測試模型實測一組雙線牆，確認中心線、牆類型分組、樓層標高與轉角行為，再提升本文版本號。
+- 2026-12-09，Revit 2025，以程式產生的測試 DXF：間距 150／200／400／2200 mm 的雙線被辨識為一組；間距 80／2600 mm 被拒絕。由中心線建出的牆，與中心線偏差 0 mm。
+- 待辦：以真實圖面實測一組雙線牆，確認中心線、牆類型分組、樓層標高與轉角行為，再提升本文版本號。
 
 ## 8. 來源與致謝
 

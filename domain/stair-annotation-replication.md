@@ -2,8 +2,8 @@
 name: stair-annotation-replication
 description: "樓梯剖面標註複製 SOP：讀出一張已標註的樓梯剖面其尺寸標註量的是哪些參考，再到另一張視圖／另一層重建同樣的尺寸標註與踏板編號，支援樓梯在連結模型的情況。當使用者提到樓梯剖面標註、樓梯尺寸標註、踏板編號、梯跑、連結模型樓梯、依參考建尺寸、get_view_dimension_references、get_linked_stairs、get_element_faces_in_view、create_dimensions_from_references、create_stair_tread_numbers 時觸發。"
 metadata:
-  version: "0.1"
-  updated: "2026-12-08"
+  version: "0.2"
+  updated: "2026-12-09"
   created: "2026-12-08"
   contributors:
     - "@jw1210（原始實作，fork 收編）"
@@ -61,7 +61,7 @@ metadata:
 
 ### 3.3 `get_element_faces_in_view`（只讀）
 
-輸入 `viewId`、`elementId`（連結模型時填連結模型裡的 ID）、`linkInstanceId`（選填）、`axis`（U／V／other，選填）、`withinCrop`（預設 true）、`includeEdges`（預設 false）。回傳（`:561–690`）：
+輸入 `viewId`、`elementId`（連結模型時填連結模型裡的 ID）、`linkInstanceId`（選填）、`axis`（U／V／other，選填）、`withinCrop`（預設 true）、`includeEdges`（預設 false），以及回應大小控制 `limit`（預設 50，0＝不限，負數報錯）、`offset`（預設 0）、`summaryOnly`（true＝只回 `countsByAxis` 與 `diagnostics`，不含逐面內容）。**行為變更（2026-12-09）**：舊版一次回全部面（單座樓梯 55–84 KB），現預設只回前 50 個；一律回 `faceCount`（真實總數）、`returnedCount`、`truncated`，被截斷時有 `nextOffset`。Grid 的參考改用 `Grid.Curve.Reference`（舊版用裸的 `new Reference(grid)`）。回傳（`:561–690`）：
 - 元件在視圖裡「看起來是一條線」的**平面**（`PlanarFace` 且法向與視線方向近乎垂直，`|n·視線| ≤ 0.01`，`:624`）：`axis`（U＝法向沿視圖左右、在圖上是直立線；V＝法向沿上下、在圖上是水平線）、`pos`（mm）、`normal`、`extent`、`areaM2`、`stable`；依 axis、pos 排序。
 - 沒有 Reference 的面不列，數量記在 `skippedNoReference`（`:629`）。
 - `diagnostics`：`geometryObjects`、`solidsFound`、`emptySolids`、`geometryInstances`、`facesExamined`、`skippedNonPlanar`、`skippedByOrientation`、`skippedByAxisFilter`、`skippedOutsideCrop`、`skippedNoReference`、`cropApplied`——結果為 0 個面時據此判斷原因。
@@ -77,7 +77,10 @@ metadata:
 - `references` 少於 2 個、缺 `line`、`textPositions` 非 null 項目缺 u 或 v → 在**建立前**就失敗（`:714–735`）。
 - `typeId` 找不到對應的標註類型時**不報錯**，改用預設類型（`:738–739`）。
 - Revit 回傳空值或標註建立後被刪除→該項失敗（「參考可能不平行或不在此視圖」「參考無效」，`:746、:749`）。
-- 回傳每項：`id`、`valuesMm`（量到的數值）、`visibleInView`、`textWarnings`。
+- 回傳每項：`id`、`valuesMm`（量到的數值）、`visibleInView`、`createdLine`（實際建出的標註線起訖，視圖座標 mm）、`lineOffsetMm`（建出的線與要求 `line` 的垂直距離）、`textWarnings`。
+- `visibleInView` 為 true 須同時滿足：標註在該視圖的元素集合內、且標註線與視圖**啟用中的裁剪範圍**在 u/v 上重疊（容許 1 mm；裁剪未啟用則不檢查）。落在裁剪範圍外時為 false 並附警告。`lineOffsetMm` > 1 mm 也會附警告。
+- `references` 解析：每個字串各自還原，失敗時錯誤訊息指出是 `references[i]` 與原因。`NewDimension` 被 Revit 拒絕（例如 "Invalid number of references."）時，錯誤訊息附逐項診斷（元件 id、類別、是否連結、是否 Grid／Level）；若其中有 Grid／Level，會改用 `Grid.Curve.Reference`／`Level.GetPlaneReference()` 重試一次。
+- 座標轉換：`FromUV` 與讀取端 `U()`／`V()` 在視圖座標系（右、上、視線三軸正交）下互為反運算；因此「要求的 u/v」與「讀回的線」若相差很遠，不是座標轉換重複套用造成，而是 Revit 對標註線的處理（見 §8）。
 
 ### 3.5 `create_stair_tread_numbers`（修改模型）
 
@@ -137,7 +140,9 @@ metadata:
 
 ## 8. 驗證狀態與待辦
 
-- 作者（@jw1210）在自己的模型上測試過；維護者**未在 live Revit 驗證**。
+- 作者（@jw1210）在自己的模型上測試過。
+- 2026-12-09，Revit 2025，Autodesk 範例模型的實機測試：`create_stair_tread_numbers` 為一個梯跑建出編號；`create_dimensions_from_references` 重現了量到的數值，但**標註線位置錯置**（要求的線與建出的線相差約 32 m、落在裁剪範圍外，`visibleInView` 卻回 true）；以「牆面到命名軸線」的兩個原始 `stable` 重建時 Revit 回 "Invalid number of references."。
+- 對上述兩點的程式修正（尚未在 live Revit 重測）：`visibleInView` 改為納入裁剪範圍檢查並附警告；回傳 `createdLine`／`lineOffsetMm` 讓位置偏差可見；參考解析失敗與 Revit 拒絕時回具體診斷，Grid／Level 以原生參考重試。位置偏差的**根因未能單靠程式碼確定**：座標轉換本身是正確的反運算，且讀回端用的是標註線（有界線）的起點，標註線沿量測方向的範圍由參考決定、不由要求的線決定；需 live Revit 對照 `createdLine` 與參考實際位置才能釐清。
 - 待查證：非鉛直剖面時 `v` 是否仍等於高程；將來源 `stable` 直接用於目標視圖時 Revit 的實際反應；多層樓梯（`multistoryStairsId`）情境下的行為。
 - 待有實機環境時，以一座測試樓梯走完 Step 0–7，再提升本文版本號。
 

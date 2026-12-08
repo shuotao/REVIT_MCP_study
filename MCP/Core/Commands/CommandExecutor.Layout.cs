@@ -104,6 +104,12 @@ namespace RevitMCP.Core
                 Success = true,
                 Message = "成功讀取並快取排版邊界！",
                 SheetName = activeSheet.Name,
+                SheetId = activeSheet.Id.GetIdValue(),
+                SheetNumber = activeSheet.SheetNumber,
+                MinXMm = Math.Round(minX * 304.8, 1),
+                MinYMm = Math.Round(minY * 304.8, 1),
+                MaxXMm = Math.Round(maxX * 304.8, 1),
+                MaxYMm = Math.Round(maxY * 304.8, 1),
                 WidthMm = Math.Round(widthMm, 1),
                 HeightMm = Math.Round(heightMm, 1),
                 HasTitleBlock = _cachedTitleBlockId != ElementId.InvalidElementId
@@ -203,6 +209,52 @@ namespace RevitMCP.Core
             //   Regenerate 後以真實 GetBoxOutline 讀「含標題的實際佔用框」，再刪除暫時視埠。
             //   之後裝箱一律以真實框計算 → 從源頭杜絕重疊(不再靠估計值)。
             // ================================================
+            // 既有視埠視為已佔用空間：收集第一張目標圖紙（來源圖紙）上與邊界相交的視埠
+            //   (視埠框 ∪ 標題框，與量測 pass 同一真實框量法)，轉為裝箱座標 (左上為原點、y 向下)，
+            //   並各向外膨脹半個間距，使新視圖與既有視埠保持與彼此相同的間距。
+            var occupied = new List<double[]>();
+            int existingViewportsOnSheet = 0;
+            {
+                ViewSheet srcSheetForOcc = doc.GetElement(_cachedSourceSheetId) as ViewSheet;
+                if (srcSheetForOcc != null)
+                {
+                    foreach (ElementId evpId in srcSheetForOcc.GetAllViewports())
+                    {
+                        Viewport evp = doc.GetElement(evpId) as Viewport;
+                        if (evp == null) continue;
+                        try
+                        {
+                            Outline eb = evp.GetBoxOutline();
+                            double eMinX = eb.MinimumPoint.X, eMinY = eb.MinimumPoint.Y;
+                            double eMaxX = eb.MaximumPoint.X, eMaxY = eb.MaximumPoint.Y;
+                            try
+                            {
+                                Outline el = evp.GetLabelOutline();
+                                if (el != null)
+                                {
+                                    eMinX = Math.Min(eMinX, el.MinimumPoint.X);
+                                    eMinY = Math.Min(eMinY, el.MinimumPoint.Y);
+                                    eMaxX = Math.Max(eMaxX, el.MaximumPoint.X);
+                                    eMaxY = Math.Max(eMaxY, el.MaximumPoint.Y);
+                                }
+                            }
+                            catch { }
+
+                            double rx0 = eMinX * 304.8 - minXMm - H_MARGIN_MM / 2.0;
+                            double rx1 = eMaxX * 304.8 - minXMm + H_MARGIN_MM / 2.0;
+                            double ry0 = maxYMm - eMaxY * 304.8 - V_MARGIN_MM / 2.0;
+                            double ry1 = maxYMm - eMinY * 304.8 + V_MARGIN_MM / 2.0;
+                            double cx0 = Math.Max(0, rx0), cy0 = Math.Max(0, ry0);
+                            double cx1 = Math.Min(boundaryWidthMm, rx1), cy1 = Math.Min(boundaryHeightMm, ry1);
+                            if (cx1 - cx0 <= 1e-6 || cy1 - cy0 <= 1e-6) continue; // 與邊界不相交
+                            occupied.Add(new double[] { cx0, cy0, cx1 - cx0, cy1 - cy0 });
+                            existingViewportsOnSheet++;
+                        }
+                        catch { }
+                    }
+                }
+            }
+
             var packItems = new List<PackItem>();
             using (Transaction tMeasure = new Transaction(doc, "量測視埠佔用尺寸"))
             {
@@ -355,7 +407,7 @@ namespace RevitMCP.Core
                 while (k < packItems.Count)
                 {
                     var trial = new List<PackItem>(current) { packItems[k] };
-                    var res = TryPackMaxRects(trial, boundaryWidthMm, boundaryHeightMm);
+                    var res = TryPackMaxRects(trial, boundaryWidthMm, boundaryHeightMm, sheetSets.Count == 0 ? occupied : null);
                     if (res != null)
                     {
                         // 可行 → 保留，繼續拿下一個編號
@@ -368,6 +420,14 @@ namespace RevitMCP.Core
                         // 不可行 → 收掉這張紙 (方案 A：嚴格號段連續，允許提早結束)
                         break;
                     }
+                }
+
+                if (current.Count == 0 && sheetSets.Count == 0 && occupied.Count > 0)
+                {
+                    // 現有圖紙的剩餘空間放不下任何視圖 → 第一張留空 (不放置)，視圖改放新圖紙
+                    sheetSets.Add(current);
+                    sheetPlacements.Add(new List<(PackItem, double, double)>());
+                    continue;
                 }
 
                 if (current.Count == 0)
@@ -413,9 +473,9 @@ namespace RevitMCP.Core
                     var first = combined.GetRange(0, p);
                     var second = combined.GetRange(p, combined.Count - p);
 
-                    var pf = TryPackMaxRects(first, boundaryWidthMm, boundaryHeightMm);
+                    var pf = TryPackMaxRects(first, boundaryWidthMm, boundaryHeightMm, a == 0 ? occupied : null);
                     if (pf == null) continue;
-                    var ps = TryPackMaxRects(second, boundaryWidthMm, boundaryHeightMm);
+                    var ps = TryPackMaxRects(second, boundaryWidthMm, boundaryHeightMm, null);
                     if (ps == null) continue;
 
                     double mf = Math.Min(fill(first), fill(second));
@@ -461,13 +521,15 @@ namespace RevitMCP.Core
                         {
                             // 第一頁直接使用目前設定範圍的來源圖紙
                             targetSheetId = _cachedSourceSheetId;
-                            createdSheets.Add($"{currentSheetName} ({currentSheetNumber}) [現有圖紙]");
+                            createdSheets.Add($"{currentSheetNumber} — {currentSheetName} [現有圖紙]");
                         }
                         else
                         {
+                            // 圖號與名稱遵循同一規則 (domain §3.4)：延續尾端整數 (保留位數補零)，
+                            //   無尾端整數則附加 -1；圖號另外跳過專案內已存在者。名稱不檢查重複。
                             currentSheetNumber = IncrementString(currentSheetNumber);
                             int safetyCounter = 0;
-                            while (IsSheetNumberExists(doc, currentSheetNumber) && safetyCounter < 100)
+                            while (IsSheetNumberExists(doc, currentSheetNumber) && safetyCounter < 1000)
                             {
                                 currentSheetNumber = IncrementString(currentSheetNumber);
                                 safetyCounter++;
@@ -475,9 +537,9 @@ namespace RevitMCP.Core
 
                             ViewSheet newSheet = ViewSheet.Create(doc, _cachedTitleBlockId);
                             newSheet.SheetNumber = currentSheetNumber;
-                            // 點 1：名稱延續來源圖紙命名規則，遞增尾端數字 (剖面圖-1 → -2 → -3)
-                            currentSheetName = IncrementTrailingNumber(currentSheetName);
+                            currentSheetName = IncrementString(currentSheetName);
                             newSheet.Name = currentSheetName;
+                            createdSheets.Add($"{newSheet.SheetNumber} — {newSheet.Name} [新增圖紙]");
                             targetSheetId = newSheet.Id;
                             createdSheets.Add($"{newSheet.Name} ({newSheet.SheetNumber}) [新增圖紙]");
                         }
@@ -541,6 +603,7 @@ namespace RevitMCP.Core
                 TotalPagesCreated = createdSheets.Count,
                 CreatedSheets = createdSheets,
                 PlacedViewports = placedViewports,
+                ExistingViewportsOnSheet = existingViewportsOnSheet,
                 Errors = errors
             };
         }
@@ -570,7 +633,7 @@ namespace RevitMCP.Core
         /// 尺寸由大到小 (FFD) 排序放置；全部放入回傳各矩形左上角座標，任一放不下回傳 null。
         /// 座標系：(0,0)=左上，x 向右、y 向下。
         /// </summary>
-        private List<(PackItem item, double x, double y)> TryPackMaxRects(List<PackItem> items, double W, double H)
+        private List<(PackItem item, double x, double y)> TryPackMaxRects(List<PackItem> items, double W, double H, List<double[]> occupied = null)
         {
             // 嘗試多種排序，任一可行即回傳 → 同一張圖紙盡量多塞、減少不必要的換頁。
             var orders = new List<List<PackItem>>
@@ -582,7 +645,7 @@ namespace RevitMCP.Core
             };
             foreach (var ord in orders)
             {
-                var res = TryPackOnce(ord, W, H);
+                var res = TryPackOnce(ord, W, H, occupied);
                 if (res != null) return res;
             }
             return null;
@@ -592,12 +655,18 @@ namespace RevitMCP.Core
         /// 單一排序下的 MaxRects (BSSF) 放置。ordered 為已排序清單；
         /// 全部放入回傳各矩形左上角座標，任一放不下回傳 null。座標系 (0,0)=左上。
         /// </summary>
-        private List<(PackItem item, double x, double y)> TryPackOnce(List<PackItem> ordered, double W, double H)
+        private List<(PackItem item, double x, double y)> TryPackOnce(List<PackItem> ordered, double W, double H, List<double[]> occupied = null)
         {
             const double EPS = 1e-6;
 
             // 剩餘空矩形集：每個 = {x, y, w, h}
             var free = new List<double[]> { new double[] { 0, 0, W, H } };
+            // 既有視埠視為已放置的矩形：先從空矩形集中切除
+            if (occupied != null)
+            {
+                foreach (var occ in occupied)
+                    free = PruneContained(SplitFreeRects(free, occ, EPS), EPS);
+            }
             var result = new List<(PackItem, double, double)>();
 
             foreach (var it in ordered)
@@ -627,35 +696,37 @@ namespace RevitMCP.Core
                 var placed = new double[] { px, py, it.PackW, it.PackH };
                 result.Add((it, px, py));
 
-                // 分割所有與 placed 重疊的空矩形 (MaxRects splitting)
-                var newFree = new List<double[]>();
-                foreach (var fr in free)
-                {
-                    if (Overlaps(fr, placed, EPS))
-                    {
-                        double fx = fr[0], fy = fr[1], fW = fr[2], fH = fr[3];
-                        // 上方殘塊
-                        if (placed[1] > fy + EPS)
-                            newFree.Add(new double[] { fx, fy, fW, placed[1] - fy });
-                        // 下方殘塊
-                        if (placed[1] + placed[3] < fy + fH - EPS)
-                            newFree.Add(new double[] { fx, placed[1] + placed[3], fW, (fy + fH) - (placed[1] + placed[3]) });
-                        // 左方殘塊
-                        if (placed[0] > fx + EPS)
-                            newFree.Add(new double[] { fx, fy, placed[0] - fx, fH });
-                        // 右方殘塊
-                        if (placed[0] + placed[2] < fx + fW - EPS)
-                            newFree.Add(new double[] { placed[0] + placed[2], fy, (fx + fW) - (placed[0] + placed[2]), fH });
-                    }
-                    else
-                    {
-                        newFree.Add(fr);
-                    }
-                }
+                var newFree = SplitFreeRects(free, placed, EPS);
                 free = PruneContained(newFree, EPS);
             }
 
             return result;
+        }
+
+        /// <summary>MaxRects 分割：切除所有與 placed 重疊的空矩形，回傳新的空矩形集 (未剪枝)</summary>
+        private List<double[]> SplitFreeRects(List<double[]> free, double[] placed, double EPS)
+        {
+            var newFree = new List<double[]>();
+            foreach (var fr in free)
+            {
+                if (Overlaps(fr, placed, EPS))
+                {
+                    double fx = fr[0], fy = fr[1], fW = fr[2], fH = fr[3];
+                    if (placed[1] > fy + EPS)
+                        newFree.Add(new double[] { fx, fy, fW, placed[1] - fy });
+                    if (placed[1] + placed[3] < fy + fH - EPS)
+                        newFree.Add(new double[] { fx, placed[1] + placed[3], fW, (fy + fH) - (placed[1] + placed[3]) });
+                    if (placed[0] > fx + EPS)
+                        newFree.Add(new double[] { fx, fy, placed[0] - fx, fH });
+                    if (placed[0] + placed[2] < fx + fW - EPS)
+                        newFree.Add(new double[] { placed[0] + placed[2], fy, (fx + fW) - (placed[0] + placed[2]), fH });
+                }
+                else
+                {
+                    newFree.Add(fr);
+                }
+            }
+            return newFree;
         }
 
         /// <summary>兩矩形是否重疊 (each = {x,y,w,h})</summary>
