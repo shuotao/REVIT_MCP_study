@@ -394,7 +394,8 @@ namespace RevitMCP.Core
                 bool isY = (angle >= 75 && angle <= 105);
 
                 int bestPair = -1;
-                double bestDist = 2000 * MmFt; 
+                // 上限由下方的 100–2500 mm 範圍檢查決定；原本起始值 2000 mm 讓 2000–2500 mm 的配對永遠選不到。
+                double bestDist = double.MaxValue;
                 
                 for (int j = i + 1; j < lines.Count; j++)
                 {

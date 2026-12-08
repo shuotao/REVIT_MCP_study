@@ -54,7 +54,7 @@ user-invocable: true
 |---|---|
 | 「請在平面視圖中執行」 | 切換至平面視圖 |
 | 圖層清單為空 | 確認 CAD 已匯入/連結且可見 |
-| preview 數量為 0 | 換圖層或確認樑為雙線且寬度 100 ≤ 寬 < 2000mm（見 domain/dwg-beam-import.md §3.6） |
+| preview 數量為 0 | 換圖層或確認樑為雙線且寬度 100 ≤ 寬 ≤ 2500mm（見 domain/dwg-beam-import.md §3.6） |
 | 「找不到族群」 | 先載入結構樑族群 |
 
 ## Related
