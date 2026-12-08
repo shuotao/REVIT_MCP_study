@@ -31,6 +31,19 @@ export const dwgBeamTools: Tool[] = [
                     type: "string",
                     description: "CAD 圖層名稱，請從 get_dwg_beam_layers 回傳的清單中選擇樑輪廓圖層",
                 },
+                includeGeometry: {
+                    type: "boolean",
+                    description:
+                        "（選填，預設 false）true 時額外回傳全部中心線座標（centerlines: sx/sy/ex/ey/width_mm）" +
+                        "與該圖層原始線段（rawLineCount、rawLines: [x1,y1,x2,y2]，公釐），可用於牆等其他雙線構件的分析。",
+                },
+                maxRawLines: {
+                    type: "integer",
+                    minimum: 0,
+                    description:
+                        "（選填，預設 5000，0 = 不限制，不可為負）僅在 includeGeometry 為 true 時有效：rawLines 最多回傳幾段，" +
+                        "超過時 rawLinesTruncated 為 true（rawLineCount 仍為實際總數）。",
+                },
             },
             required: ["layerName"],
         },

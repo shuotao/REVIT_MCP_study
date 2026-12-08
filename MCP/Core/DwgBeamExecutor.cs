@@ -95,7 +95,12 @@ namespace RevitMCP.Core
             var xBeams = beams.Where(b => b.IsXAligned).ToList();
             var yBeams = beams.Where(b => b.IsYAligned).ToList();
 
-            return new
+            // 提案：@sx89514（issue #150）。選填，預設 false；false 時回傳形狀與舊版完全相同。
+            bool includeGeometry = p["includeGeometry"]?.Value<bool>() ?? false;
+            // 為避免原始線段過多造成回應過大的上限（選填，預設 5000；0 = 不限制）。僅在 includeGeometry 時有效。
+            int maxRawLines = p["maxRawLines"]?.Value<int>() ?? 5000;
+
+            var summary = new
             {
                 layerName = layerName,
                 totalBeams = beams.Count,
@@ -108,6 +113,32 @@ namespace RevitMCP.Core
                     isX = b.IsXAligned,
                     isY = b.IsYAligned
                 })
+            };
+            if (!includeGeometry) return summary;
+
+            // includeGeometry：回傳全部中心線與原始線段。Revit 內部單位為英尺，這裡統一換成公釐
+            // （座標來自 GetInstanceGeometry，與建樑/建牆使用的專案座標系相同）。
+            Func<double, double> mm = v => Math.Round(v * FtMm, 1);
+            var rawSource = (maxRawLines > 0 ? lines.Take(maxRawLines) : lines).ToList();
+            return new
+            {
+                summary.layerName,
+                summary.totalBeams,
+                summary.xAlignedCount,
+                summary.yAlignedCount,
+                summary.otherCount,
+                summary.sampleBeams,
+                centerlines = beams.Select(b => new {
+                    sx = mm(b.StartPoint.X), sy = mm(b.StartPoint.Y),
+                    ex = mm(b.EndPoint.X), ey = mm(b.EndPoint.Y),
+                    width_mm = Math.Round(b.WidthMm, 1)
+                }).ToList(),
+                rawLineCount = lines.Count,
+                rawLinesTruncated = rawSource.Count < lines.Count,
+                rawLines = rawSource.Select(l => new[] {
+                    mm(l.GetEndPoint(0).X), mm(l.GetEndPoint(0).Y),
+                    mm(l.GetEndPoint(1).X), mm(l.GetEndPoint(1).Y)
+                }).ToList()
             };
         }
 

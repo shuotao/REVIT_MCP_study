@@ -2,8 +2,8 @@
 name: dwg-beam-import
 description: "從 CAD/DWG 圖紙自動翻模 Revit 結構樑的 SOP。包含單向/雙向大樑與次樑的處理，以及兩種建置模式：快速模式 (指定統一尺寸) 與 名稱對應模式 (依圖面文字對應)。也記錄了 Y/Z 軸對正與偏移值的關鍵防呆處理。"
 metadata:
-  version: "1.1"
-  updated: "2026-06-25"
+  version: "1.2"
+  updated: "2026-12-08"
   references: []
   related:
     - dwg-column-import.md
@@ -152,3 +152,18 @@ else if (beamRole == "次樑" || beamRole == "次梁" || beamRole == "小梁" ||
 結果是：每次修改程式碼後執行部署腳本，Revit 載入的永遠是子資料夾裡的舊版 DLL，修改完全沒有生效。
 
 **修正後（2026-07-09）**：腳本現在正確複製到 `Addins\2024\RevitMCP\RevitMCP.dll`。
+
+### 3.6 `preview_dwg_beams` 的 `includeGeometry` 選項（提案：@sx89514（issue #150））
+`preview_dwg_beams` 預設只回傳數量與前 5 筆 `sampleBeams`，不含座標。加上選填參數 `includeGeometry: true` 後，另外回傳：
+
+| 欄位 | 內容 | 單位／座標系 |
+|---|---|---|
+| `centerlines` | 全部辨識出的中心線 `{ sx, sy, ex, ey, width_mm }` | 公釐，Revit 內部座標（已套用 CAD 連結／匯入的放置變換，未套用共用座標；與 `create_wall` 的 `startX/startY/endX/endY` 同一座標系；呼叫端自行對應欄位名稱） |
+| `rawLineCount` | 該圖層原始線段總數 | 個 |
+| `rawLines` | 原始線段 `[x1, y1, x2, y2]` | 公釐，同上 |
+| `rawLinesTruncated` | `rawLines` 是否被截斷 | boolean |
+
+- 預設 `false`：回傳形狀與未加此參數時完全相同；工具仍為唯讀，不建立、不修改任何元素。
+- 選填 `maxRawLines`（預設 5000，`0` = 不限制）：僅限制 `rawLines` 筆數，避免大型圖層回應過大；`rawLineCount` 仍為實際總數。`centerlines` 不受此上限影響。
+- 已知辨識限制（取自提案者實測）：重疊長度須大於 300mm 才配對；寬度範圍 100–2500mm，柱外框等封閉矩形可能被誤配成「很寬的樑」；L 形／ㄈ 形多段線轉角處每段中心線會短少半個厚度，需由呼叫端補齊。
+- 用於牆／女兒牆取線是呼叫端自行的延伸用法：提案者在其環境（Revit 2023）回報可行，但**維護者尚未在實機 Revit 上驗證**，使用前務必先以 `centerlines` / `rawLines` 檢查辨識結果，再交給 `create_wall`。
