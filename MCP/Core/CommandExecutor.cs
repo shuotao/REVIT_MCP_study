@@ -1037,6 +1037,14 @@ namespace RevitMCP.Core
                         result = CreateDuctSystem(parameters);
                         break;
 
+                    // === 避難路徑法規檢核（未經實機驗證）===
+                    case "audit_room_egress":
+                        result = EgressAuditService.ExecuteEgressAudit(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+                    case "generate_egress_sheet_note":
+                        result = EgressSheetNoteService.GenerateEgressSheetNote(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
                     case "rfa_get_document_info":
                         result = RfaGetDocumentInfo(parameters);
                         break;

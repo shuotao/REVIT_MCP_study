@@ -74,6 +74,11 @@ export const DESTRUCTIVE_NAMES: Set<string> = new Set([
     // 會從 MEP 尺寸目錄移除項目。雖然預設 dryRun、會擋下模型仍在使用的尺寸、
     // 且偵測到誤刪會自動復原，但「移除」本身仍應對 host 誠實標示，讓它有機會加確認關卡。
     "curate_mep_sizes",
+    // 名稱讀起來像檢核／產生說明，但 handler 會提交 Transaction 並刪除不一定由它們自己建立的元素：
+    // audit_room_egress 刪除既有 PathOfTravel、附近的 Dimension／詳圖線並重建明細表；
+    // generate_egress_sheet_note 刪除圖紙上含特定關鍵字的既有 TextNote。
+    "audit_room_egress",
+    "generate_egress_sheet_note",
 ]);
 
 type ClassificationHints = Pick<ToolAnnotations, "readOnlyHint" | "destructiveHint"> & {
