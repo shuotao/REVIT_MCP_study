@@ -99,6 +99,7 @@ namespace RevitMCP.Core
             bool includeGeometry = p["includeGeometry"]?.Value<bool>() ?? false;
             // 為避免原始線段過多造成回應過大的上限（選填，預設 5000；0 = 不限制）。僅在 includeGeometry 時有效。
             int maxRawLines = p["maxRawLines"]?.Value<int>() ?? 5000;
+            if (maxRawLines < 0) throw new Exception("maxRawLines 不可為負數（0 = 不限制）");
 
             var summary = new
             {

@@ -164,6 +164,6 @@ else if (beamRole == "次樑" || beamRole == "次梁" || beamRole == "小梁" ||
 | `rawLinesTruncated` | `rawLines` 是否被截斷 | boolean |
 
 - 預設 `false`：回傳形狀與未加此參數時完全相同；工具仍為唯讀，不建立、不修改任何元素。
-- 選填 `maxRawLines`（預設 5000，`0` = 不限制）：僅限制 `rawLines` 筆數，避免大型圖層回應過大；`rawLineCount` 仍為實際總數。`centerlines` 不受此上限影響。
+- 選填 `maxRawLines`（預設 5000，`0` = 不限制，負值會被拒絕）：僅限制 `rawLines` 筆數，避免大型圖層回應過大；`rawLineCount` 仍為實際總數。`centerlines` 不受此上限影響。
 - 已知辨識限制（取自提案者實測）：重疊長度須大於 300mm 才配對；寬度範圍 100–2500mm，柱外框等封閉矩形可能被誤配成「很寬的樑」；L 形／ㄈ 形多段線轉角處每段中心線會短少半個厚度，需由呼叫端補齊。
 - 用於牆／女兒牆取線是呼叫端自行的延伸用法：提案者在其環境（Revit 2023）回報可行，但**維護者尚未在實機 Revit 上驗證**，使用前務必先以 `centerlines` / `rawLines` 檢查辨識結果，再交給 `create_wall`。

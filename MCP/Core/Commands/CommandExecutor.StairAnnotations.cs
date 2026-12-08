@@ -455,6 +455,8 @@ namespace RevitMCP.Core
                 if (linkFilter > 0 && AnnId(li.Id) != linkFilter) continue;
                 linkMatched = true;
                 Document ld = li.GetLinkDocument();
+                if (ld == null && linkFilter > 0)
+                    throw new Exception($"指定的連結實例尚未載入 (linkInstanceId = {linkFilter})，請先在 Revit 載入該連結");
                 if (ld != null) sources.Add((li, ld));
             }
             if (linkFilter > 0 && !linkMatched)

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>try{if(localStorage.getItem("bim-theme")==="light")document.documentElement.setAttribute("data-theme","light")}catch(e){}</script>
 <title>貢獻者致謝 · BIM_MCP</title>
-<meta property="og:title" content="BIM_MCP 貢獻者致謝 · 27 位建置協助人">
+<meta property="og:title" content="BIM_MCP 貢獻者致謝 · 30 位建置協助人">
 <meta property="og:description" content="被收編進 main 的 fork 貢獻者名單：GitHub handle + 貢獻內容摘要 + 對應 PR／收編波次。依 domain 分類與貢獻數量排序。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -51,7 +51,7 @@
 <header class="bim-hero">
   <div class="bim-hero-eyebrow">CONTRIBUTORS <span class="accent">建置協助人</span></div>
   <h1 class="bim-hero-title">致謝<span class="accent">建置協助人</span></h1>
-  <p class="bim-hero-sub">Revit MCP 是公開 fork 的專案，這些人把自己 fork 出去的分支做出了實際成果——修過的工具、補齊的 domain SOP、開過的 PR——後來被逐一手動核對、跑 build、過 QA/QC 後收編進 main。這裡列出的 27 位，每個人的貢獻都能追到具體的 PR、commit 或 <a href="../2026-07/harvest-waves.html">收編波次</a>，不是邀請名單，是實際發生過的工作記錄。排序依 domain 分類與貢獻數量：<strong>法規檢查（紅）→ 圖說管理（藍）→ 開發工具（黃）→ 結構穿梁（綠）→ 教材參考（紫）</strong>。</p>
+  <p class="bim-hero-sub">Revit MCP 是公開 fork 的專案，這些人把自己 fork 出去的分支做出了實際成果——修過的工具、補齊的 domain SOP、開過的 PR——後來被逐一手動核對、跑 build、過 QA/QC 後收編進 main。這裡列出的 30 位，每個人的貢獻都能追到具體的 PR、commit 或 <a href="../2026-07/harvest-waves.html">收編波次</a>，不是邀請名單，是實際發生過的工作記錄。排序依 domain 分類與貢獻數量：<strong>法規檢查（紅）→ 圖說管理（藍）→ 開發工具（黃）→ 結構穿梁（綠）→ 教材參考（紫）</strong>。</p>
 </header>
 
 <section class="bim-section bim-anchor" id="compliance" data-cat="compliance">
@@ -98,6 +98,11 @@
       <p>綠建材（<code>GM_</code>）導入工具鏈：TABC 四大標章分類與 8 大建材 ↔ Revit Category 對照、六槽位 64 欄位共享參數 schema、門窗 RFA 家族注入 SOP、關鍵字檢索規範共 4 份 domain；7 支 <code>GM_*</code> skill 與 12 支材質／參數工具（<code>set_green_material_type_parameters</code>、<code>inject_green_material_into_family</code> 等）。另提煉 L-031「<code>Set()</code> 不拋例外 ≠ 寫入真的生效」教訓，並一併帶來 Monstrare 看板流程層（<a href="kanban-index.html">看板卡索引</a>）。<strong>2026-08-31 已收編</strong>——以外科式移植併入，TABC 第三方認證資料（<code>archive/</code> 與 <code>docs/tabc_search.html</code>）依授權理由排除於版控外。</p>
       <div class="contrib-refs">PR #116（closed，2026-08-31 外科式移植收編）· 18 個工作 commit · 同源檢索工具已併入 HJPLUS 知識庫 PR #47／#57</div>
     </div>
+    <div class="bim-card contrib-card">
+      <h4><a class="handle-link" href="https://github.com/phondo" target="_blank" rel="noopener">@phondo</a></h4>
+      <p>避難步行距離檢討：<code>audit_room_egress</code>、<code>generate_egress_sheet_note</code> 兩支工具、<code>walking-egress-review.md</code> domain 與同名 skill（協作整合：<a class="handle-link" href="https://github.com/Fanchiang0418" target="_blank" rel="noopener">@Fanchiang0418</a>）。收編時未納入附帶的本機 HTTP bridge。</p>
+      <div class="contrib-refs">2026-12 收編（未經實機驗證，不可直接作為送審依據）</div>
+    </div>
   </div>
 </section>
 
@@ -130,6 +135,11 @@
       <p>門窗圖例新增 <code>scaffold_template</code> 模式：從 seed Legend 搭建空白格位樣板（格線、FFL 線、佔位文字、佔位圖例），不讀明細表、不填資料。</p>
       <div class="contrib-refs">commit <code>53fcd9e</code>（Revit 實機未驗證）</div>
     </div>
+    <div class="bim-card contrib-card">
+      <h4><a class="handle-link" href="https://github.com/jw1210" target="_blank" rel="noopener">@jw1210</a></h4>
+      <p>建圖紙放視圖與樓梯剖面標註 7 支工具：<code>create_sheet_with_views</code>、<code>set_viewport_title_position</code>、<code>get_view_dimension_references</code>、<code>get_linked_stairs</code>、<code>get_element_faces_in_view</code>、<code>create_dimensions_from_references</code>、<code>create_stair_tread_numbers</code>。</p>
+      <div class="contrib-refs">2026-12 收編（Revit 實機未驗證）</div>
+    </div>
   </div>
 </section>
 
@@ -144,8 +154,8 @@
     </div>
     <div class="bim-card contrib-card">
       <h4>啟敏 <a class="handle-link" href="https://github.com/CyberPotato0416" target="_blank" rel="noopener">@CyberPotato0416</a></h4>
-      <p>pyRevit 工具鏈相關貢獻與基礎設施整合；2 個 domain 檔手動搬移收編。另有視圖樣板比對矩陣 domain（PR #126）與門窗族群批次注入共用參數規範 domain（PR #142）以 PR 合併進 main。</p>
-      <div class="contrib-refs">PR #35, #39, #46, #65（merged）· PR #126、#142（merge <code>9a38172</code>、<code>5a4bad5</code>）</div>
+      <p>pyRevit 工具鏈相關貢獻與基礎設施整合；2 個 domain 檔手動搬移收編。另有視圖樣板比對矩陣 domain（PR #126）與門窗族群批次注入共用參數規範 domain（PR #142）以 PR 合併進 main。2026-12 再收編 Key Plan 剖面產生在 Revit 2027 崩潰（0xc0000005）的修正（<code>CameraKeyPlanService.cs</code>，ADR D-047；維護者未在 Revit 2027 實機重現或驗證）。</p>
+      <div class="contrib-refs">PR #35, #39, #46, #65（merged）· PR #126、#142（merge <code>9a38172</code>、<code>5a4bad5</code>）· 2026-12 fork commit <code>9c7410ed</code></div>
     </div>
     <div class="bim-card contrib-card">
       <h4>朱宣宇 <a class="handle-link" href="https://github.com/s9101800111-byte" target="_blank" rel="noopener">@s9101800111-byte</a></h4>
@@ -191,8 +201,8 @@
   <div class="bim-grid bim-grid-3">
     <div class="bim-card contrib-card">
       <h4>鈺傑 <a class="handle-link" href="https://github.com/SEven777-a" target="_blank" rel="noopener">@SEven777-a</a></h4>
-      <p>RC 穿梁套管收編 step1（101→103 工具）；平行剖面（<code>create_parallel_section_view</code> / <code>batch_create_wall_sections</code>）與偵煙探測器（<code>analyze_smoke_detectors</code> / <code>visualize_detector_results</code>）兩組工具與 skill；SC/SRC 穿梁 domain 草稿。</p>
-      <div class="contrib-refs">PR #68（merged）· Wave 1 收編</div>
+      <p>RC 穿梁套管收編 step1（101→103 工具）；平行剖面（<code>create_parallel_section_view</code> / <code>batch_create_wall_sections</code>）與偵煙探測器（<code>analyze_smoke_detectors</code> / <code>visualize_detector_results</code>）兩組工具與 skill；SC/SRC 穿梁 domain 草稿。2026-12 再收編視圖樣板篩選器覆寫同步（<code>get_template_filter_overrides</code>、<code>copy_template_filter_overrides</code>）與自動出圖排版（<code>set_layout_boundary</code>、<code>auto_layout_sheets</code>）共 4 支工具、<code>view-template-filter-override-sync.md</code>／<code>auto-sheet-layout.md</code> 兩份 domain（Revit 實機未驗證）。</p>
+      <div class="contrib-refs">PR #68（merged）· Wave 1 收編 · 2026-12 再收編 4 支工具、2 份 domain</div>
     </div>
     <div class="bim-card contrib-card">
       <h4>光凱 <a class="handle-link" href="https://github.com/Jacky820507" target="_blank" rel="noopener">@Jacky820507</a></h4>
@@ -208,6 +218,11 @@
       <h4><a class="handle-link" href="https://github.com/Rumi-3653" target="_blank" rel="noopener">@Rumi-3653</a></h4>
       <p>CAD 圖塊點位放置三工具 <code>get_dwg_block_instances</code>、<code>preview_family_instances_from_dwg_blocks</code>、<code>create_family_instances_from_dwg_blocks</code>，實作 <code>domain/cad-block-point-placement.md</code> 規格。PR #115 是 PR #114 的 reopen（見 <code>log/2026-08.md</code>）。</p>
       <div class="contrib-refs">PR #115（issue #113）· commit <code>1761148</code>（Revit 實機未驗證）</div>
+    </div>
+    <div class="bim-card contrib-card">
+      <h4><a class="handle-link" href="https://github.com/sx89514" target="_blank" rel="noopener">@sx89514</a></h4>
+      <p>issue #150 提案：<code>preview_dwg_beams</code> 新增選填 <code>includeGeometry</code>，回傳雙線辨識的中心線與原始線座標（預設行為不變），讓既有辨識能力可被牆翻模重用；收編時補上 <code>maxRawLines</code> 與 <code>rawLinesTruncated</code> 防止回應過大。</p>
+      <div class="contrib-refs">issue #150 · 2026-12 收編（工具數不變；用於牆翻模的部分維護者未實機驗證）</div>
     </div>
   </div>
 </section>
@@ -243,7 +258,7 @@
     <a href="../2026-07/harvest-waves.html" class="bim-footer-btn">五波收編事件頁</a>
   </div>
   <p>BIM_MCP · reference / contributors</p>
-  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">2026-10-23 · 27 位建置協助人（5 大分類，依 domain 順序與貢獻數量排序），資料來源 <code>docs/fork-audit/contributor-map.md</code>、<code>log/2026-07.md</code>；第 20、21 位（嘉祥 @laytonluo、尚霖 @Archwiz-boss）的真名由維護者於 2026-10-12 當面確認，記錄見 <code>log/2026-10.md</code>。2026-10-23 新增的 6 位（@a0917-cell、@bestwish1987-hash、@hb5138111、@huynvk19-cell、@penny116889、@Rumi-3653）僅以 GitHub handle 列名。2026-10 起新增的貢獻者一律只列 GitHub handle；本頁不從 commit 作者欄位、fork 名稱或 README 推測真名。</p>
+  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">2026-10-23 · 27 位建置協助人（5 大分類，依 domain 順序與貢獻數量排序），資料來源 <code>docs/fork-audit/contributor-map.md</code>、<code>log/2026-07.md</code>；第 20、21 位（嘉祥 @laytonluo、尚霖 @Archwiz-boss）的真名由維護者於 2026-10-12 當面確認，記錄見 <code>log/2026-10.md</code>。2026-10-23 新增的 6 位（@a0917-cell、@bestwish1987-hash、@hb5138111、@huynvk19-cell、@penny116889、@Rumi-3653）僅以 GitHub handle 列名。2026-12-08 新增的 3 位（@sx89514、@phondo、@jw1210）同樣只列 GitHub handle，@phondo 的協作整合者 @Fanchiang0418 列於其卡片內。2026-10 起新增的貢獻者一律只列 GitHub handle；本頁不從 commit 作者欄位、fork 名稱或 README 推測真名。</p>
 </footer>
 
 <script src="../shared.js"></script><script>initAll();</script>

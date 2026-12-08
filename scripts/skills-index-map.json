@@ -76,6 +76,24 @@
         "domain": "smoke-exhaust-review"
       }
     },
+    "walking-egress-review": {
+      "group": "A",
+      "desc": "避難步行距離檢討：依建技 §93 逐室以 PathOfTravel 求最不利逃生路徑、標示、建立檢討表與圖紙法規說明（未經實機驗證，結果須人工複核）。",
+      "triggers": [
+        "步行距離",
+        "避難步行距離",
+        "逃生距離",
+        "第93條",
+        "walking egress"
+      ],
+      "domains": [
+        "walking-egress-review"
+      ],
+      "quick": {
+        "purpose": "避難步行距離 / 最不利路徑",
+        "domain": "walking-egress-review"
+      }
+    },
     "building-compliance": {
       "group": "A",
       "desc": "建築法規檢討：居室採光比（§41）、容積率與樓地板面積計算、停車位尺寸與數量檢核。",
@@ -1078,6 +1096,7 @@
   "quickOrder": [
     "fire-safety-check",
     "smoke-exhaust",
+    "walking-egress-review",
     "building-compliance",
     "parking-check",
     "wall-orientation-check",

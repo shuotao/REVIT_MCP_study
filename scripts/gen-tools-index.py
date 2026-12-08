@@ -47,12 +47,12 @@ CATEGORIES = [
     ("E", "法規檢核",
      "排煙、偵煙、樓梯——有法源、有判準的檢查。",
      "排煙、偵煙、樓梯——有法源、有判準的檢查。",
-     ["smoke-detector-tools", "smoke-exhaust-tools", "stair-compliance-tools"]),
+     ["egress-audit-tools", "smoke-detector-tools", "smoke-exhaust-tools", "stair-compliance-tools"]),
     ("F", "視圖與圖紙",
      "建視圖、裁剪、圖紙配置、視埠定位、跨專案複製。",
      "建視圖、裁剪、圖紙配置、視埠定位、跨專案複製。",
      ["camera-manager-tools", "camera-tools", "cross-document-tools", "dependent-view-tools",
-      "parallel-section-tools", "scope-box-tools", "sheet-tools", "titleblock-align-tools",
+      "parallel-section-tools", "scope-box-tools", "sheet-create-tools", "sheet-tools", "titleblock-align-tools",
       "view-capture-tools", "view-creation-tools", "view-cropbox-tools", "view-duplicate-tools",
       "view-range-tools", "viewport-position-tools"]),
     ("G", "標註與詳圖",
@@ -60,11 +60,11 @@ CATEGORIES = [
      "尺寸、詳圖元件、填充區域、圖例、明細表、文字。",
      ["detail-component-tools", "detail-copy-tools", "dimension-tools", "dimension-type-tools",
       "door-window-legend-tools", "fill-region-tools", "legend-tools", "legend-view-tools",
-      "list-seeds-tools", "numbering-tools", "schedule-tools", "tags-tools", "text-note-tools"]),
+      "list-seeds-tools", "numbering-tools", "schedule-tools", "stair-annotation-tools", "tags-tools", "text-note-tools"]),
     ("H", "視覺化",
      "上色、覆寫、隱藏顯示，也含材質與 Type 建構。",
      "上色、覆寫、隱藏顯示——把分析結果畫回模型上；也涵蓋材質與 Type 建構（含綠建材材質）。",
-     ["fill-pattern-tools", "link-display-tools", "material-graphics-tools", "visualization-tools"]),
+     ["fill-pattern-tools", "link-display-tools", "material-graphics-tools", "template-filter-tools", "visualization-tools"]),
 ]
 
 # 由 node 讀建置後的 registry：registerRevitTools() 給名稱／描述／annotations（與 QA/QC 7-14、9-1 同源），

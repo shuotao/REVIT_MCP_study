@@ -26,7 +26,7 @@ description: "依台灣《建築技術規則》第 93 條自動執行 Revit 房�
 
 ### 3. 執行檢核
 **會刪除，執行前須先取得使用者確認，建議在檔案副本上執行**：
-(a) 起點落在目標房間內的所有既有 PathOfTravel（含手繪）；(b) 視圖中中點距舊路徑端點 2 ft 內的任何 Dimension 與 0.5 ft 內的詳圖線（含手動標註，先檢查視圖）；(c) 每次都刪除並重建明細表「避難步行距離檢討表」並移除其圖紙放置（ElementId 會變）；(d) 計算期間的臨時阻斷牆（算完移除）。沒有 dryRun。
+(a) 起點落在目標房間內的所有既有 PathOfTravel（含手繪）；(b) 視圖中中點距舊路徑端點 2 ft 內的任何 Dimension （含手動標註，先檢查視圖）與長度約 0.5 ft 且中點距舊路徑端點 0.15 ft 內的詳圖線；(c) 每次都刪除並重建明細表「避難步行距離檢討表」其在所有圖紙上的既有放置隨之消失（ElementId 會變）；(d) 計算期間的臨時阻斷牆（算完移除）。沒有 dryRun。
 呼叫 `audit_room_egress`（會修改模型：建立共用參數、PathOfTravel、標籤、尺寸標註、明細表）。
 參數：`roomIds`、`exitDoorIds`（可多個候選出口，系統為每個空間擇最近出口）、`maxAllowedMeters`，選填 `dimensionSegments`、`occupancyCategory`。
 回傳為原始 JSON（`Results[]`、`CandidateExits` 等），每房間含最遠距離、轉折線段長度、對應出口與合格狀態。數字一律取自本次回傳，不可憑記憶補。

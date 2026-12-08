@@ -257,7 +257,14 @@ namespace RevitMCP.Core
 
             List<long> roomIds = parameters["roomIds"]?.Values<long>().ToList() ?? new List<long>();
             List<long> exitDoorIds = parameters["exitDoorIds"]?.Values<long>().ToList() ?? new List<long>();
-            double maxAllowedMeters = parameters["maxAllowedMeters"]?.Value<double>() ?? 30.0;
+            // deviation from source: the contributor defaulted a missing limit to 30.0 m; the limit now has no default
+            // and must be supplied by the user after confirming the occupancy class.
+            JToken? maxToken = parameters["maxAllowedMeters"];
+            if (maxToken == null
+                || (maxToken.Type != JTokenType.Integer && maxToken.Type != JTokenType.Float)
+                || maxToken.Value<double>() <= 0)
+                throw new ArgumentException("缺少法規容許上限 (maxAllowedMeters)：此值必須由使用者確認使用類組後提供（須大於 0），系統不提供預設值，也不自行推斷法規條款");
+            double maxAllowedMeters = maxToken.Value<double>();
             bool dimensionSegments = parameters["dimensionSegments"]?.Value<bool>() ?? true;
             string? occupancyCategory = parameters["occupancyCategory"]?.Value<string>();
 
@@ -335,11 +342,7 @@ namespace RevitMCP.Core
 
             string resolvedOccupancyCategory = !string.IsNullOrWhiteSpace(occupancyCategory)
                 ? occupancyCategory!
-                : (maxAllowedMeters <= 30.0
-                    ? "第 93 條第 1 款（特定高風險場所／非防火構造）"
-                    : (maxAllowedMeters <= 40.0
-                        ? "第 93 條第 2 款（醫療／住宿／無窗居室／特定場所）"
-                        : "第 93 條第 3 款（一般防火構造居室）"));
+                : "未指定（須由使用者確認）"; // deviation from source: no clause label is inferred from the distance
 
             // 預先收集有效 Room 與對應平面視圖，以便統一建立非目標外門臨時阻斷牆與清理舊路徑
             var validRooms = new List<Room>();

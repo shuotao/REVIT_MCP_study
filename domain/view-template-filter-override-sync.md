@@ -2,8 +2,8 @@
 name: view-template-filter-override-sync
 description: "視圖樣板篩選器圖形覆寫同步方法：把一個樣板中指定篩選器的投影/表面與切割覆寫，一致地套用到多個同類樣板。當使用者提到視圖樣板、view template、篩選器、filter、圖形覆寫、投影切割覆寫、樣板一致化、filter override、全樓層樣板統一時觸發。"
 metadata:
-  version: "0.1"
-  updated: "2026-08-03"
+  version: "0.2"
+  updated: "2026-12-08"
   created: "2026-08-03"
   contributors:
     - "SEven777-a (原始實作 — fork 收編)"

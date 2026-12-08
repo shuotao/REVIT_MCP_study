@@ -2,8 +2,8 @@
 name: auto-sheet-layout
 description: "自動出圖排版方法：使用者以細部線在圖紙上畫出可用範圍，程式量測視埠含標題的真實佔用框，用二維裝箱（MaxRects）演算法自動生成圖紙並放置視圖。當使用者提到自動排版、自動出圖、圖紙排版、視埠自動放置、裝箱、bin packing、set_layout_boundary、auto_layout_sheets、剖面批次上圖、排版範圍時觸發。"
 metadata:
-  version: "0.3"
-  updated: "2026-08-05"
+  version: "0.4"
+  updated: "2026-12-08"
   created: "2026-05-21"
   contributors:
     - "SEven777-a (原始實作 — fork 收編)"

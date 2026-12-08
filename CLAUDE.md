@@ -37,9 +37,9 @@ These counts must be derived from source, not copied by memory.
 
 | Item | Current Count | Source of Truth |
 |---|---:|---|
-| Runtime MCP tools | 249 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
-| Domain SOP files | 95 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
-| Claude skills | 61 | `.claude/skills/*/SKILL.md` |
+| Runtime MCP tools | 262 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
+| Domain SOP files | 98 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
+| Claude skills | 62 | `.claude/skills/*/SKILL.md` |
 
 When these numbers change, update `CLAUDE.md`, `README.md`, `README.zh-TW.md`, `docs/DOCUMENT_AUDIENCE_INVENTORY.md`, and any public site copy that makes grand-total claims. Then run `scripts/verify-qaqc.ps1 -SkipBuild -SkipDeploy`.
 
@@ -364,6 +364,9 @@ Read the matching file before applying a workflow or calculation.
 | archicad 結構 dwg, archicad 逐層校準, archicad 版次比對, Property 標記 | `domain/archicad-structural-dwg-sync.md` |
 | 批次注入共用參數, 門窗共參, shared parameter injection, FamilyManager.AddParameter, CategoryBinding, 模型檢查器 | `domain/revit-batch-family-shared-param-injection-spec.md` |
 | 材料影像, 貼圖遺失, 重連貼圖, relink material images, Appearance Asset, unifiedbitmap | `domain/material-image-relinking.md` |
+| 步行距離, 避難步行距離, 逃生距離, 第93條, walking egress, audit_room_egress, generate_egress_sheet_note | `domain/walking-egress-review.md` |
+| 自動排版, 自動出圖, 圖紙排版, 視埠自動放置, 裝箱, bin packing, set_layout_boundary, auto_layout_sheets | `domain/auto-sheet-layout.md` |
+| 視圖樣板, 篩選器, filter override, 圖形覆寫, 樣板一致化, get_template_filter_overrides, copy_template_filter_overrides | `domain/view-template-filter-override-sync.md` |
 | 送照面積計算式, 樓板面積算式, 面積計算式, floor area formula, create_floor_area_formula | `domain/permit-floor-area-formula.md` |
 | 順序編號, 編號插入, 圖面編號, 跳4, sequence numbering, create_sequence_numbers | `domain/sequence-numbering.md` |
 | 停車格重新編號, renumber_parking_spaces | `domain/parking-auto-numbering.md` |
@@ -388,7 +391,7 @@ Meta and governance domain files:
 
 ## Skills
 
-The canonical skill catalog is the .claude/skills/ directory itself (61 skills; count table above is the gate).
+The canonical skill catalog is the .claude/skills/ directory itself (62 skills; count table above is the gate).
 
 Use the smallest relevant skill set. If a skill and a domain file conflict on the method, the domain file wins.
 
@@ -398,7 +401,7 @@ Use the smallest relevant skill set. If a skill and a domain file conflict on th
 
 - **It is opt-in, not the project default.** Nothing requires you to follow it unless explicitly asked.
 - **`CLAUDE.md` wins on any conflict.** `.agents/AGENTS.md` carries this precedence banner explicitly.
-- **`ai/skills/*.md` are not Claude Code skills.** They do not live in `.claude/skills/`, are not counted in the 61, and are not bound by `domain/skill-authoring-standard.md`.
+- **`ai/skills/*.md` are not Claude Code skills.** They do not live in `.claude/skills/`, are not counted in the 62, and are not bound by `domain/skill-authoring-standard.md`.
 - An audit against this file's AI Guard Rails, Deployment Rules, and Logging Protocol found no contradicting rule — only unstated precedence, now stated.
 
 ## Skill Packaging & Upstream Watch
@@ -479,7 +482,7 @@ QA/QC must cover:
 - MCP Registry publish consistency (`server.json` ↔ `MCP-Server/package.json` ↔ schema; 3-place version parity) — Phase 7 check `7-11`, see below
 - meetup signup freshness (Phase 7 check `7-17`): `docs/BIM_MCP/shared.js` holds one `var MEETUP_SIGNUP = { url: "…", eventDate: "YYYY-MM-DD" }` line (plain quoted strings) plus a `window.__meetupSignupEffective()` getter. The check runs shared.js under node (stdin-fed, `vm` with 1000/500 ms timeouts, process killed after 5 s, fail closed if node is missing or anything throws), judges the *effective* config, and FAILs when a non-empty url is not `https://`, the date is missing/invalid, or `eventDate` is before today (Asia/Taipei) — so a stale signup link turns QA red the day after the meetup until the maintainer sets the next link+date or clears `url`. It also FAILs on a second definition, a string decoy, a literal that does not match the effective value, and any static `href` on a `[data-meetup-link]` element in a living `docs/BIM_MCP` page (linear quote-aware scan, 512 KB / 20000-tag guards). `-QaToday YYYY-MM-DD` overrides "today" for negative tests. The runtime disables the buttons by the same date rule, so visitors never get a stale open link; vm-detection/stateful getters/deferred mutations are deliberately hostile and out of scope
 - skills-index generation parity (Phase 7 check `7-18`): `docs/BIM_MCP/reference/skills-index.html` must equal what `scripts/gen-skills-index.py` renders from `.claude/skills/*/SKILL.md` + `scripts/skills-index-map.json` (`--check`, byte-for-byte). The generator refuses to render when a skill directory has no map entry or a map entry has no `SKILL.md`, when a Domain link has no matching id in `domain-index.html`, or when a group is empty. SKIP only when no Python is found (reuses 7-11's `$pyCmd`); FAIL when the generator or map is missing. It is the live skills-page guard on macOS, where `7-10` cannot read the page (backslash path) and its reverse regex cannot see the `GM_*` cards
-- MCP 2026 compliance (Phase 9): 9-1 every tool declares a non-empty `title` and boolean `readOnlyHint`, with `destructiveHint=true` confined to the allow-list (`delete_element`, `dedup_detail_elements_in_view`, `curate_mep_sizes`, `import_excel_to_drafting_views`); 9-2 every MCP Apps `ui://` resource resolves with the correct MIME (`text/html;profile=mcp-app`) and is self-contained (no external `src`/`href`/`url()` references); 9-3 **readOnlyHint honesty** — a tool declaring `readOnlyHint: true` must not have a dispatcher handler that commits a transaction or deletes elements. This exists because `annotations.ts` derives the hint from the tool-name *prefix* and never reads the C#, while 9-1 only checks that the hint is a *boolean* — so declaring `readOnlyHint: true` was the easiest way to pass every gate in the file, and seven tools did exactly that (issue #137). The check cannot be satisfied by a declaration, because the declaration is its **input**: `readOnlyHint: true` is what puts a tool into the scanned set, and the evidence is the C# the dispatcher reaches. It reuses 7-15's tool↔handler mapping rather than keeping a second copy. Exemptions are named, carry a written reason, WARN on every run, and FAIL the moment their machine-checked `Condition` stops holding (currently two rollback-only curtain-wall probes)
+- MCP 2026 compliance (Phase 9): 9-1 every tool declares a non-empty `title` and boolean `readOnlyHint`, with `destructiveHint=true` confined to the allow-list (`delete_element`, `dedup_detail_elements_in_view`, `curate_mep_sizes`, `import_excel_to_drafting_views`, `audit_room_egress`, `generate_egress_sheet_note`); 9-2 every MCP Apps `ui://` resource resolves with the correct MIME (`text/html;profile=mcp-app`) and is self-contained (no external `src`/`href`/`url()` references); 9-3 **readOnlyHint honesty** — a tool declaring `readOnlyHint: true` must not have a dispatcher handler that commits a transaction or deletes elements. This exists because `annotations.ts` derives the hint from the tool-name *prefix* and never reads the C#, while 9-1 only checks that the hint is a *boolean* — so declaring `readOnlyHint: true` was the easiest way to pass every gate in the file, and seven tools did exactly that (issue #137). The check cannot be satisfied by a declaration, because the declaration is its **input**: `readOnlyHint: true` is what puts a tool into the scanned set, and the evidence is the C# the dispatcher reaches. It reuses 7-15's tool↔handler mapping rather than keeping a second copy. Exemptions are named, carry a written reason, WARN on every run, and FAIL the moment their machine-checked `Condition` stops holding (currently two rollback-only curtain-wall probes)
 - deployment integrity (Phase 5, only when `-SkipDeploy` is omitted): 5-3 the deployed DLL set must cover the corresponding `MCP/bin/<config>/*.dll` build output — missing any file is a FAIL that names it; 5-4 the deployed `RevitMCP.dll` SHA256 must match that build output (WARN on mismatch — usually just not rebuilt); 5-5 cross-version consistency, WARN listing versions left behind; 5-6 WARN on a root-level `Addins\<year>\RevitMCP.dll` (pre-#91 layout residue — the manifest loads the subfolder copy)
 
 Phase 5 design constraints — do not regress these:
