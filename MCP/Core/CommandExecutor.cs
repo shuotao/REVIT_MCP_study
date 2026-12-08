@@ -25,6 +25,12 @@ namespace RevitMCP.Core
     {
         private readonly UIApplication _uiApp;
 
+        // === 自動出圖排版快取變數 (Static Cache) ===
+        private static BoundingBoxXYZ _cachedLayoutBoundary = null;
+        private static ElementId _cachedTitleBlockId = null;
+        private static ElementId _cachedSourceSheetId = null;
+        private static string _cachedLayoutDocKey = null; // 設定邊界時的文件識別（PathName，空則 Title）
+
         public CommandExecutor(UIApplication uiApp)
         {
             _uiApp = uiApp ?? throw new ArgumentNullException(nameof(uiApp));
@@ -925,6 +931,14 @@ namespace RevitMCP.Core
                         result = AdjustSectionDatums(parameters);
                         break;
 
+                    // === 視圖樣板篩選器覆寫同步模組 ===
+                    case "get_template_filter_overrides":
+                        result = GetTemplateFilterOverrides(parameters);
+                        break;
+                    case "copy_template_filter_overrides":
+                        result = CopyTemplateFilterOverrides(parameters);
+                        break;
+
                     // === 樓板坡度分析（Issue #45, 原作者 yunchen-kt）===
                     case "analyze_floor_slopes":
                         result = FloorSlopeAnalyzer.Run(_uiApp.ActiveUIDocument.Document, parameters);
@@ -1008,6 +1022,14 @@ namespace RevitMCP.Core
                         break;
                     case "diagnose_curtain_wall_elevation_directions":
                         result = DiagnoseCurtainWallElevationDirections(parameters);
+                        break;
+
+                    // === 自動出圖排版模組 ===
+                    case "set_layout_boundary":
+                        result = SetLayoutBoundary(parameters);
+                        break;
+                    case "auto_layout_sheets":
+                        result = AutoLayoutSheets(parameters);
                         break;
 
                     // === MEP 風管系統 (Stage 1) ===
