@@ -701,7 +701,7 @@ namespace RevitMCP.Core
                 return new
                 {
                     elementId = AnnId(el.Id), className = "Level", name = el.Name,
-                    datum = new { v = f.V(tf.OfPoint(new XYZ(0, 0, lv.ProjectElevation))), stable = Stable(lv.GetPlaneReference()) },
+                    datum = new { v = f.V(tf.OfPoint(new XYZ(0, 0, lv.ProjectElevation))), stable = Stable(new Reference(lv)), planeStable = Stable(lv.GetPlaneReference()), useForDimension = "stable" },
                 };
             }
             if (el is Grid gr)
@@ -710,7 +710,7 @@ namespace RevitMCP.Core
                 return new
                 {
                     elementId = AnnId(el.Id), className = "Grid", name = el.Name,
-                    datum = new { start = f.UV(a), end = f.UV(b), stable = Stable(gr.Curve?.Reference ?? new Reference(gr)) },
+                    datum = new { start = f.UV(a), end = f.UV(b), stable = Stable(new Reference(gr)), curveStable = Stable(gr.Curve?.Reference), useForDimension = "stable" },
                 };
             }
 
@@ -1053,7 +1053,7 @@ namespace RevitMCP.Core
                             {
                                 double dotq = Math.Abs(dirMs[0].Du * dirMs[q].Du + dirMs[0].Dv * dirMs[q].Dv);
                                 if (dotq < Math.Cos(Math.PI / 180.0))
-                                    textWarnings.Add($"references[{dirMs[0].Index}]（{dirMs[0].Kind}）與 references[{dirMs[q].Index}]（{dirMs[q].Kind}）的量測方向不平行（({dirMs[0].Du:F3},{dirMs[0].Dv:F3}) 對 ({dirMs[q].Du:F3},{dirMs[q].Dv:F3})），Revit 可能拒絕");
+                                    textWarnings.Add($"references[{dirMs[0].Index}]（{dirMs[0].Kind}）與 references[{dirMs[q].Index}]（{dirMs[q].Kind}）的量測方向不平行（({dirMs[0].Du:F3},{dirMs[0].Dv:F3}) 對 ({dirMs[q].Du:F3},{dirMs[q].Dv:F3})）。此時標註線的實際位置由 Revit 決定，可能與 positionMm 不符，Revit 也可能拒絕");
                             }
                         }
                         else
@@ -1121,6 +1121,7 @@ namespace RevitMCP.Core
 
                         // 4) 決定線通過的點
                         double reqU, reqV;
+                        string derivedCoord = null;
                         if (posMm.HasValue && !pU.HasValue)
                         {
                             if (fOrient == "oblique")
@@ -1130,7 +1131,7 @@ namespace RevitMCP.Core
                                 throw new Exception($"這條標註線沿 {(fOrient == "alongU" ? "U" : "V")} 方向（{dirInfo}），位置座標軸必須是 {needAxis}，收到的 positionAxis 是 {posAxis}；沿線方向的座標沒有意義");
                             var alongPts = measures.Where(x => x.Pt != null).Select(x => fOrient == "alongU" ? f.U(x.Pt) : f.V(x.Pt)).ToList();
                             double along = alongPts.Count > 0 ? alongPts.Average() : 0;
-                            if (fOrient == "alongU") { reqU = along; reqV = posMm.Value; } else { reqU = posMm.Value; reqV = along; }
+                            if (fOrient == "alongU") { reqU = along; reqV = posMm.Value; derivedCoord = "u"; } else { reqU = posMm.Value; reqV = along; derivedCoord = "v"; }
                         }
                         else if (pU.HasValue) { reqU = pU.Value; reqV = pV.Value; }
                         else throw new Exception("line 缺少位置：請給 u1/v1/u2/v2、origin＋direction、through{u,v}，或 positionAxis＋positionMm");
@@ -1158,60 +1159,93 @@ namespace RevitMCP.Core
                         IdType typeId = it["typeId"]?.Value<IdType>() ?? 0;
                         DimensionType dt = typeId > 0 ? doc.GetElement(typeId.ToElementId()) as DimensionType : null;
 
-                        Dimension dim;
+                        Dimension dim = null;
                         using (Transaction t = TransactionHelper.Begin(doc, "建立尺寸標註"))
                         {
                             t.Start();
-                            try
+
+                            // 基準（Grid／Level）參考的取得方式依序嘗試：elementReference（new Reference(元件)，標註基準的
+                            // 正常用法）→ stable（還原字串）→ gridCurve → viewSpecificCurve（Level：levelPlane 排在 stable 前）。
+                            bool anyGrid = false, anyLevel = false;
+                            var datumEls = new Element[parsedRefs.Count];
+                            for (int di = 0; di < parsedRefs.Count; di++)
                             {
-                                dim = dt != null ? doc.Create.NewDimension(view, line, ra, dt) : doc.Create.NewDimension(view, line, ra);
-                                if (hasDatum) datumReferenceSource = "stable";
-                            }
-                            catch (Exception aex)
-                            {
-                                // 基準（Grid／Level）的參考還原後常不被接受：依序改用 Grid 曲線參考、
-                                // 此視圖的 view-specific 曲線參考（Level 用 GetPlaneReference）重試，並回報哪一種成功。
-                                var failures = new List<string>();
-                                dim = null;
-                                foreach (string strat in new[] { "gridCurve", "viewSpecificCurve" })
+                                try
                                 {
-                                    var ra2 = new ReferenceArray();
-                                    bool substituted = false;
-                                    foreach (Reference pr in parsedRefs)
-                                    {
-                                        Reference use = pr;
-                                        try
-                                        {
-                                            bool isLinkRef = pr.LinkedElementId != null && pr.LinkedElementId != ElementId.InvalidElementId;
-                                            Element pe = isLinkRef ? null : doc.GetElement(pr.ElementId);
-                                            if (pe is Grid pg)
-                                            {
-                                                Reference gr = null;
-                                                if (strat == "gridCurve") gr = pg.Curve?.Reference;
-                                                else
-                                                {
-                                                    IList<Curve> vc = pg.GetCurvesInView(DatumExtentType.ViewSpecific, view);
-                                                    if (vc != null && vc.Count > 0) gr = vc[0].Reference;
-                                                }
-                                                if (gr != null) { use = gr; substituted = true; }
-                                            }
-                                            else if (pe is Level pl && strat == "gridCurve") { Reference lr = pl.GetPlaneReference(); if (lr != null) { use = lr; substituted = true; } }
-                                        }
-                                        catch { }
-                                        ra2.Append(use);
-                                    }
-                                    if (!substituted) { failures.Add($"{strat}：沒有可替換的基準參考"); continue; }
-                                    try
-                                    {
-                                        dim = dt != null ? doc.Create.NewDimension(view, line, ra2, dt) : doc.Create.NewDimension(view, line, ra2);
-                                        datumReferenceSource = strat;
-                                        break;
-                                    }
-                                    catch (Exception aex2) { failures.Add($"{strat}：{aex2.Message}"); }
+                                    Reference pr0 = parsedRefs[di];
+                                    bool lk = pr0.LinkedElementId != null && pr0.LinkedElementId != ElementId.InvalidElementId;
+                                    Element e0 = lk ? null : doc.GetElement(pr0.ElementId);
+                                    if (e0 is Grid) { datumEls[di] = e0; anyGrid = true; }
+                                    else if (e0 is Level) { datumEls[di] = e0; anyLevel = true; }
                                 }
-                                if (dim == null)
-                                    throw new Exception($"Revit 拒絕這組參考（{aex.Message}）。{dirInfo}。改用基準原生參考重試：{string.Join("；", failures)}。逐項診斷：{string.Join("；", refDiag)}");
+                                catch { }
                             }
+                            var strategies = new List<string>();
+                            if (anyGrid || anyLevel)
+                            {
+                                strategies.Add("elementReference");
+                                if (anyLevel) strategies.Add("levelPlane");
+                                strategies.Add("stable");
+                                if (anyGrid) { strategies.Add("gridCurve"); strategies.Add("viewSpecificCurve"); }
+                            }
+                            else strategies.Add("stable");
+
+                            Reference ResolveDatum(string strat, Element de, Reference parsed)
+                            {
+                                try
+                                {
+                                    if (de is Grid pg)
+                                    {
+                                        if (strat == "elementReference" || strat == "levelPlane") return new Reference(pg);
+                                        if (strat == "gridCurve") return pg.Curve?.Reference;
+                                        if (strat == "viewSpecificCurve")
+                                        {
+                                            // 先找此視圖的 view-specific 曲線，沒有再退回 Model 範圍的曲線
+                                            foreach (DatumExtentType ext in new[] { DatumExtentType.ViewSpecific, DatumExtentType.Model })
+                                            {
+                                                IList<Curve> vc = pg.GetCurvesInView(ext, view);
+                                                if (vc != null)
+                                                    foreach (Curve vcc in vc) if (vcc?.Reference != null) return vcc.Reference;
+                                            }
+                                            return null;
+                                        }
+                                    }
+                                    else if (de is Level pl)
+                                    {
+                                        if (strat == "elementReference") return new Reference(pl);
+                                        if (strat == "levelPlane") return pl.GetPlaneReference();
+                                    }
+                                }
+                                catch { }
+                                return null;
+                            }
+
+                            var failures = new List<string>();
+                            foreach (string strat in strategies)
+                            {
+                                var raS = new ReferenceArray();
+                                bool changed = strat == "stable";
+                                for (int di = 0; di < parsedRefs.Count; di++)
+                                {
+                                    Reference use = parsedRefs[di];
+                                    if (datumEls[di] != null && strat != "stable")
+                                    {
+                                        Reference alt = ResolveDatum(strat, datumEls[di], parsedRefs[di]);
+                                        if (alt != null) { use = alt; changed = true; }
+                                    }
+                                    raS.Append(use);
+                                }
+                                if (!changed) { failures.Add($"{strat}：沒有可替換的基準參考（元件不是 Grid／Level，或取不到該種參考）"); continue; }
+                                try
+                                {
+                                    dim = dt != null ? doc.Create.NewDimension(view, line, raS, dt) : doc.Create.NewDimension(view, line, raS);
+                                    if (datumEls.Any(x => x != null)) datumReferenceSource = strat;
+                                    break;
+                                }
+                                catch (Exception sex) { failures.Add($"{strat}：{sex.Message}"); dim = null; }
+                            }
+                            if (dim == null)
+                                throw new Exception($"Revit 拒絕這組參考。{dirInfo}。依序嘗試：{string.Join("；", failures)}。逐項診斷：{string.Join("；", refDiag)}");
                             if (dim == null) throw new Exception("Revit 沒有建立標註（參考可能不平行或不在此視圖）");
                             TransactionHelper.CommitOrThrow(t);
                         }
@@ -1226,6 +1260,33 @@ namespace RevitMCP.Core
                             .OfClass(typeof(Dimension)).ToElementIds().Contains(newId);
                         if (!inCollector)
                             textWarnings.Add("標註建立了但在這張視圖上不顯示（常見原因：參考了 Level）。請刪掉，改用該高程上看得見的實體面重建");
+
+                        // 不可默默丟參考：比對建出的標註實際帶的參考與段數
+                        int requestedRefCount = parsedRefs.Count, createdRefCount = -1;
+                        try
+                        {
+                            createdRefCount = dim.References.Size;
+                            var have = new Dictionary<string, int>();
+                            foreach (Reference cr in dim.References)
+                            {
+                                string key = AnnId(cr.ElementId) + "|" + (cr.LinkedElementId == null ? -1 : AnnId(cr.LinkedElementId));
+                                have.TryGetValue(key, out int hv); have[key] = hv + 1;
+                            }
+                            var missing = new List<int>();
+                            for (int mi = 0; mi < parsedRefs.Count; mi++)
+                            {
+                                Reference rq = parsedRefs[mi];
+                                string key = AnnId(rq.ElementId) + "|" + (rq.LinkedElementId == null ? -1 : AnnId(rq.LinkedElementId));
+                                if (have.TryGetValue(key, out int hv2) && hv2 > 0) have[key] = hv2 - 1;
+                                else missing.Add(mi);
+                            }
+                            int createdSegs = dim.NumberOfSegments > 0 ? dim.NumberOfSegments : 1;
+                            if (createdRefCount < requestedRefCount || missing.Count > 0 || createdSegs < requestedRefCount - 1)
+                                textWarnings.Insert(0, $"【參考遺失】要求 {requestedRefCount} 個參考，標註實際只帶 {createdRefCount} 個、{createdSegs} 段（預期 {requestedRefCount - 1} 段），總長與原標註不同。"
+                                    + (missing.Count > 0 ? $"結果中找不到 references[{string.Join(", ", missing)}]（依元件 id 比對）。" : "")
+                                    + "標註已保留，請核對後重建或手動補上。");
+                        }
+                        catch (Exception rex) { textWarnings.Add("無法比對建出標註的參考數：" + rex.Message); }
 
                         // 讀回實際建出的標註線（dim.Curve 常是無界線：不能呼叫 GetEndPoint，用 Origin／Direction）
                         object createdLineJson = null;
@@ -1332,7 +1393,7 @@ namespace RevitMCP.Core
                         else
                             values.Add(dim.Value.HasValue ? Math.Round(dim.Value.Value * AnnFt, 1) : (double?)null);
 
-                        results.Add(new { index = i, success = true, id = AnnId(dim.Id), visibleInView, valuesMm = values, createdLine = createdLineJson, lineOffsetMm = lineOffsetVal, requestedLine = new { origin = new { u = reqU, v = reqV }, direction = new { du = Math.Round(fDu, 4), dv = Math.Round(fDv, 4) }, orientation = fOrient }, datumReferenceSource, textWarnings });
+                        results.Add(new { index = i, success = true, id = AnnId(dim.Id), visibleInView, valuesMm = values, createdLine = createdLineJson, lineOffsetMm = lineOffsetVal, requestedReferenceCount = requestedRefCount, createdReferenceCount = createdRefCount, requestedLine = new { origin = new { u = reqU, v = reqV }, derivedAlongLineCoordinate = derivedCoord != null, derivedCoordinate = derivedCoord, direction = new { du = Math.Round(fDu, 4), dv = Math.Round(fDv, 4) }, orientation = fOrient }, datumReferenceSource, textWarnings });
                         okCount++;
                     }
                     catch (Exception ex)
