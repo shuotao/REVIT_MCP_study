@@ -43,6 +43,8 @@ export const dwgColumnTools: Tool[] = [
             "若指定 familyName，會從該族群的現有類型中依尺寸比對，直接使用原有柱名稱（如 C1、C2）；" +
             "未指定時自動挑選最適族群並按尺寸建立新類型。" +
             "執行前建議先呼叫 preview_dwg_columns 確認識別結果。" +
+            "給 sizeTableCsv 時為「尺寸表模式」：柱尺寸照人審過的尺寸表 CSV（先用 export_dwg_size_table 匯出），" +
+            "柱號寫進實例參數「柱號」（不存在時自動建立），並回報查表未命中、編號不確定、表圖不一致、無標籤清單。" +
             "此操作會修改 Revit 模型，無法自動復原，請謹慎使用。",
         inputSchema: {
             type: "object",
@@ -74,6 +76,14 @@ export const dwgColumnTools: Tool[] = [
                         "再以標注文字（如 C1）在 familyName 族群中尋找對應類型。" +
                         "DXF 格式可直接讀取；DWG 格式需安裝 ODA File Converter，" +
                         "未安裝時會回傳 labelReadStatus=no_oda 並附上安裝說明，柱仍會建立但不對應名稱。",
+                },
+                sizeTableCsv: {
+                    type: "string",
+                    description:
+                        "（選填）尺寸表 CSV 完整路徑（export_dwg_size_table 匯出、人審過的那份）。" +
+                        "給了就進尺寸表模式：須同時給 textLayerName；每根柱取 2000 mm 內最近的柱號查表定寬深" +
+                        "（對應到 DWG 輪廓最接近的兩邊、差 >6 mm 列 tableDrawingMismatch 但仍照表），" +
+                        "查不到的照 DWG 幾何建並列 tableMiss；柱號寫進「柱號」參數。",
                 },
             },
             required: ["layerName"],

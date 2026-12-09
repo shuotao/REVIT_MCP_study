@@ -37,8 +37,8 @@ These counts must be derived from source, not copied by memory.
 
 | Item | Current Count | Source of Truth |
 |---|---:|---|
-| Runtime MCP tools | 262 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
-| Domain SOP files | 101 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
+| Runtime MCP tools | 264 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
+| Domain SOP files | 102 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
 | Claude skills | 62 | `.claude/skills/*/SKILL.md` |
 
 When these numbers change, update `CLAUDE.md`, `README.md`, `README.zh-TW.md`, `docs/DOCUMENT_AUDIENCE_INVENTORY.md`, and any public site copy that makes grand-total claims. Then run `scripts/verify-qaqc.ps1 -SkipBuild -SkipDeploy`.
@@ -131,7 +131,8 @@ If pulling the 2026-07-17 cleanup commit fails with "local changes would be over
 | `MCP-Server/src/apps/register-apps.ts` | MCP Apps (`io.modelcontextprotocol/ui`) resource wiring: `listAppResources` / `readAppResource` / `withAppUi` |
 | `MCP-Server/src/apps/clash-viewer/` | The first MCP App: `app.ts` (ext-apps client) + `template.html`, bundled by `scripts/build-apps.mjs` into a self-contained `ui://clash-viewer/index.html` served for `detect_clashes` |
 | `MCP-Server/scripts/build-apps.mjs` | esbuild single-file bundler that produces `MCP-Server/build/apps/*/index.html` for each MCP App |
-| `bridge/python/skills/ezdxf_worker.py` | Optional Python subprocess (spawned by `DwgColumnExecutor`) that reads DXF/DWG text for column-number mapping (`dwg-column-import` mode C). Needs system Python + `ezdxf`; DWG additionally needs ODA File Converter. Deployed to `%APPDATA%\RevitMCP` by `install-addon.ps1`. |
+| `bridge/python/skills/ezdxf_worker.py` | Optional Python subprocess (spawned by `DwgColumnExecutor` and `DwgBeamExecutor` through `MCP/Core/PythonWorker.cs`: `REVITMCP_PYTHON` → `py -3` → `python`, first one that starts) that reads DXF/DWG text for column-number and beam-label mapping. Needs `ezdxf` in that interpreter; DWG additionally needs ODA File Converter. Both workers are looked up next to `RevitMCP.dll`, then in `bridge/python/skills` up to 6 parent folders, then `%APPDATA%\RevitMCP` — a `%ProgramData%` deploy must copy them next to the DLL. |
+| `bridge/python/skills/dwg_audit_worker.py` | Python subprocess spawned by `DwgAuditExecutor` for `audit_dwg_import` (`domain/dwg-import-audit.md`): independent ezdxf extractor + comparison, writes `issues.csv`. Interpreter: `REVITMCP_PYTHON` → `py -3` → `python`. Tests: `tests/python/test_dwg_audit_worker.py`, mutation probes `tests/python/mutate_dwg_audit.py`. |
 | `scripts/monstrare_mcp_server.py` | Optional second stdio MCP server exposing the Monstrare kanban (`tools/kanban/cards/*.json`). Independent of the Revit bridge; protocol `2024-11-05`, not covered by the dual-era posture below |
 | `.agents/AGENTS.md` | Monstrare entry point. Carries a governance-precedence banner stating `CLAUDE.md` wins on any conflict. **Not** the root `AGENTS.md`, which is a redirect to this file |
 | `scripts/verify-qaqc.ps1` | Repository QA/QC gate |
@@ -289,6 +290,7 @@ Read the matching file before applying a workflow or calculation.
 | dependent view, crop, grid crop, view split | `domain/dependent-view-crop-workflow.md` |
 | dwg, cad, 柱匯入, 圖層建柱, 批次建柱, column from dwg, 柱號對應, 柱名稱對應, textLayerName | `domain/dwg-column-import.md` |
 | dwg, cad, 樑翻模, 圖層建樑, 批次建樑, beam from dwg, 大樑, 次樑, 地樑, create_beams_from_dwg | `domain/dwg-beam-import.md` |
+| dwg, cad, 翻模稽核, 翻模檢查, 差異測試, audit_dwg_import, issues.csv, verdict | `domain/dwg-import-audit.md` |
 | beam penetration, sleeve, 穿梁套管, 套管檢核, RC 梁開孔, 開孔, 穿梁 | `domain/beam-penetration-base.md` |
 | RC beam penetration, RC 梁穿孔, 圓孔, 禁開區, H/3, 相鄰套管淨距 | `domain/beam-penetration-rc.md` |
 | SC beam penetration, 鋼梁穿孔, 腹板開孔, web opening | `domain/beam-penetration-sc.md` |

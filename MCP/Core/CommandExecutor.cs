@@ -898,6 +898,16 @@ namespace RevitMCP.Core
                         result = DwgBeamExecutor.CreateBeamsFromDwg(_uiApp.ActiveUIDocument.Document, parameters);
                         break;
 
+                    // === DWG 翻模稽核（唯讀，比對核心在 dwg_audit_worker.py）===
+                    case "audit_dwg_import":
+                        result = DwgAuditExecutor.AuditDwgImport(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
+                    // === DWG 結構尺寸表 → CSV（唯讀，解析在 size_table_worker.py）===
+                    case "export_dwg_size_table":
+                        result = DwgSizeTableExecutor.ExportDwgSizeTable(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
                     case "get_linked_models":
                         result = GetLinkedModels();
                         break;

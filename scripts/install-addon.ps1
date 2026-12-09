@@ -440,17 +440,21 @@ foreach ($v in $targetVersions) {
 # ============================================================================
 # DwgColumnExecutor.FindWorkerScript 會依 dll 同層 -> 開發樹 -> %APPDATA%\RevitMCP 尋找；
 # 部署版的 dll 在 Add-ins 目錄，故 worker 須落在 %APPDATA%\RevitMCP 才找得到。
-$sourceWorker = Join-Path $projectRoot "bridge\python\skills\ezdxf_worker.py"
-if (Test-Path $sourceWorker) {
+# 全部 *_worker.py 一起部署：ezdxf_worker.py 會 import 同資料夾的 size_table_worker.py，
+# audit_dwg_import 用 dwg_audit_worker.py，export_dwg_size_table 用 size_table_worker.py。
+$sourceWorkers = @(Get-ChildItem -Path (Join-Path $projectRoot "bridge\python\skills") -Filter "*_worker.py" -File -ErrorAction SilentlyContinue)
+if ($sourceWorkers.Count -gt 0) {
     $workerDir = Join-Path $appDataPath "RevitMCP"
     try {
         if (-not (Test-Path $workerDir)) { New-Item -ItemType Directory -Path $workerDir -Force | Out-Null }
-        Copy-Item -Path $sourceWorker -Destination (Join-Path $workerDir "ezdxf_worker.py") -Force -ErrorAction Stop
-        Write-Host "已部署 ezdxf_worker.py 到 $workerDir" -ForegroundColor Green
-        Write-Host "  （柱號對應 textLayerName 需系統 Python + 'pip install ezdxf'；DWG 另需 ODA File Converter）" -ForegroundColor Gray
+        foreach ($w in $sourceWorkers) {
+            Copy-Item -Path $w.FullName -Destination (Join-Path $workerDir $w.Name) -Force -ErrorAction Stop
+            Write-Host "已部署 $($w.Name) 到 $workerDir" -ForegroundColor Green
+        }
+        Write-Host "  （DWG 柱號／樑號、翻模稽核、尺寸表需系統 Python + 'pip install ezdxf'；DWG 另需 ODA File Converter）" -ForegroundColor Gray
     }
     catch {
-        Write-Host "[警告] 無法部署 ezdxf_worker.py（柱號對應功能將無法使用，非關鍵）" -ForegroundColor Yellow
+        Write-Host "[警告] 無法部署 Python worker（DWG 標籤、翻模稽核、尺寸表將無法使用，非關鍵）" -ForegroundColor Yellow
     }
     Write-Host ""
 }
