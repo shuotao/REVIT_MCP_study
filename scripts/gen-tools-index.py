@@ -27,9 +27,9 @@ OUT = os.path.join(ROOT, "docs", "BIM_MCP", "reference", "tools-index.html")
 # (字母, 名稱, 表格「涵蓋」欄, 分組標題下的說明, 模組)
 CATEGORIES = [
     ("A", "基礎與查詢",
-     "讀模型、找元素、問參數，也含少數寫入前置（載入共用參數）。",
-     "讀模型、找元素、問參數，多數工作的第一步；也包含少數寫入型前置工具（如載入共用參數檔 load_shared_parameters）。",
-     ["base-tools", "document-tools"]),
+     "讀模型、找元素、問參數、請使用者在 Revit 點選，也含少數寫入前置（載入共用參數）。",
+     "讀模型、找元素、問參數，多數工作的第一步；也含請使用者在 Revit 點位置或元件的互動點選（pick_points / pick_elements），以及少數寫入型前置工具（如載入共用參數檔 load_shared_parameters）。",
+     ["base-tools", "document-tools", "pick-tools"]),
     ("B", "建模與構件",
      "產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步。",
      "產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步。",

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RevitMCP.Tests.WallTopFit</AssemblyName>
+    <RootNamespace>RevitMCP.Tests.WallTopFit</RootNamespace>
+  </PropertyGroup>
+</Project>

@@ -96,4 +96,49 @@ export const areaFormulaTools: Tool[] = [
             required: [],
         },
     },
+    {
+        name: "create_wall_outline_area",
+        description:
+            "繞牆面積：沿整層外牆畫出區域邊界線外框，並可放置 Area 與面積標籤，是 create_floor_area_formula 的前置步驟。只能在建地平面圖（Area Plan）作業；在樓板平面圖呼叫會直接報錯，請先切到同樓層的建地平面圖。需要一個建物室內的種子點 x/y（mm），通常先用 pick_points 請使用者在 Revit 點一下。內外牆由 Revit 的房間封閉判定決定（在一定回滾的交易裡放暫時 Room 探測），探測期間暫時忽略房間分隔線與柱，模型不會被改動。dryRun=true（預設）只回傳外框面積、頂點與外牆清單；確認後以 dryRun=false 寫入。拿到外框後，使用者自行用區域邊界線切成矩形與三角形，再跑 create_floor_area_formula。",
+        inputSchema: {
+            type: "object",
+            properties: {
+                x: {
+                    type: "number",
+                    description: "種子點 X（mm，專案座標）：建物室內任一點。可用 pick_points 取得。",
+                },
+                y: {
+                    type: "number",
+                    description: "種子點 Y（mm，專案座標）。",
+                },
+                viewId: {
+                    type: "number",
+                    description: "建地平面圖 ElementId。省略時使用目前作用中的視圖（必須是建地平面圖）。",
+                },
+                boundaryLocation: {
+                    type: "string",
+                    enum: ["center", "core", "exterior"],
+                    description:
+                        "外框取線位置。center（預設）＝牆心，與送照樓地板面積慣例一致；core＝結構層中心；exterior＝外牆面（逐道牆依厚度外推，只支援直線牆）。",
+                    default: "center",
+                },
+                dryRun: {
+                    type: "boolean",
+                    description: "true（預設）＝只回傳外框面積、頂點、外牆 ID，不寫入。確認後以 false 執行。",
+                    default: true,
+                },
+                placeArea: {
+                    type: "boolean",
+                    description: "dryRun=false 時是否在種子點放置 Area。",
+                    default: true,
+                },
+                tagArea: {
+                    type: "boolean",
+                    description: "放置 Area 時是否一併放面積標籤。",
+                    default: true,
+                },
+            },
+            required: ["x", "y"],
+        },
+    },
 ];

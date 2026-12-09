@@ -2,8 +2,8 @@
 name: permit-floor-area-formula
 description: "送照樓板面積計算式 SOP：把使用者已切分好的封閉區域（矩形／三角形）轉成建照送審圖面上的面積計算式文字，並與實際幾何面積對帳。當使用者提到送照面積計算式、樓板面積算式、面積計算式、create_floor_area_formula 時觸發。本文件不定義「哪些面積該計入」，那是使用者畫邊界時的法規判斷。"
 metadata:
-  version: "1.0"
-  updated: "2026-09-07"
+  version: "1.1"
+  updated: "2026-12-04"
   created: "2026-09-07"
   references: []  # 刻意留空：本工具不做法規判定，見「不做什麼」章節
   related:
@@ -11,7 +11,7 @@ metadata:
     - room-boundary.md
     - sequence-numbering.md
   referenced_by: []
-  tags: [送照, 建照, 樓板面積, 面積計算式, floor area formula, create_floor_area_formula, 區域邊界線, 對帳]
+  tags: [送照, 建照, 樓板面積, 面積計算式, floor area formula, create_floor_area_formula, create_wall_outline_area, 繞牆面積, 區域邊界線, 對帳]
 ---
 
 # 送照樓板面積計算式
@@ -33,6 +33,10 @@ metadata:
 
 1. 在**建地平面視圖**（Area Plan）或樓板平面視圖開啟作業。
 2. 用「建築 → 區域邊界 → 線」或房間分隔線，把要計算的範圍圍出外框。
+   - **可用 `create_wall_outline_area`（繞牆面積）代勞**：只在建地平面圖作業。先用 `pick_points` 在建物室內點一下取種子點，帶 `dryRun: true` 看 `OutlineAreaM2`、`VertexCount`、`ExteriorWallIds` 對不對，再以 `dryRun: false` 畫出整層外框的區域邊界線並放 Area。
+   - 內外牆由 Revit 的房間封閉判定決定（回滾交易內放暫時 Room 探測），探測時暫時忽略房間分隔線與柱，模型不變。中庭、天井等內環**不畫**，回傳 `IgnoredInnerLoops` 提醒你自己處理。
+   - 取線位置預設牆心（`center`），可改 `core`（結構層中心）或 `exterior`（外牆面，只支援直線牆）。
+   - 這只產生外框；要不要整圈都計入、陽台梯間怎麼算，仍是你的法規判斷（見第 2 節）。
 3. **把外框手動切成矩形與三角形**：
    - 正交的部分切成矩形。
    - 斜邊的部分切成三角形（非直角四邊形要再切成兩個三角形）。

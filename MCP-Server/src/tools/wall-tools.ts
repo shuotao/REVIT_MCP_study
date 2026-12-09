@@ -160,6 +160,50 @@ export const wallTools: Tool[] = [
         },
     },
     {
+        name: "adjust_wall_tops_to_structure",
+        description: "牆頂貼齊梁底或樓板底：沿每道牆取幾個測站往正上方打射線（含連結模型），找最近的結構梁底或樓板底，把牆的「頂部約束＋頂部偏移」改到那個高度（原本有頂部約束就沿用，沒有就取不高於目標的最高樓層）。和 join_wall_tops 不同：join_wall_tops 只做幾何接合、不改牆高；本工具改牆高。牆只有一部分在梁下時取板底並在 Note 提醒，寫入後可再跑 join_wall_tops 讓梁切牆。落在柱內的測站（牆端埋進柱、柱把梁切斷）略過，Hits 標 column、Note 註明個數。已附著（attach）的牆頂、非基本牆不處理。梁板之後移動不會自動跟著，要重跑。dryRun=true（預設）只列出每道牆的目前牆頂、目標牆頂與命中的梁板。",
+        inputSchema: {
+            type: "object",
+            properties: {
+                wallIds: {
+                    type: "array",
+                    items: { type: "number" },
+                    description: "要處理的牆 ElementId。優先於 levelNames；兩者都省略＝目前視圖可見的牆。",
+                },
+                levelNames: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "處理這些樓層（以牆的基準樓層判斷）的全部牆。",
+                },
+                includeLinks: {
+                    type: "boolean",
+                    description: "連結模型裡的梁、樓板也算（結構常在連結檔）。",
+                    default: true,
+                },
+                clearanceMm: {
+                    type: "number",
+                    description: "牆頂距梁底／板底留的縫（mm），例如 20 留填縫。",
+                    default: 0,
+                },
+                minHeightMm: {
+                    type: "number",
+                    description: "距牆底多少以內的命中忽略，避開牆站著的那片樓板（mm）。",
+                    default: 1500,
+                },
+                maxHeightMm: {
+                    type: "number",
+                    description: "往上找多高（mm，從牆底算）。超過就視為上方沒有梁板。",
+                    default: 8000,
+                },
+                dryRun: {
+                    type: "boolean",
+                    description: "true（預設）＝只列出結果，不改牆。確認後以 false 寫入（單一交易）。",
+                    default: true,
+                },
+            },
+        },
+    },
+    {
         name: "create_wall_sweeps",
         description: "在指定牆上用牆飾條（Wall Sweep）或分隔縫（Reveal）把牆等分：垂直方向沿牆長、水平方向沿牆高，divisions 等分會建立 divisions-1 條。可指定既有輪廓，或給 profileWidth/profileDepth 自動新建矩形輪廓族群。先用 listOnly 查專案有哪些飾條類型與輪廓，或用 dryRun 預覽等分位置。",
         inputSchema: {

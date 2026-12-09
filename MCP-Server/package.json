@@ -25,6 +25,12 @@
   "scripts": {
     "build": "tsc && node scripts/build-apps.mjs",
     "test:opening-candidate-contract": "node scripts/test-opening-candidate-contract.mjs",
+    "test:pick-tools-contract": "node scripts/test-pick-tools-contract.mjs",
+    "test:wall-outline-contract": "node scripts/test-wall-outline-contract.mjs",
+    "test:batch-replace-text-contract": "node scripts/test-batch-replace-text-contract.mjs",
+    "test:wall-top-fit-contract": "node scripts/test-wall-top-fit-contract.mjs",
+    "test:structure-chain-contract": "node scripts/test-structure-chain-contract.mjs",
+    "test:opening-marks-contract": "node scripts/test-opening-marks-contract.mjs",
     "start": "node build/index.js",
     "dev": "tsc && node build/index.js",
     "watch": "tsc --watch",

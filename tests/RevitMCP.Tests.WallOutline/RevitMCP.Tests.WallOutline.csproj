@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RevitMCP.Tests.WallOutline</AssemblyName>
+    <RootNamespace>RevitMCP.Tests.WallOutline</RootNamespace>
+  </PropertyGroup>
+</Project>
