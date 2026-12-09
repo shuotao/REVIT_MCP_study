@@ -2,13 +2,14 @@
 name: revit-partition-takeoff
 description: "Revit 輕隔間牆算量 SOP：依房間彙整輕隔間牆長、牆高、面積、開口扣除與 TYPE 分欄 CSV，適用於隔間牆數量計算、partition wall takeoff、房間別材料估算。"
 metadata:
-  version: "1.0"
-  updated: "2026-05-13"
+  version: "1.1"
+  updated: "2026-12-02"
   references: []
   related:
     - room-boundary.md
     - room-surface-area-review.md
     - room-numbering-workflow.md
+    - floor-level-ordering.md
   referenced_by:
     - "partition-takeoff"
   tags: [Revit, Takeoff, PartitionWall, CSV, RoomBoundary, 輕隔間, 算量, 隔間牆, 房間, TYPE]
@@ -124,6 +125,8 @@ metadata:
 - `B`：地下層，由深到淺，例如 `B3 -> B2 -> B1`。
 - `F`：地上層，由低到高，例如 `F1 -> F2 -> F3`。
 - `R`：屋突或屋頂層，由低到高，例如 `R1 -> R2`。
+
+以 Level 名稱（例如 `B-1F`、`R-1F`）解析棟別與樓層記號時，以 `floor-level-ordering.md` 為準；本節是以房號字首推導樓層，兩者的 `FN/BS -> B -> F -> R` 順序一致。
 
 房號可推導樓層，例如：
 
