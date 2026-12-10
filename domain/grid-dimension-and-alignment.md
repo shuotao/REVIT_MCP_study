@@ -11,8 +11,6 @@ metadata:
     - dependent-view-crop-workflow.md
     - matchline-automation.md
     - sheet-viewport-management.md
-    - plan-dimension-generation.md
-    - tag-and-dimension-cleanup.md
   referenced_by: []
   tags: [網格, 軸線, 網格尺寸, 尺寸鏈, 從屬視圖, 重複標註, 軸號, 裁切, 端點對齊, 2D 範圍, 3D 範圍, grid, dimension chain, datum extent, crop, annotation crop, renumber]
 ---
@@ -40,7 +38,6 @@ metadata:
 - `matchline-automation.md`：銜接線與相鄰圖號文字，本文件不涉及。
 - `sheet-viewport-management.md`：圖紙與視埠的查詢與管理。A、B 的掃描對象是「放在圖紙上的平面視圖」，取得圖紙清單與其視埠所對應視圖的方式見該文件。
 - `auto-dimension-workflow.md`：房間淨尺寸（射線）。本文件的尺寸參考是**網格本身**。
-- 面參考式批次尺寸，見 `plan-dimension-generation.md`；標籤與尺寸文字整理，見 `tag-and-dimension-cleanup.md`。
 
 **工具現況**：
 
