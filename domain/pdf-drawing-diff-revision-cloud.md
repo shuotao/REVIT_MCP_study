@@ -8,7 +8,6 @@ metadata:
     - "PyMuPDF get_text('dict') / get_drawings() API"
     - "Autodesk Revit API: RevisionCloud.Create(Document, View, ElementId, IList<Curve>)"
   related:
-    - revision-cloud-management.md
     - pdf-export-comparison.md
     - sheet-viewport-management.md
     - matchline-automation.md
@@ -18,7 +17,7 @@ metadata:
 
 # 圖說 PDF 差異比對 → Revit 修訂雲
 
-兩份 PDF 圖說（舊版與新版）自動找出差異，依圖號、圖名對應到 Revit 圖紙，把差異區域圈成修訂雲，並讓既有的釋疑管線（見 `revision-cloud-management.md`）接手。
+兩份 PDF 圖說（舊版與新版）自動找出差異，依圖號、圖名對應到 Revit 圖紙，把差異區域圈成修訂雲。
 
 ## 實作可達性（先讀）
 
@@ -194,7 +193,7 @@ PDF 頁座標 → 圖紙紙面座標是**單純的比例對應**，不需要 vie
 
 **既有雲的涵蓋判斷**：以草圖輪廓判斷。完全涵蓋就跳過，部分重疊時顯示差異範圍與既有雲供複核。直接畫在圖紙上的雲可用紙面座標；畫在視圖內的雲需要視埠轉換 API（起始版本待查證（依建置版本 R22–R26 分支確認）），任一建置版本無法換算紙面位置時，該圖紙交由人工複核。整張外框雲只檢查可定位的既有雲與畫在圖紙上的雲；畫在視圖內但無法換算紙面位置的雲通常位於視埠內、亦即圖框內，因此不阻擋外框雲，但仍阻擋局部雲；例外情況（例如視埠或裁剪範圍超出圖框）交人工確認。
 
-**重跑去重**：工具寫入的雲在 `Comments` 開頭加固定標記 `[自動]`，重跑時只自動清理帶標記的舊雲；沒有標記的雲預設視為手動雲並保留。`Comments` 與 `Mark` 的分工見 `revision-cloud-management.md`〈資料契約〉；早期資料的 `Comments` 若被改寫過，見該檔〈既有資料遷移〉。
+**重跑去重**：工具寫入的雲在 `Comments` 開頭加固定標記 `[自動]`，重跑時只自動清理帶標記的舊雲；沒有標記的雲預設視為手動雲並保留。
 
 ## PDF → Revit 圖紙的座標換算
 
@@ -342,7 +341,7 @@ Revit 圖號含棟別前綴（`棟別-圖號`）時，可用字尾比對指向�
 
 ### 讀取順序
 
-圖紙清單只需要圖號圖名，昂貴欄位延後到需要時才讀（通則見 `revision-cloud-management.md`〈效能原則〉）。本流程的順序：
+圖紙清單只需要圖號圖名，昂貴欄位延後到需要時才讀。本流程的順序：
 
 1. 配對只用 Revit 圖紙編號與圖名；
 2. 只有仍配不到的舊頁，才讀同名圖紙的圖框 `DWG NO.`；
@@ -363,8 +362,6 @@ Revit 圖號含棟別前綴（`棟別-圖號`）時，可用字尾比對指向�
   -> 匯出釋疑清單 Excel 給外單位填回覆
 ```
 
-釋疑流程如何處理 `Mark` 與 `Comments`（含匯出時的差異說明欄），以 `revision-cloud-management.md`〈資料契約〉為準。
-
 ## 環境需求
 
 系統 Python 3 + `pip install pymupdf`。直譯器探測順序建議：環境變數指定 → `py -3` → `python` → `python3` → 常見安裝路徑。
@@ -384,7 +381,6 @@ Revit 圖號含棟別前綴（`棟別-圖號`）時，可用字尾比對指向�
 
 ## 與其他 domain 的關係
 
-- `revision-cloud-management.md`：雲形產生之後的管理（釋疑編號、匯出、標籤、刪除）、`Comments`／`Mark` 資料契約與效能原則。
 - `pdf-export-comparison.md`：Revit 出 PDF 的途徑選擇與送審適用度；本檔只把 PDF 當比對輸入（見〈依能力分流〉）。
 - `matchline-automation.md`：在母視圖標示從屬視圖之間的銜接線與相鄰圖紙號碼，處理的是同一版圖紙內的分區標註，不涉及新舊版比對；兩者都在圖紙上產生註記，但互不依賴。
 - `sheet-viewport-management.md`：圖紙與視埠的一般管理。
