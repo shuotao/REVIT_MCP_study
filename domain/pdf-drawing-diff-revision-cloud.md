@@ -1,6 +1,6 @@
 ---
 name: pdf-drawing-diff-revision-cloud
-description: "兩份向量 PDF 圖說（舊版 vs 新版，或舊版 PDF vs 目前 Revit 圖紙）的差異比對方法，以及把差異區域落回 Revit 圖紙、圈成修訂雲的流程。涵蓋假差異抑制的三道防線、PDF→圖紙座標換算、旋轉頁、圖號與圖名抽取、圖紙配對策略（圖名優先／圖號優先／智慧辨別）、與釋疑管線的銜接。純方法規格，需自行實作。用於 drawing diff / PDF 比對 / 圖說變更追蹤 / 修訂雲自動化 / revision cloud from PDF diff / 釋疑 / 圖紙配對。"
+description: "兩份向量 PDF 圖說（舊版 vs 新版，或舊版 PDF vs 目前 Revit 圖紙）的差異比對方法，以及把差異區域落回 Revit 圖紙、圈成修訂雲的流程。涵蓋假差異抑制的三道防線、PDF→圖紙座標換算、旋轉頁、圖號與圖名抽取、圖紙配對策略（圖名優先／圖號優先／智慧辨別）。純方法規格，需自行實作。用於 drawing diff / PDF 比對 / 圖說變更追蹤 / 修訂雲自動化 / revision cloud from PDF diff / 圖紙配對。"
 metadata:
   version: "1.0"
   updated: "2026-12-08"
@@ -12,7 +12,7 @@ metadata:
     - sheet-viewport-management.md
     - matchline-automation.md
   referenced_by: []
-  tags: [PDF, 差異比對, drawing diff, 修訂雲, revision cloud, 釋疑, 圖說變更, 向量比對, PyMuPDF, 圖號配對, 圖紙配對]
+  tags: [PDF, 差異比對, drawing diff, 修訂雲, revision cloud, 圖說變更, 向量比對, PyMuPDF, 圖號配對, 圖紙配對]
 ---
 
 # 圖說 PDF 差異比對 → Revit 修訂雲
@@ -350,17 +350,6 @@ Revit 圖號含棟別前綴（`棟別-圖號`）時，可用字尾比對指向�
 5. `Outline` 只為勾選要出圖或預覽落雲的圖紙讀取；紙張提示改讀圖框的 `SHEET_WIDTH`／`SHEET_HEIGHT` 參數。
 
 讀取圖紙參數和出圖都必須在 Revit 主執行緒執行，這段時間 Revit 會停住；讀取 PDF 則在背景程序執行。差異工具的介面需有離線測試。
-
-## 與釋疑管線的銜接
-
-差異說明寫進雲形的 `Comments`。`Comments` 內容要能**獨立閱讀**，不能依賴介面上下文；建議格式：`[自動] [F5:F7] CH=300 → CH=320`（前綴是重跑去重標記，格號是定位，後面是變更重點）。圖號、圖名不重複塞進每一朵雲。
-
-```
-差異比對流程 -> 雲形（Comments 帶變更說明）
-  -> 掃描修訂雲：寫入釋疑編號（Mark）
-  -> 上圖紙：本流程的雲已畫在圖紙上，通常不需要
-  -> 匯出釋疑清單 Excel 給外單位填回覆
-```
 
 ## 環境需求
 
