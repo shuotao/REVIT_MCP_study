@@ -8,7 +8,6 @@ metadata:
     - "Revit API：Floor.Create（多個 CurveLoop 一次建外框與開口；待查證，依建置版本 R22–R26 分支確認）／NewOpening／CompoundStructure.GetOffsetForLocationLine／Grid.Create／Grid.GetCurvesInView／ShowBubbleInView／HideBubbleInView／ElementTransformUtils.MoveElement／BooleanOperationsUtils.ExecuteBooleanOperation"
     - "既有 MCP 工具：create_grids／preview_dwg_grids／create_grids_from_dwg／link_cad_to_view／link_cads_by_floor／create_floor／get_all_grids"
   related:
-    - dwg-wall-opening-import.md
     - dwg-column-import.md
     - dwg-beam-import.md
     - cad-block-point-placement.md
@@ -19,14 +18,19 @@ metadata:
 
 # CAD 樓板、柱線與多視圖對位 SOP
 
-本文件是 `dwg-wall-opening-import.md` 的姊妹篇，處理四件事：
+本文件處理四件事：
 
 1. **樓板**：由本層牆、柱的輪廓聯集取外框，依 CAD 的打 X 標記與樓梯圖層挖空；
 2. **柱線**：CAD 軸線 → Revit Grid（含軸號、泡泡端、命名、座標對齊）；
 3. **多視圖對位**：把多張 CAD 依樓層放進多個平面視圖，並自動對齊 Revit 網格；
 4. **CAD 剪貼簿取用**：CAD 端把選取範圍交給 Revit 端時的單位、軸線圖層、定位策略。
 
-CAD 的圖層比對、座標單位、文字讀取、圖塊樹、環境相依（Python + `ezdxf`、ODA File Converter、AutoCAD 背景轉檔）、單位推定，**一律沿用 `dwg-wall-opening-import.md` 第二節**，本文件不重複；只在用到時提示。
+### CAD 前置處理（圖層、座標、文字）
+
+- **圖層比對**：以圖層名識別，不看顏色、線型（見 `dwg-column-import.md` 第 4.1 節）。不分大小寫，**完全相同**，或圖層名以 `|圖層`／`$圖層` 結尾（外參綁定後的前綴）。**刻意不做「包含」比對**：`S-GRID` 不可吃到 `S-GRID-IDEN`（軸號泡泡的圓會變成假軸線）。多個圖層明列，以 `;`、`,`、`、` 分隔。
+- **大座標**：國家座標系（X 數十萬、Y 數百萬）計算容差時 X、Y **分開算範圍**，不要混成單一數字，否則容差變成幾百個單位，所有軸線被併成一條。
+- **文字讀不到**：匯入或連結後 Revit API 只拿得到線、弧、多段線，軸號文字必須從檔案端取得（DXF 直接解析，或 DWG 經 `ezdxf` + ODA File Converter，環境需求與降級見 `dwg-column-import.md` 第 3 節）。
+- **文字倍率**：文字座標是 CAD 原始單位。候選倍率約 1、10、100、1000、25.4、304.8，取「讓最多文字落在對應圖元旁」者，命中數相同取總距離較小者；只拿**夠長的線**（例如 ≥ 1000 mm）判斷，短線（泡泡、引線）會讓任何倍率都命中。
 
 > **核心原則**：自動對位是「算一個平移量」，不是「把圖貼到看起來對的地方」。算不出唯一答案（等距網格的差一跨、CAD 被旋轉）時，**回報原因、不放置**；寧可少放一張，不放一張錯的。
 
@@ -129,7 +133,7 @@ CAD 的圖層比對、座標單位、文字讀取、圖塊樹、環境相依（P
 
 | 項目 | 既有工具行為 | 本文件方法 |
 |---|---|---|
-| 圖層比對 | 區分大小寫、完全相等才收 | 不分大小寫；外參前綴、多圖層比對規則同 `dwg-wall-opening-import.md` 2.2 |
+| 圖層比對 | 區分大小寫、完全相等才收 | 不分大小寫；外參前綴、多圖層比對規則見〈CAD 前置處理〉 |
 | 最短軸線 | `minLengthMm` 預設 3000 mm | 3.2 用 1000 mm（局部平面的短軸也收；泡泡圓拆成的短線、引線仍排除）；用工具時可調此參數 |
 | 併線容差 | 共線判定約 10 mm | 3.2 用 5 mm |
 | 分方向 | 只分垂直向／水平向（依主方向） | 3.2 依夾角分族，旋轉柱網取接近 90° 的兩族並標傾斜角，其餘為斜向 |
@@ -237,7 +241,7 @@ CAD 的圖層比對、座標單位、文字讀取、圖塊樹、環境相依（P
 **每一族軸沿法向的位移**（再解 2×2 聯立得平移向量；兩族平行回「無法對齊」）：
 
 1. **軸號投票**（外部行程讀軸號文字時）：
-   - 軸號座標是 CAD 原始單位，先決定倍率（見 `dwg-wall-opening-import.md` 2.4：以「最多軸號落在**夠長的**軸線端點旁」擇優）；
+   - 軸號座標是 CAD 原始單位，先決定倍率（見〈CAD 前置處理〉：以「最多軸號落在**夠長的**軸線端點旁」擇優）；
    - 每個軸號配給最近的軸線端點（超過 3000 mm 丟掉：可能是別張圖或索引圖上的字；與 3.3 同一上限）；
    - 每個「能在 Revit 找到同名 Grid」的軸號投一票（Revit 位置 − CAD 位置），位移相差 ≤ 容差（預設 5 mm）的併成一組，**票數最多的一組取平均**；
    - **票數並列 → 不採用軸號**，退回軸距；
@@ -293,7 +297,7 @@ CAD 的圖層比對、座標單位、文字讀取、圖塊樹、環境相依（P
 
 順序：**柱網間距中位數**（落在約 2000～15000 mm 才算像柱網；單位優先序：公釐、公分、公尺、英尺、英吋）→ `INSUNITS` 代碼 → 交給 Revit 自動判斷。曾觀察到 `INSUNITS` 寫公釐、實際畫公分的圖（單批觀察，非通則），所以間距優先。使用者明確選了單位就以選的為準。狀態列要寫出「單位＝X（依柱網間距推定，跨距約 N）」。
 
-大座標（國家座標系）的軸線，間距中位數的合併容差要以 X、Y **各自的範圍**算，見 `dwg-wall-opening-import.md` 2.3。
+大座標（國家座標系）的軸線，間距中位數的合併容差要以 X、Y **各自的範圍**算，見〈CAD 前置處理〉。
 
 ### 5.4 軸號挑選
 
@@ -362,5 +366,5 @@ CAD 的圖層比對、座標單位、文字讀取、圖塊樹、環境相依（P
 
 ## 參考 / Reference
 
-- 圖層、單位、文字讀取、圖塊樹、環境相依：`dwg-wall-opening-import.md`。
+- 圖層、座標、文字讀取：本文件〈CAD 前置處理〉；DWG 文字讀取環境：`dwg-column-import.md` 第 3 節。
 - 柱、樑翻模：`dwg-column-import.md`、`dwg-beam-import.md`。
