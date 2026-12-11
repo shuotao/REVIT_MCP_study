@@ -21,6 +21,7 @@ namespace RevitMCP.UI
         public void SetupDockablePane(DockablePaneProviderData data)
         {
             data.FrameworkElement = _panel;
+            data.VisibleByDefault = false;
             data.InitialState = new DockablePaneState
             {
                 DockPosition = DockPosition.Right
