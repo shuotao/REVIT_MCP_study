@@ -39,6 +39,7 @@ namespace RevitMCP
         public static SocketService SocketService => _socketService;
         public static UIApplication UIApp => _uiApp;
         public static PushButton ToggleButton { get; private set; }
+        internal static AgentPanelControl AgentPanel => _agentPanel;
 
         // ── ribbon 圖示狀態同步（PR #133 @laytonluo／嘉祥；2026-10-12 收編時補強競態）。
         // StartMCPService() 是 StartAsync() 的 fire-and-forget 呼叫，按鈕按下去的那一瞬間
@@ -978,7 +979,7 @@ namespace RevitMCP
                 return true;
 
             if (_uiApp == null)
-                return false;
+                _uiApp = _cameraManagerIdlingUiApp;
 
             try
             {

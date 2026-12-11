@@ -39,6 +39,7 @@ namespace RevitMCP.UI
 
         private CancellationTokenSource _turnCts;
         private bool _isRunning;
+        private bool _isConnecting;
         private TextBox _currentAssistantBox;
         private readonly Dictionary<string, ToolCardRefs> _toolCards = new Dictionary<string, ToolCardRefs>();
 
@@ -230,7 +231,18 @@ namespace RevitMCP.UI
             Content = root;
 
             RefreshQuickCombos();
-            AddSystemNotice("歡迎使用 Revit 內建 AI 助手。\n1. 先點右上角「設定」填入 API 端點與 Key，並點「測試連線並抓取模型」挑選模型。\n2. 直接輸入訊息即可（首次送出會自動連線本機 MCP 工具）。");
+        }
+
+        /// <summary>
+        /// 開啟「AI 助手」面板時由 AgentCommand 呼叫：自動啟動 Revit MCP 服務並連線本機 MCP Server。
+        /// </summary>
+        public void TriggerAutoConnect()
+        {
+            Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                if (_mcpClient.IsConnected || _isConnecting) return;
+                await ConnectMcpAsync(silentSuccessNotice: true);
+            }));
         }
 
         public void Shutdown()
@@ -282,17 +294,19 @@ namespace RevitMCP.UI
                 return;
             }
 
-            await ConnectMcpAsync();
+            await ConnectMcpAsync(silentSuccessNotice: false);
         }
 
-        private async Task<bool> ConnectMcpAsync()
+        private async Task<bool> ConnectMcpAsync(bool silentSuccessNotice = false)
         {
+            if (_isConnecting) return _mcpClient.IsConnected;
+            _isConnecting = true;
             _connectBtn.IsEnabled = false;
-            UpdateConnectionStatus(false, "正在連線 MCP…");
+            UpdateConnectionStatus(false, "正在啟動並連線 MCP…");
 
             try
             {
-                // 確保 Revit 端 WebSocket MCP Service 已啟動
+                // 自動靜默啟動 Revit 端 WebSocket MCP Service
                 bool serviceReady = Application.EnsureMcpServiceStartedSilent();
                 if (!serviceReady)
                 {
@@ -321,7 +335,8 @@ namespace RevitMCP.UI
                 _toolManager.LoadCatalog(tools);
                 UpdateConnectionStatus(true, $"已連線 ({tools.Count} 工具)");
                 UpdateToolsBadge(_toolManager.LoadedToolCount, _toolManager.TotalToolCount);
-                AddSystemNotice($"已成功連上 MCP Server，共索引 {tools.Count} 支 Revit 工具（隨需載入模式）。");
+                if (!silentSuccessNotice)
+                    AddSystemNotice($"已成功連上 MCP Server，共索引 {tools.Count} 支 Revit 工具（隨需載入模式）。");
                 return true;
             }
             catch (Exception ex)
@@ -332,6 +347,7 @@ namespace RevitMCP.UI
             }
             finally
             {
+                _isConnecting = false;
                 _connectBtn.IsEnabled = true;
             }
         }
