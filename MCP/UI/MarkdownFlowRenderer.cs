@@ -27,11 +27,13 @@ namespace RevitMCP.UI
 
         private static readonly Regex InlinePattern = new Regex(
             @"(`[^`\r\n]+`)|(\*\*[^*\r\n]+\*\*)|(__[^_\r\n]+__)|(\*[^*\r\n]+\*)",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled,
+            TimeSpan.FromMilliseconds(500));
 
         private static readonly Regex OrderedListPattern = new Regex(
             @"^\s*(\d+)\.\s+(.*)$",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled,
+            TimeSpan.FromMilliseconds(200));
 
         public static FlowDocument Render(string markdown)
         {
@@ -46,6 +48,13 @@ namespace RevitMCP.UI
 
             if (string.IsNullOrEmpty(markdown))
                 return doc;
+
+            // 超長內容直接以純文字段落顯示，避免 WPF FlowDocument 排版卡住 UI 執行緒
+            if (markdown.Length > 60000)
+            {
+                doc.Blocks.Add(new Paragraph(new Run(markdown)) { Margin = new Thickness(0) });
+                return doc;
+            }
 
             string[] lines = markdown.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
             int i = 0;
@@ -251,8 +260,19 @@ namespace RevitMCP.UI
         {
             if (string.IsNullOrEmpty(text)) return;
 
+            MatchCollection matches;
+            try
+            {
+                matches = InlinePattern.Matches(text);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                target.Add(new Run(text));
+                return;
+            }
+
             int pos = 0;
-            foreach (Match m in InlinePattern.Matches(text))
+            foreach (Match m in matches)
             {
                 if (m.Index > pos)
                     target.Add(new Run(text.Substring(pos, m.Index - pos)));
@@ -322,7 +342,7 @@ namespace RevitMCP.UI
 
         private static Table BuildTable(List<string[]> rows)
         {
-            int colCount = rows.Max(r => r.Length);
+            int colCount = Math.Min(20, rows.Max(r => r.Length));
             var table = new Table
             {
                 CellSpacing = 0,

@@ -52,9 +52,14 @@ namespace RevitMCP.UI
         private string _activeDocKey = "";
         private string _activeDocName = "";
         private bool _hasSyncedInitialDoc;
-        private FlowDocumentScrollViewer _currentAssistantViewer;
-        private StringBuilder _currentAssistantMarkdown;
-        private DateTime _lastMarkdownRenderUtc = DateTime.MinValue;
+
+        // 串流文字緩衝：避免每個 token 都排 Dispatcher 或重畫 FlowDocument 導致 UI 執行緒卡死
+        private readonly object _streamLock = new object();
+        private readonly StringBuilder _streamBuffer = new StringBuilder();
+        private int _streamFlushScheduled;
+        private Border _currentAssistantBorder;
+        private TextBox _currentStreamingBox;
+
         private ToolGroupRefs _activeToolGroup;
         private readonly Dictionary<string, ToolCardRefs> _toolCards = new Dictionary<string, ToolCardRefs>();
 
@@ -957,29 +962,30 @@ namespace RevitMCP.UI
             }
         }
 
-        // ── IAgentUiCallbacks（背景執行緒透過 Dispatcher 更新 WPF） ──
+        // ── IAgentUiCallbacks（背景執行緒透過非同步 BeginInvoke 更新 WPF，避免死鎖與 UI 卡死） ──
 
         public void OnAssistantTurnStart()
         {
-            Dispatcher.Invoke(() =>
+            lock (_streamLock)
+            {
+                _streamBuffer.Clear();
+            }
+            Interlocked.Exchange(ref _streamFlushScheduled, 0);
+
+            Dispatcher.BeginInvoke(new Action(() =>
             {
                 _activeToolGroup = null;
-                _currentAssistantMarkdown = new StringBuilder();
-                _lastMarkdownRenderUtc = DateTime.MinValue;
-
-                var viewer = new FlowDocumentScrollViewer
+                var box = new TextBox
                 {
-                    Document = MarkdownFlowRenderer.Render(""),
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                    IsToolBarVisible = false,
-                    Background = CameraManagerTheme.Surface,
+                    Text = "",
+                    IsReadOnly = true,
+                    TextWrapping = TextWrapping.Wrap,
                     BorderThickness = new Thickness(0),
-                    Padding = new Thickness(0)
+                    Background = CameraManagerTheme.Surface,
+                    Foreground = CameraManagerTheme.Text,
+                    FontFamily = CameraManagerTheme.UiFont,
+                    FontSize = CameraManagerTheme.BodyFontSize
                 };
-                // 把滾輪事件往上冒泡給外層聊天室 ScrollViewer
-                viewer.PreviewMouseWheel += OnInnerPreviewMouseWheel;
-
                 var border = new Border
                 {
                     Background = CameraManagerTheme.Surface,
@@ -988,49 +994,87 @@ namespace RevitMCP.UI
                     CornerRadius = new CornerRadius(8),
                     Padding = new Thickness(10, 8, 10, 8),
                     Margin = new Thickness(0, 0, 18, 8),
-                    Child = viewer
+                    Child = box
                 };
-                _currentAssistantViewer = viewer;
+                _currentAssistantBorder = border;
+                _currentStreamingBox = box;
                 _chatStack.Children.Add(border);
                 ScrollToBottom();
-            });
+            }), DispatcherPriority.Background);
         }
 
         public void OnAssistantTextDelta(string delta)
         {
-            Dispatcher.BeginInvoke(new Action(() =>
+            if (string.IsNullOrEmpty(delta)) return;
+
+            lock (_streamLock)
             {
-                if (_currentAssistantViewer != null && _currentAssistantMarkdown != null)
+                _streamBuffer.Append(delta);
+            }
+
+            // 合併排程：同時最多只排 1 個 UI 更新，絕不塞爆 WPF Dispatcher 佇列
+            if (Interlocked.CompareExchange(ref _streamFlushScheduled, 1, 0) == 0)
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    _currentAssistantMarkdown.Append(delta);
-                    var now = DateTime.UtcNow;
-                    if ((now - _lastMarkdownRenderUtc).TotalMilliseconds >= 90)
+                    Interlocked.Exchange(ref _streamFlushScheduled, 0);
+                    string snapshot;
+                    lock (_streamLock)
                     {
-                        _lastMarkdownRenderUtc = now;
-                        _currentAssistantViewer.Document = MarkdownFlowRenderer.Render(_currentAssistantMarkdown.ToString());
+                        snapshot = _streamBuffer.ToString();
+                    }
+                    if (_currentStreamingBox != null)
+                    {
+                        _currentStreamingBox.Text = snapshot;
                         ScrollToBottom();
                     }
-                }
-            }));
+                }), DispatcherPriority.Background);
+            }
         }
 
         public void OnAssistantTurnEnd()
         {
+            string finalMarkdown;
+            lock (_streamLock)
+            {
+                finalMarkdown = _streamBuffer.ToString();
+                _streamBuffer.Clear();
+            }
+            Interlocked.Exchange(ref _streamFlushScheduled, 0);
+
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (_currentAssistantViewer != null && _currentAssistantMarkdown != null)
+                if (_currentAssistantBorder != null && !string.IsNullOrEmpty(finalMarkdown))
                 {
-                    _currentAssistantViewer.Document = MarkdownFlowRenderer.Render(_currentAssistantMarkdown.ToString());
+                    try
+                    {
+                        var viewer = new FlowDocumentScrollViewer
+                        {
+                            Document = MarkdownFlowRenderer.Render(finalMarkdown),
+                            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                            IsToolBarVisible = false,
+                            Background = CameraManagerTheme.Surface,
+                            BorderThickness = new Thickness(0),
+                            Padding = new Thickness(0)
+                        };
+                        viewer.PreviewMouseWheel += OnInnerPreviewMouseWheel;
+                        _currentAssistantBorder.Child = viewer;
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Error($"Markdown 渲染失敗（保留純文字顯示）: {ex.Message}");
+                    }
                 }
-                _currentAssistantViewer = null;
-                _currentAssistantMarkdown = null;
+                _currentAssistantBorder = null;
+                _currentStreamingBox = null;
                 ScrollToBottom();
-            }));
+            }), DispatcherPriority.Background);
         }
 
         public void OnToolCallStarted(string callId, string toolName, string argumentsJson, bool isMetaTool, McpToolInfo toolInfo)
         {
-            Dispatcher.Invoke(() =>
+            Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_activeToolGroup == null)
                 {
@@ -1128,7 +1172,7 @@ namespace RevitMCP.UI
                 _toolCards[callId] = cardRef;
                 UpdateToolGroupHeader(_activeToolGroup);
                 ScrollToBottom();
-            });
+            }), DispatcherPriority.Background);
         }
 
         public void OnToolCallCompleted(string callId, string toolName, string resultText, bool isError)
