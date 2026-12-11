@@ -52,7 +52,7 @@ namespace RevitMCP.Agent
         public async Task RunUserTurnAsync(
             string userMessage,
             AgentProviderProfile profile,
-            AgentPermissionMode permissionMode,
+            Func<bool> isYoloEnabled,
             int maxSteps,
             IAgentUiCallbacks ui,
             CancellationToken ct)
@@ -147,8 +147,8 @@ namespace RevitMCP.Agent
                         }
                         else
                         {
-                            bool needsApproval = ShouldRequestApproval(permissionMode, toolInfo);
-                            if (needsApproval)
+                            bool yolo = isYoloEnabled != null && isYoloEnabled();
+                            if (!yolo)
                             {
                                 bool approved = await ui.RequestToolApprovalAsync(tc.Name, tc.ArgumentsJson, toolInfo, ct).ConfigureAwait(false);
                                 if (!approved)
@@ -206,22 +206,6 @@ namespace RevitMCP.Agent
                 ["tool_call_id"] = toolCallId,
                 ["content"] = content ?? ""
             });
-        }
-
-        private static bool ShouldRequestApproval(AgentPermissionMode mode, McpToolInfo info)
-        {
-            switch (mode)
-            {
-                case AgentPermissionMode.AutoAll:
-                    return false;
-                case AgentPermissionMode.ConfirmAll:
-                    return true;
-                case AgentPermissionMode.ReadAutoWriteConfirm:
-                default:
-                    // 若無標記或非唯讀或具破壞性，一律要求確認
-                    if (info == null) return true;
-                    return !info.ReadOnlyHint || info.DestructiveHint;
-            }
         }
 
         private static JObject TryParseArgs(string json)

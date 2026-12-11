@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -48,7 +49,7 @@ namespace RevitMCP.UI
         private readonly TextBlock _statusLabel;
         private readonly Button _connectBtn;
         private readonly ComboBox _profileQuickCombo;
-        private readonly ComboBox _permQuickCombo;
+        private readonly ToggleButton _yoloBtn;
         private readonly ScrollViewer _chatScroll;
         private readonly StackPanel _chatStack;
         private readonly TextBlock _toolsBadge;
@@ -138,7 +139,7 @@ namespace RevitMCP.UI
             topRow.Children.Add(statusRow);
             headerStack.Children.Add(topRow);
 
-            // 第二列：Profile 快選 + 權限模式快選
+            // 第二列：Profile 快選 + YOLO 切換按鈕
             var quickGrid = new WpfGrid
             {
                 Margin = new Thickness(0, 6, 0, 0),
@@ -146,20 +147,26 @@ namespace RevitMCP.UI
             };
             quickGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             quickGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
-            quickGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
+            quickGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             _profileQuickCombo = new ComboBox { Height = 24, FontSize = 11 };
             _profileQuickCombo.SelectionChanged += OnProfileQuickChanged;
             WpfGrid.SetColumn(_profileQuickCombo, 0);
             quickGrid.Children.Add(_profileQuickCombo);
 
-            _permQuickCombo = new ComboBox { Height = 24, FontSize = 11 };
-            _permQuickCombo.Items.Add("寫入前確認");
-            _permQuickCombo.Items.Add("全部自動");
-            _permQuickCombo.Items.Add("全部確認");
-            _permQuickCombo.SelectionChanged += OnPermQuickChanged;
-            WpfGrid.SetColumn(_permQuickCombo, 2);
-            quickGrid.Children.Add(_permQuickCombo);
+            _yoloBtn = new ToggleButton
+            {
+                Height = 24,
+                MinWidth = 84,
+                Padding = new Thickness(8, 0, 8, 0),
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Cursor = Cursors.Hand
+            };
+            _yoloBtn.Checked += OnYoloToggled;
+            _yoloBtn.Unchecked += OnYoloToggled;
+            WpfGrid.SetColumn(_yoloBtn, 2);
+            quickGrid.Children.Add(_yoloBtn);
 
             headerStack.Children.Add(quickGrid);
             headerBorder.Child = headerStack;
@@ -261,7 +268,8 @@ namespace RevitMCP.UI
             var active = _settings.GetActiveProfile();
             int idx = _settings.Profiles.IndexOf(active);
             _profileQuickCombo.SelectedIndex = idx >= 0 ? idx : 0;
-            _permQuickCombo.SelectedIndex = (int)_settings.PermissionMode;
+            _yoloBtn.IsChecked = _settings.YoloMode;
+            UpdateYoloButtonVisual(_settings.YoloMode);
             _suppressQuickCombo = false;
         }
 
@@ -275,13 +283,32 @@ namespace RevitMCP.UI
             }
         }
 
-        private void OnPermQuickChanged(object sender, SelectionChangedEventArgs e)
+        private void OnYoloToggled(object sender, RoutedEventArgs e)
         {
             if (_suppressQuickCombo) return;
-            if (_permQuickCombo.SelectedIndex >= 0)
+            bool enabled = _yoloBtn.IsChecked == true;
+            _settings.YoloMode = enabled;
+            UpdateYoloButtonVisual(enabled);
+            try { AgentSettingsStore.Save(_settings); } catch { }
+        }
+
+        private void UpdateYoloButtonVisual(bool enabled)
+        {
+            if (enabled)
             {
-                _settings.PermissionMode = (AgentPermissionMode)_permQuickCombo.SelectedIndex;
-                try { AgentSettingsStore.Save(_settings); } catch { }
+                _yoloBtn.Content = "⚡ YOLO: 開";
+                _yoloBtn.Background = CameraManagerTheme.Warning;
+                _yoloBtn.Foreground = CameraManagerTheme.WhiteText;
+                _yoloBtn.BorderBrush = CameraManagerTheme.Warning;
+                _yoloBtn.ToolTip = "YOLO 模式已開啟：所有 MCP 工具會直接自動執行，不再詢問";
+            }
+            else
+            {
+                _yoloBtn.Content = "YOLO: 關";
+                _yoloBtn.Background = CameraManagerTheme.Surface;
+                _yoloBtn.Foreground = CameraManagerTheme.SecondaryText;
+                _yoloBtn.BorderBrush = CameraManagerTheme.BorderBrush;
+                _yoloBtn.ToolTip = "安全模式（預設）：所有 MCP 工具執行前皆會詢問確認";
             }
         }
 
@@ -427,7 +454,7 @@ namespace RevitMCP.UI
                 await _session.RunUserTurnAsync(
                     text,
                     profile,
-                    _settings.PermissionMode,
+                    () => _settings.YoloMode,
                     _settings.MaxSteps,
                     this,
                     _turnCts.Token);
@@ -596,13 +623,17 @@ namespace RevitMCP.UI
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 bool destructive = toolInfo?.DestructiveHint ?? false;
+                bool readOnly = toolInfo?.ReadOnlyHint ?? false;
+                string titleText = destructive
+                    ? $"⚠ 破壞性操作確認：{toolName}"
+                    : (readOnly ? $"🔍 查詢工具確認：{toolName}" : $"✏ 模型寫入確認：{toolName}");
                 var cardStack = new StackPanel { Background = WarnCardBg };
 
                 cardStack.Children.Add(new TextBlock
                 {
-                    Text = destructive ? $"⚠ 破壞性操作確認：{toolName}" : $"✏ 模型寫入確認：{toolName}",
+                    Text = titleText,
                     FontWeight = FontWeights.Bold,
-                    Foreground = destructive ? CameraManagerTheme.Error : CameraManagerTheme.Warning,
+                    Foreground = destructive ? CameraManagerTheme.Error : (readOnly ? CameraManagerTheme.Accent : CameraManagerTheme.Warning),
                     Margin = new Thickness(0, 0, 0, 4)
                 });
 

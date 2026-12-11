@@ -34,7 +34,6 @@ namespace RevitMCP.UI
         private readonly ComboBox _modelCombo;
         private readonly TextBlock _modelContextText;
 
-        private readonly ComboBox _permCombo;
         private readonly TextBlock _mcpStatusText;
 
         // 進階設定（預設收合）
@@ -173,16 +172,9 @@ namespace RevitMCP.UI
 
             body.Children.Add(CameraManagerTheme.CardWrap(providerStack));
 
-            // ── 區塊 2：權限與 MCP 狀態 ──
+            // ── 區塊 2：MCP 狀態與進階選項 ──
             var controlStack = new StackPanel();
-            controlStack.Children.Add(CameraManagerTheme.SectionTitle("2. 操作權限與 MCP 狀態"));
-
-            _permCombo = new ComboBox { Height = 28 };
-            _permCombo.Items.Add("查詢自動執行，寫入／刪除前確認（推薦）");
-            _permCombo.Items.Add("全部工具自動執行");
-            _permCombo.Items.Add("所有工具執行前皆確認");
-            _permCombo.SelectedIndex = (int)_working.PermissionMode;
-            controlStack.Children.Add(MakeField("工具執行權限", _permCombo));
+            controlStack.Children.Add(CameraManagerTheme.SectionTitle("2. MCP 狀態與進階選項"));
 
             _mcpStatusText = new TextBlock
             {
@@ -495,7 +487,6 @@ namespace RevitMCP.UI
 
             _working.NodePath = string.IsNullOrWhiteSpace(_nodePathBox.Text) ? "node" : _nodePathBox.Text.Trim();
             _working.McpServerPath = _mcpServerPathBox.Text?.Trim() ?? "";
-            _working.PermissionMode = (AgentPermissionMode)Math.Max(0, _permCombo.SelectedIndex);
 
             if (int.TryParse(_maxStepsBox.Text, out int steps))
                 _working.MaxSteps = Math.Max(1, Math.Min(50, steps));
@@ -514,7 +505,7 @@ namespace RevitMCP.UI
                 ActiveProfileName = src?.ActiveProfileName ?? "",
                 NodePath = src?.NodePath ?? "node",
                 McpServerPath = src?.McpServerPath ?? "",
-                PermissionMode = src?.PermissionMode ?? AgentPermissionMode.ReadAutoWriteConfirm,
+                YoloMode = src?.YoloMode ?? false,
                 MaxSteps = src?.MaxSteps ?? 15,
                 MaxLoadedTools = src?.MaxLoadedTools ?? 20,
                 Profiles = new List<AgentProviderProfile>()

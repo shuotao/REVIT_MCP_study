@@ -102,6 +102,7 @@ namespace RevitMCP
                     assemblyPath,
                     "RevitMCP.Commands.OpenLogCommand");
                 logButtonData.ToolTip = "開啟 MCP 執行日誌";
+                logButtonData.LargeImage = TryLoadRibbonIcon("icon-32-log.png");
                 panel.AddItem(logButtonData);
 
                 // 3. 設定按鈕
@@ -111,6 +112,7 @@ namespace RevitMCP
                     assemblyPath,
                     "RevitMCP.Commands.SettingsCommand");
                 settingsButtonData.ToolTip = "開啟 MCP 設定視窗";
+                settingsButtonData.LargeImage = TryLoadRibbonIcon("icon-32-settings.png");
                 panel.AddItem(settingsButtonData);
 
                 // 4. 切換/釋放連線按鈕
@@ -120,6 +122,7 @@ namespace RevitMCP
                     assemblyPath,
                     "RevitMCP.Commands.SwitchConnectionCommand");
                 switchButtonData.ToolTip = "關閉目前連線，讓下一個重新連線的 MCP 客戶端取得連線（無法指定特定客戶端）";
+                switchButtonData.LargeImage = TryLoadRibbonIcon("icon-32-switch.png");
                 panel.AddItem(switchButtonData);
 
                 // 5. 相機管理按鈕（開啟／顯示停靠面板，取代舊版無模式浮動視窗）
@@ -129,6 +132,7 @@ namespace RevitMCP
                     assemblyPath,
                     "RevitMCP.Commands.CameraManagerCommand");
                 cameraManagerButtonData.ToolTip = "顯示相機管理停靠面板：檢視所有透視相機的離樓板高度、在平面上的位置，並可編輯、複製、匯出";
+                cameraManagerButtonData.LargeImage = TryLoadRibbonIcon("icon-32-camera.png");
                 panel.AddItem(cameraManagerButtonData);
 
                 // 6. 內建 AI 助手停靠面板按鈕
@@ -138,6 +142,7 @@ namespace RevitMCP
                     assemblyPath,
                     "RevitMCP.Commands.AgentCommand");
                 agentButtonData.ToolTip = "顯示內建 AI 助手停靠面板：透過 OpenAI 相容端點直接呼叫本專案所有 MCP 工具（隨需載入）";
+                agentButtonData.LargeImage = TryLoadRibbonIcon("icon-32-agent.png");
                 panel.AddItem(agentButtonData);
 
                 // 初始化 ExternalEventManager (必須在 UI 執行緒建立)
@@ -621,6 +626,19 @@ namespace RevitMCP
         /// 寫成 `RevitMCP;component` 就不依賴那個預設值。載入失敗回 null（按鈕沒圖示，
         /// 但不讓 ribbon 建立整個失敗）。
         /// </summary>
+        private static BitmapImage TryLoadRibbonIcon(string fileName)
+        {
+            try
+            {
+                return LoadFrozenIcon(fileName);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"載入功能區圖示失敗（{fileName}）: {ex.Message}");
+                return null;
+            }
+        }
+
         private static BitmapImage GetToggleIcon(bool running)
         {
             try

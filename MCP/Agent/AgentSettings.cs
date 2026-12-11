@@ -79,7 +79,8 @@ namespace RevitMCP.Agent
         /// <summary>MCP-Server/build/index.js 路徑（留空則自動偵測）。</summary>
         public string McpServerPath { get; set; } = "";
 
-        public AgentPermissionMode PermissionMode { get; set; } = AgentPermissionMode.ReadAutoWriteConfirm;
+        /// <summary>YOLO 模式：開啟時所有 MCP 工具自動執行；關閉時所有 MCP 工具一律詢問確認。</summary>
+        public bool YoloMode { get; set; } = false;
 
         public int MaxSteps { get; set; } = 15;
 
