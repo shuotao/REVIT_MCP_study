@@ -72,6 +72,23 @@ namespace RevitMCP.Agent
                 || (_knowledge != null && _knowledge.IsKnowledgeMetaTool(name));
         }
 
+        public bool IsWriteMetaTool(string name)
+        {
+            return _knowledge != null && _knowledge.IsWriteKnowledgeTool(name);
+        }
+
+        public void RestoreLoadedTools(IEnumerable<string> names)
+        {
+            ClearLoadedTools();
+            if (names == null) return;
+            foreach (string n in names)
+            {
+                if (!string.IsNullOrWhiteSpace(n) && _allTools.TryGetValue(n, out var info))
+                    AddOrTouchLoaded(info.Name);
+            }
+            TrimToLimit();
+        }
+
         public bool TryGetTool(string name, out McpToolInfo info)
         {
             return _allTools.TryGetValue(name, out info);
@@ -254,7 +271,7 @@ namespace RevitMCP.Agent
                     })
             };
 
-            if (_knowledge != null && (_knowledge.SkillCount > 0 || _knowledge.DomainCount > 0))
+            if (_knowledge != null)
             {
                 foreach (var kTool in _knowledge.GetMetaToolDefinitions())
                     result.Add(kTool);

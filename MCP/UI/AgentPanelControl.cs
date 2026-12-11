@@ -46,6 +46,9 @@ namespace RevitMCP.UI
         private bool _isRunning;
         private bool _isConnecting;
         private bool _userDisconnectedManually;
+        private string _conversationId = ConversationStore.CreateNewId();
+        private string _conversationTitle = "";
+        private DateTime _conversationCreatedAtUtc = DateTime.UtcNow;
         private FlowDocumentScrollViewer _currentAssistantViewer;
         private StringBuilder _currentAssistantMarkdown;
         private DateTime _lastMarkdownRenderUtc = DateTime.MinValue;
@@ -116,12 +119,17 @@ namespace RevitMCP.UI
             var newChatBtn = MakeSmallButton("新對話", false);
             newChatBtn.Margin = new Thickness(4, 0, 0, 0);
             newChatBtn.Click += (s, e) => ResetChat();
+            var historyBtn = MakeSmallButton("歷史", false);
+            historyBtn.Margin = new Thickness(4, 0, 0, 0);
+            historyBtn.ToolTip = "檢視、切換、重新命名或刪除過往對話";
+            historyBtn.Click += OnOpenHistoryClick;
             var settingsBtn = MakeSmallButton("設定", false);
             settingsBtn.Margin = new Thickness(4, 0, 0, 0);
             settingsBtn.Click += OnOpenSettingsClick;
 
             rightBtns.Children.Add(_connectBtn);
             rightBtns.Children.Add(newChatBtn);
+            rightBtns.Children.Add(historyBtn);
             rightBtns.Children.Add(settingsBtn);
             DockPanel.SetDock(rightBtns, Dock.Right);
             topRow.Children.Add(rightBtns);
@@ -538,13 +546,177 @@ namespace RevitMCP.UI
             {
                 _turnCts?.Cancel();
             }
+            SaveCurrentConversationIfNonEmpty();
+
             _session.Reset();
+            _conversationId = ConversationStore.CreateNewId();
+            _conversationTitle = "";
+            _conversationCreatedAtUtc = DateTime.UtcNow;
             _toolCards.Clear();
             _activeToolGroup = null;
             _chatStack.Children.Clear();
             UpdateToolsBadge(0, _toolManager.TotalToolCount);
             UpdateContextUsageDisplay(_session.GetContextUsage(_settings.GetActiveProfile()));
             AddSystemNotice("已開啟新對話，已載入的工具清單與上下文已重置。");
+        }
+
+        private void OnOpenHistoryClick(object sender, RoutedEventArgs e)
+        {
+            if (_isRunning) return;
+            SaveCurrentConversationIfNonEmpty();
+
+            var dlg = new ConversationHistoryWindow(_conversationId);
+            bool? ok = dlg.ShowDialog();
+
+            if (dlg.ActiveConversationDeleted && string.IsNullOrEmpty(dlg.SelectedConversationIdToLoad))
+            {
+                _session.Reset();
+                _conversationId = ConversationStore.CreateNewId();
+                _conversationTitle = "";
+                _conversationCreatedAtUtc = DateTime.UtcNow;
+                _toolCards.Clear();
+                _activeToolGroup = null;
+                _chatStack.Children.Clear();
+                UpdateToolsBadge(0, _toolManager.TotalToolCount);
+                UpdateContextUsageDisplay(_session.GetContextUsage(_settings.GetActiveProfile()));
+                return;
+            }
+
+            if (ok != true) return;
+
+            if (dlg.RequestNewChat)
+            {
+                ResetChat();
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(dlg.SelectedConversationIdToLoad))
+            {
+                var rec = ConversationStore.Load(dlg.SelectedConversationIdToLoad);
+                if (rec != null)
+                    LoadConversationRecord(rec);
+            }
+        }
+
+        private void SaveCurrentConversationIfNonEmpty()
+        {
+            if (_session.MessageCount <= 1) return;
+            var msgs = _session.ExportMessages();
+            if (string.IsNullOrWhiteSpace(_conversationTitle))
+                _conversationTitle = ConversationStore.DeriveTitleFromMessages(msgs);
+
+            ConversationStore.Save(new ConversationRecord
+            {
+                Id = _conversationId,
+                Title = _conversationTitle,
+                CreatedAtUtc = _conversationCreatedAtUtc,
+                UpdatedAtUtc = DateTime.UtcNow,
+                Messages = msgs,
+                LoadedTools = _toolManager.LoadedToolNames.ToList()
+            });
+        }
+
+        private void LoadConversationRecord(ConversationRecord rec)
+        {
+            _conversationId = rec.Id;
+            _conversationTitle = rec.Title ?? "";
+            _conversationCreatedAtUtc = rec.CreatedAtUtc;
+
+            _session.ImportMessages(rec.Messages);
+            _toolManager.RestoreLoadedTools(rec.LoadedTools);
+            _toolCards.Clear();
+            _activeToolGroup = null;
+            _chatStack.Children.Clear();
+
+            // 重建歷史對話 UI
+            var toolResultsById = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (rec.Messages != null)
+            {
+                foreach (var m in rec.Messages)
+                {
+                    if (string.Equals(m["role"]?.Value<string>(), "tool", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string tcId = m["tool_call_id"]?.Value<string>();
+                        if (!string.IsNullOrEmpty(tcId))
+                            toolResultsById[tcId] = m["content"]?.Value<string>() ?? "";
+                    }
+                }
+
+                foreach (var m in rec.Messages)
+                {
+                    string role = m["role"]?.Value<string>() ?? "";
+                    string content = m["content"]?.Value<string>() ?? "";
+
+                    if (role == "system" || role == "tool") continue;
+
+                    if (role == "user")
+                    {
+                        if (content.StartsWith("[先前對話壓縮摘要]", StringComparison.Ordinal))
+                        {
+                            AddSystemNotice("🗜 已載入先前壓縮摘要（上下文已保留）");
+                            continue;
+                        }
+                        int hintIdx = content.IndexOf("\n\n[系統提示：", StringComparison.Ordinal);
+                        if (hintIdx > 0) content = content.Substring(0, hintIdx);
+                        _activeToolGroup = null;
+                        AddUserBubble(content);
+                    }
+                    else if (role == "assistant")
+                    {
+                        if (!string.IsNullOrWhiteSpace(content))
+                        {
+                            _activeToolGroup = null;
+                            AddStaticAssistantMarkdownBubble(content);
+                        }
+
+                        if (m["tool_calls"] is JArray tcs && tcs.Count > 0)
+                        {
+                            foreach (var tc in tcs)
+                            {
+                                string id = tc["id"]?.Value<string>() ?? Guid.NewGuid().ToString("N");
+                                string fnName = tc["function"]?["name"]?.Value<string>() ?? "tool";
+                                string fnArgs = tc["function"]?["arguments"]?.Value<string>() ?? "{}";
+                                _toolManager.TryGetTool(fnName, out var tInfo);
+                                OnToolCallStarted(id, fnName, fnArgs, _toolManager.IsMetaTool(fnName), tInfo);
+                                string res = toolResultsById.TryGetValue(id, out var r) ? r : "";
+                                bool err = res.StartsWith("Error:", StringComparison.OrdinalIgnoreCase) || res.Contains("\"error\"");
+                                OnToolCallCompleted(id, fnName, res, err);
+                            }
+                        }
+                    }
+                }
+            }
+
+            UpdateToolsBadge(_toolManager.LoadedToolCount, _toolManager.TotalToolCount);
+            UpdateContextUsageDisplay(_session.GetContextUsage(_settings.GetActiveProfile()));
+            ScrollToBottom();
+        }
+
+        private void AddStaticAssistantMarkdownBubble(string markdown)
+        {
+            var viewer = new FlowDocumentScrollViewer
+            {
+                Document = MarkdownFlowRenderer.Render(markdown),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                IsToolBarVisible = false,
+                Background = CameraManagerTheme.Surface,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0)
+            };
+            viewer.PreviewMouseWheel += OnInnerPreviewMouseWheel;
+
+            var border = new Border
+            {
+                Background = CameraManagerTheme.Surface,
+                BorderBrush = CameraManagerTheme.BorderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 0, 18, 8),
+                Child = viewer
+            };
+            _chatStack.Children.Add(border);
         }
 
         private async void OnManualCompactClick(object sender, RoutedEventArgs e)
@@ -652,6 +824,7 @@ namespace RevitMCP.UI
                 _sendBtn.Content = "送出";
                 _sendBtn.Background = CameraManagerTheme.Accent;
                 _sendBtn.BorderBrush = CameraManagerTheme.Accent;
+                SaveCurrentConversationIfNonEmpty();
             }
         }
 
@@ -1022,6 +1195,7 @@ namespace RevitMCP.UI
             {
                 string mode = isAuto ? "已達門檻自動壓縮上下文" : "已手動壓縮上下文";
                 AddSystemNotice($"🗜 {mode}：{AgentProviderProfile.FormatTokens(beforeTokens)} → {AgentProviderProfile.FormatTokens(afterTokens)} tokens");
+                SaveCurrentConversationIfNonEmpty();
             }));
         }
 

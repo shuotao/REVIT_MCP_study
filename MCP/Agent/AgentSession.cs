@@ -72,6 +72,39 @@ namespace RevitMCP.Agent
             });
         }
 
+        public List<JObject> ExportMessages()
+        {
+            return _messages.Select(m => (JObject)m.DeepClone()).ToList();
+        }
+
+        public void ImportMessages(IList<JObject> messages)
+        {
+            _messages.Clear();
+            _lastApiTotalTokens = null;
+            _lastApiMessageCount = 0;
+
+            bool hasSystem = messages != null && messages.Count > 0 &&
+                string.Equals(messages[0]["role"]?.Value<string>(), "system", StringComparison.OrdinalIgnoreCase);
+
+            if (!hasSystem)
+            {
+                _messages.Add(new JObject
+                {
+                    ["role"] = "system",
+                    ["content"] = BuildSystemPrompt()
+                });
+            }
+
+            if (messages != null)
+            {
+                foreach (var m in messages)
+                {
+                    if (m != null)
+                        _messages.Add((JObject)m.DeepClone());
+                }
+            }
+        }
+
         public ContextUsageSnapshot GetContextUsage(AgentProviderProfile profile)
         {
             int limit = (profile?.ContextWindow.HasValue == true && profile.ContextWindow.Value > 0)
@@ -238,6 +271,28 @@ namespace RevitMCP.Agent
                         }
                         else if (isMeta)
                         {
+                            if (_toolManager.IsWriteMetaTool(tc.Name))
+                            {
+                                bool yolo = isYoloEnabled != null && isYoloEnabled();
+                                if (!yolo)
+                                {
+                                    var writeInfo = new McpToolInfo { Name = tc.Name, ReadOnlyHint = false, DestructiveHint = false };
+                                    bool approved = await ui.RequestToolApprovalAsync(tc.Name, tc.ArgumentsJson, writeInfo, ct).ConfigureAwait(false);
+                                    if (!approved)
+                                    {
+                                        toolOutput = new JObject
+                                        {
+                                            ["rejectedByUser"] = true,
+                                            ["message"] = "使用者拒絕建立／更新此 Skill。"
+                                        }.ToString(Formatting.Indented);
+                                        isError = true;
+                                        ui.OnToolCallCompleted(tc.Id, tc.Name, toolOutput, true);
+                                        AppendToolMessage(tc.Id, toolOutput);
+                                        continue;
+                                    }
+                                }
+                            }
+
                             toolOutput = _toolManager.ExecuteMetaTool(tc.Name, parsedArgs);
                             ui.OnToolsCountChanged(_toolManager.LoadedToolCount, _toolManager.TotalToolCount);
                         }
@@ -497,7 +552,7 @@ namespace RevitMCP.Agent
                 "你是內建於 Autodesk Revit 的 BIM AI 助手，透過標準 MCP 工具查詢與操作目前開啟的 Revit 模型。\n" +
                 "重要規則：\n" +
                 "1. 本環境採「隨需載入」：\n" +
-                "   - 知識庫（search_knowledge / read_knowledge）：內含專案完整 BIM 工作流 Skills 與 Domain SOP（法規檢核、算量、出圖、標註、防排煙、避難步行距離、API 踩坑注意事項）。遇到專業工作流或複雜任務時，請先用 search_knowledge 查找並用 read_knowledge 閱讀 SOP。\n" +
+                "   - 知識庫（search_knowledge / read_knowledge / save_skill）：內含專案與個人 BIM 工作流 Skills 與 Domain SOP（法規檢核、算量、出圖、標註、防排煙、避難步行距離、API 踩坑注意事項）。遇到專業工作流或複雜任務時，請先用 search_knowledge 查找並用 read_knowledge 閱讀 SOP；若使用者要將流程存成自訂 Skill，可用 save_skill 建立並立即生效。\n" +
                 "   - 工具索引（list_tool_categories / search_tools / load_tools）：要操作 Revit 時，先用 search_tools 找工具，再用 load_tools 載入（回傳會附帶完整參數 Schema），載入後即可直接呼叫。\n" +
                 "2. 不要猜測未載入的工具名稱或參數格式；若搜尋不到，可改換關鍵字或呼叫 list_tool_categories。\n" +
                 "3. 資料誠實：回答中的所有 ElementId、名稱、樓層、數量、面積、尺寸皆須來自工具實際回傳，不可憑空捏造。\n" +

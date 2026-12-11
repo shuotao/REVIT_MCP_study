@@ -27,7 +27,15 @@ namespace RevitMCP.Agent
     {
         public const string MetaSearchKnowledge = "search_knowledge";
         public const string MetaReadKnowledge = "read_knowledge";
+        public const string MetaSaveSkill = "save_skill";
         private const int MaxReadChars = 16000;
+
+        public static readonly string UserSkillsRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "RevitMCP",
+            "user-skills");
+
+        private static readonly Regex SafeSkillIdPattern = new Regex(@"^[a-zA-Z0-9][a-zA-Z0-9\-_]{0,63}$", RegexOptions.Compiled);
 
         private readonly List<KnowledgeEntry> _entries = new List<KnowledgeEntry>();
         private readonly Dictionary<string, KnowledgeEntry> _byKey = new Dictionary<string, KnowledgeEntry>(StringComparer.OrdinalIgnoreCase);
@@ -35,6 +43,8 @@ namespace RevitMCP.Agent
         public int SkillCount { get; private set; }
         public int DomainCount { get; private set; }
         public string ProjectRoot { get; private set; } = "";
+
+        public void Reload() => LoadFromProjectRoot(ProjectRoot);
 
         public void LoadFromProjectRoot(string projectRoot)
         {
@@ -44,67 +54,83 @@ namespace RevitMCP.Agent
             DomainCount = 0;
             ProjectRoot = projectRoot ?? "";
 
-            if (string.IsNullOrWhiteSpace(projectRoot) || !Directory.Exists(projectRoot))
-                return;
-
-            // 1. 掃描 .claude/skills/*/SKILL.md
-            string skillsRoot = Path.Combine(projectRoot, ".claude", "skills");
-            if (Directory.Exists(skillsRoot))
+            // 1. 掃描專案 .claude/skills/*/SKILL.md
+            if (!string.IsNullOrWhiteSpace(projectRoot) && Directory.Exists(projectRoot))
             {
-                foreach (string dir in Directory.GetDirectories(skillsRoot))
-                {
-                    string skillFile = Path.Combine(dir, "SKILL.md");
-                    if (!File.Exists(skillFile)) continue;
+                string skillsRoot = Path.Combine(projectRoot, ".claude", "skills");
+                ScanSkillsDirectory(skillsRoot);
+            }
 
-                    string folderId = Path.GetFileName(dir);
-                    var entry = ParseEntry("skill", folderId, skillFile);
-                    if (entry != null)
+            // 2. 掃描個人自建 %APPDATA%\RevitMCP\user-skills\*\SKILL.md（同名時覆蓋專案版）
+            ScanSkillsDirectory(UserSkillsRoot);
+
+            SkillCount = _entries.Count(e => e.Type == "skill");
+
+            // 3. 掃描 domain/*.md（排除 README.md）與 domain/references/*.md
+            if (!string.IsNullOrWhiteSpace(projectRoot) && Directory.Exists(projectRoot))
+            {
+                string domainRoot = Path.Combine(projectRoot, "domain");
+                if (Directory.Exists(domainRoot))
+                {
+                    foreach (string file in Directory.GetFiles(domainRoot, "*.md", SearchOption.TopDirectoryOnly))
                     {
-                        AddEntry(entry);
-                        SkillCount++;
+                        string fileName = Path.GetFileName(file);
+                        if (string.Equals(fileName, "README.md", StringComparison.OrdinalIgnoreCase)) continue;
+
+                        string id = Path.GetFileNameWithoutExtension(file);
+                        var entry = ParseEntry("domain", id, file);
+                        if (entry != null)
+                        {
+                            AddOrReplaceEntry(entry);
+                        }
+                    }
+
+                    string refsRoot = Path.Combine(domainRoot, "references");
+                    if (Directory.Exists(refsRoot))
+                    {
+                        foreach (string file in Directory.GetFiles(refsRoot, "*.md", SearchOption.TopDirectoryOnly))
+                        {
+                            string id = "references/" + Path.GetFileNameWithoutExtension(file);
+                            var entry = ParseEntry("domain", id, file);
+                            if (entry != null)
+                            {
+                                AddOrReplaceEntry(entry);
+                            }
+                        }
                     }
                 }
             }
 
-            // 2. 掃描 domain/*.md（排除 README.md）與 domain/references/*.md
-            string domainRoot = Path.Combine(projectRoot, "domain");
-            if (Directory.Exists(domainRoot))
+            DomainCount = _entries.Count(e => e.Type == "domain");
+        }
+
+        private void ScanSkillsDirectory(string rootDir)
+        {
+            if (string.IsNullOrWhiteSpace(rootDir) || !Directory.Exists(rootDir))
+                return;
+
+            foreach (string dir in Directory.GetDirectories(rootDir))
             {
-                foreach (string file in Directory.GetFiles(domainRoot, "*.md", SearchOption.TopDirectoryOnly))
-                {
-                    string fileName = Path.GetFileName(file);
-                    if (string.Equals(fileName, "README.md", StringComparison.OrdinalIgnoreCase)) continue;
+                string skillFile = Path.Combine(dir, "SKILL.md");
+                if (!File.Exists(skillFile)) continue;
 
-                    string id = Path.GetFileNameWithoutExtension(file);
-                    var entry = ParseEntry("domain", id, file);
-                    if (entry != null)
-                    {
-                        AddEntry(entry);
-                        DomainCount++;
-                    }
-                }
-
-                string refsRoot = Path.Combine(domainRoot, "references");
-                if (Directory.Exists(refsRoot))
-                {
-                    foreach (string file in Directory.GetFiles(refsRoot, "*.md", SearchOption.TopDirectoryOnly))
-                    {
-                        string id = "references/" + Path.GetFileNameWithoutExtension(file);
-                        var entry = ParseEntry("domain", id, file);
-                        if (entry != null)
-                        {
-                            AddEntry(entry);
-                            DomainCount++;
-                        }
-                    }
-                }
+                string folderId = Path.GetFileName(dir);
+                var entry = ParseEntry("skill", folderId, skillFile);
+                if (entry != null)
+                    AddOrReplaceEntry(entry);
             }
         }
 
         public bool IsKnowledgeMetaTool(string name)
         {
             return string.Equals(name, MetaSearchKnowledge, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, MetaReadKnowledge, StringComparison.OrdinalIgnoreCase);
+                || string.Equals(name, MetaReadKnowledge, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, MetaSaveSkill, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public bool IsWriteKnowledgeTool(string name)
+        {
+            return string.Equals(name, MetaSaveSkill, StringComparison.OrdinalIgnoreCase);
         }
 
         public bool TryFindSkill(string skillId, out KnowledgeEntry entry)
@@ -172,6 +198,39 @@ namespace RevitMCP.Agent
                             }
                         },
                         ["required"] = new JArray("type", "id")
+                    }
+                }
+            };
+
+            yield return new JObject
+            {
+                ["type"] = "function",
+                ["function"] = new JObject
+                {
+                    ["name"] = MetaSaveSkill,
+                    ["description"] = "建立或更新個人自訂 Skill（存於本機 %APPDATA%\\RevitMCP\\user-skills\\<id>\\SKILL.md），存完立刻生效，可用 /<id> 或 search_knowledge 呼叫。",
+                    ["parameters"] = new JObject
+                    {
+                        ["type"] = "object",
+                        ["properties"] = new JObject
+                        {
+                            ["id"] = new JObject
+                            {
+                                ["type"] = "string",
+                                ["description"] = "Skill 識別碼（限英數字與連字號，例：my-wall-check）"
+                            },
+                            ["description"] = new JObject
+                            {
+                                ["type"] = "string",
+                                ["description"] = "簡短說明與觸發關鍵字（用於搜尋比對）"
+                            },
+                            ["content"] = new JObject
+                            {
+                                ["type"] = "string",
+                                ["description"] = "Skill 的完整 Markdown 操作步驟、前置條件與建議工具清單"
+                            }
+                        },
+                        ["required"] = new JArray("id", "description", "content")
                     }
                 }
             };
@@ -251,6 +310,48 @@ namespace RevitMCP.Agent
                 }.ToString(Formatting.Indented);
             }
 
+            if (string.Equals(name, MetaSaveSkill, StringComparison.OrdinalIgnoreCase))
+            {
+                string id = (args["id"]?.Value<string>() ?? "").Trim();
+                string description = (args["description"]?.Value<string>() ?? "").Trim();
+                string bodyContent = (args["content"]?.Value<string>() ?? "").Trim();
+
+                if (!SafeSkillIdPattern.IsMatch(id))
+                {
+                    return new JObject
+                    {
+                        ["error"] = "無效的 skill id（僅允許英文字母、數字、-、_，且長度 1~64 字元）。"
+                    }.ToString(Formatting.Indented);
+                }
+                if (string.IsNullOrWhiteSpace(bodyContent))
+                {
+                    return new JObject { ["error"] = "Skill 內容不可為空。" }.ToString(Formatting.Indented);
+                }
+
+                string skillDir = Path.Combine(UserSkillsRoot, id);
+                Directory.CreateDirectory(skillDir);
+                string skillPath = Path.Combine(skillDir, "SKILL.md");
+                bool existed = File.Exists(skillPath);
+
+                string safeDesc = description.Replace("\r", " ").Replace("\n", " ").Replace("\"", "'");
+                string markdown = bodyContent.StartsWith("---", StringComparison.Ordinal)
+                    ? bodyContent
+                    : $"---\nname: {id}\ndescription: \"{safeDesc}\"\n---\n\n{bodyContent}\n";
+
+                File.WriteAllText(skillPath, markdown, new UTF8Encoding(false));
+                Reload();
+
+                return new JObject
+                {
+                    ["status"] = existed ? "updated" : "created",
+                    ["id"] = id,
+                    ["path"] = skillPath,
+                    ["slashCommand"] = "/" + id,
+                    ["totalSkills"] = SkillCount,
+                    ["message"] = $"已{(existed ? "更新" : "建立")}個人 Skill「{id}」，現在可直接輸入 /{id} 或搜尋使用。"
+                }.ToString(Formatting.Indented);
+            }
+
             return new JObject { ["error"] = $"未知的知識工具：{name}" }.ToString();
         }
 
@@ -307,10 +408,13 @@ namespace RevitMCP.Agent
                 .ToList();
         }
 
-        private void AddEntry(KnowledgeEntry entry)
+        private void AddOrReplaceEntry(KnowledgeEntry entry)
         {
+            string key = entry.Type + ":" + entry.Id;
+            if (_byKey.TryGetValue(key, out var old))
+                _entries.Remove(old);
             _entries.Add(entry);
-            _byKey[entry.Type + ":" + entry.Id] = entry;
+            _byKey[key] = entry;
         }
 
         private static KnowledgeEntry ParseEntry(string type, string id, string filePath)
