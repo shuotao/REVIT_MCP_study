@@ -49,6 +49,9 @@ namespace RevitMCP.UI
         private string _conversationId = ConversationStore.CreateNewId();
         private string _conversationTitle = "";
         private DateTime _conversationCreatedAtUtc = DateTime.UtcNow;
+        private string _activeDocKey = "";
+        private string _activeDocName = "";
+        private bool _hasSyncedInitialDoc;
         private FlowDocumentScrollViewer _currentAssistantViewer;
         private StringBuilder _currentAssistantMarkdown;
         private DateTime _lastMarkdownRenderUtc = DateTime.MinValue;
@@ -58,6 +61,7 @@ namespace RevitMCP.UI
         // UI 控制項
         private readonly WpfEllipse _statusDot;
         private readonly TextBlock _statusLabel;
+        private readonly TextBlock _docBadge;
         private readonly Button _connectBtn;
         private readonly ComboBox _profileQuickCombo;
         private readonly ToggleButton _yoloBtn;
@@ -191,6 +195,18 @@ namespace RevitMCP.UI
             quickGrid.Children.Add(_yoloBtn);
 
             headerStack.Children.Add(quickGrid);
+
+            // 第三列：目前綁定檔案標籤
+            _docBadge = new TextBlock
+            {
+                Text = "📄 未開啟檔案",
+                FontSize = 10.5,
+                Foreground = CameraManagerTheme.SecondaryText,
+                Margin = new Thickness(0, 4, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            headerStack.Children.Add(_docBadge);
+
             headerBorder.Child = headerStack;
             DockPanel.SetDock(headerBorder, Dock.Top);
             root.Children.Add(headerBorder);
@@ -366,8 +382,122 @@ namespace RevitMCP.UI
 
         public void Shutdown()
         {
+            try { SaveCurrentConversationIfNonEmpty(); } catch { }
             try { _turnCts?.Cancel(); } catch { }
             try { _mcpClient.Dispose(); } catch { }
+        }
+
+        /// <summary>
+        /// 當 Revit 作用中文件切換時由 Application (Idling) 呼叫：
+        /// 自動保存前一個檔案的對話，並自動載入新檔案最近一次對話（若無則開啟乾淨新對話）。
+        /// </summary>
+        public void OnActiveDocumentChanged(string docKey, string docName)
+        {
+            string normalizedKey = docKey ?? "";
+            string normalizedName = docName ?? "";
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_hasSyncedInitialDoc &&
+                    string.Equals(_activeDocKey, normalizedKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!string.Equals(_activeDocName, normalizedName, StringComparison.Ordinal))
+                    {
+                        _activeDocName = normalizedName;
+                        UpdateDocBadge();
+                    }
+                    return;
+                }
+
+                // 若剛啟動且尚未有任何對話內容，直接綁定初始檔案並載入其最近對話
+                if (_hasSyncedInitialDoc)
+                {
+                    if (_isRunning)
+                    {
+                        try { _turnCts?.Cancel(); } catch { }
+                    }
+                    SaveCurrentConversationIfNonEmpty();
+                }
+
+                _hasSyncedInitialDoc = true;
+                _activeDocKey = normalizedKey;
+                _activeDocName = normalizedName;
+                UpdateDocBadge();
+
+                if (string.IsNullOrEmpty(_activeDocKey))
+                {
+                    StartFreshBlankConversation();
+                    return;
+                }
+
+                var latest = ConversationStore.GetLatestForDocument(_activeDocKey);
+                if (latest != null)
+                {
+                    LoadConversationRecord(latest);
+                }
+                else
+                {
+                    StartFreshBlankConversation();
+                }
+            }));
+        }
+
+        /// <summary>
+        /// 另存新檔（Save As）時由 Application (Idling) 呼叫：將目前進行中的對話歸屬遷移至新檔案路徑。
+        /// </summary>
+        public void OnActiveDocumentSavedAs(string oldDocKey, string newDocKey, string newDocName)
+        {
+            string oldKey = oldDocKey ?? "";
+            string newKey = newDocKey ?? "";
+            string newName = newDocName ?? "";
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (string.IsNullOrEmpty(newKey)) return;
+
+                if (string.IsNullOrEmpty(_activeDocKey) ||
+                    string.Equals(_activeDocKey, oldKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    _hasSyncedInitialDoc = true;
+                    _activeDocKey = newKey;
+                    _activeDocName = newName;
+                    UpdateDocBadge();
+
+                    if (_session.MessageCount > 1)
+                    {
+                        ConversationStore.RebindDocument(_conversationId, _activeDocKey, _activeDocName);
+                        SaveCurrentConversationIfNonEmpty();
+                    }
+                }
+            }));
+        }
+
+        private void UpdateDocBadge()
+        {
+            if (string.IsNullOrEmpty(_activeDocKey))
+            {
+                _docBadge.Text = "📄 未開啟檔案";
+                _docBadge.ToolTip = "尚未開啟 Revit 檔案";
+            }
+            else
+            {
+                string display = string.IsNullOrWhiteSpace(_activeDocName) ? _activeDocKey : _activeDocName;
+                _docBadge.Text = $"📄 {display}";
+                _docBadge.ToolTip = $"對話綁定檔案：{_activeDocKey}";
+            }
+        }
+
+        private void StartFreshBlankConversation()
+        {
+            _session.Reset();
+            _conversationId = ConversationStore.CreateNewId();
+            _conversationTitle = "";
+            _conversationCreatedAtUtc = DateTime.UtcNow;
+            _toolCards.Clear();
+            _activeToolGroup = null;
+            _chatStack.Children.Clear();
+            UpdateToolsBadge(0, _toolManager.TotalToolCount);
+            UpdateContextUsageDisplay(_session.GetContextUsage(_settings.GetActiveProfile()));
         }
 
         private void RefreshQuickCombos()
@@ -565,7 +695,7 @@ namespace RevitMCP.UI
             if (_isRunning) return;
             SaveCurrentConversationIfNonEmpty();
 
-            var dlg = new ConversationHistoryWindow(_conversationId);
+            var dlg = new ConversationHistoryWindow(_conversationId, _activeDocKey, _activeDocName);
             bool? ok = dlg.ShowDialog();
 
             if (dlg.ActiveConversationDeleted && string.IsNullOrEmpty(dlg.SelectedConversationIdToLoad))
@@ -609,6 +739,8 @@ namespace RevitMCP.UI
             {
                 Id = _conversationId,
                 Title = _conversationTitle,
+                DocumentKey = _activeDocKey,
+                DocumentName = _activeDocName,
                 CreatedAtUtc = _conversationCreatedAtUtc,
                 UpdatedAtUtc = DateTime.UtcNow,
                 Messages = msgs,

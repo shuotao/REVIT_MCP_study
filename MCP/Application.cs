@@ -18,6 +18,11 @@ namespace RevitMCP
         private static UIApplication _uiApp;
         private static CameraManagerPanelControl _cameraManagerPanel;
         private static AgentPanelControl _agentPanel;
+        private static bool _agentDocSyncPending = true;
+        private static string _agentSavingAsOldKey;
+        private static string _agentPendingSavedAsOldKey;
+        private static string _agentPendingSavedAsNewKey;
+        private static string _agentPendingSavedAsNewName;
 
         // ── 相機管理面板：2026-09-24 崩潰修復（見 docs/camera-manager/adr.zh-TW.md D-008、spec.zh-TW.md §3.1）。
         // DocumentChanged／ViewActivated 本身只負責「判斷這次變更跟相機管理有沒有關係」＋
@@ -189,6 +194,14 @@ namespace RevitMCP
                 application.ControlledApplication.DocumentSavingAs += OnCameraManagerDocumentSavingAs;
                 application.ControlledApplication.DocumentSavedAs += OnCameraManagerDocumentSavedAs;
 
+                // 內建 AI 助手：透過 dirty flag -> Idling 追蹤目前作用中檔案，確保對話跟著檔案切換（不在事件內直接動 WPF）
+                application.ViewActivated += OnAgentViewActivated;
+                application.ControlledApplication.DocumentOpened += OnAgentDocumentOpened;
+                application.ControlledApplication.DocumentClosed += OnAgentDocumentClosed;
+                application.ControlledApplication.DocumentSavingAs += OnAgentDocumentSavingAs;
+                application.ControlledApplication.DocumentSavedAs += OnAgentDocumentSavedAs;
+                application.Idling += OnAgentIdling;
+
                 // 註冊 Process 退出事件 — Revit crash 時 OnShutdown 不會被呼叫，
                 // 但 ProcessExit 仍有機會觸發，確保 HttpListener 被釋放，
                 // 避免 HTTP.sys 孤兒 Request Queue 佔住 port。
@@ -226,6 +239,12 @@ namespace RevitMCP
                     application.ControlledApplication.DocumentOpened -= OnCameraManagerDocumentOpened;
                     application.ControlledApplication.DocumentSavingAs -= OnCameraManagerDocumentSavingAs;
                     application.ControlledApplication.DocumentSavedAs -= OnCameraManagerDocumentSavedAs;
+                    application.ViewActivated -= OnAgentViewActivated;
+                    application.ControlledApplication.DocumentOpened -= OnAgentDocumentOpened;
+                    application.ControlledApplication.DocumentClosed -= OnAgentDocumentClosed;
+                    application.ControlledApplication.DocumentSavingAs -= OnAgentDocumentSavingAs;
+                    application.ControlledApplication.DocumentSavedAs -= OnAgentDocumentSavedAs;
+                    application.Idling -= OnAgentIdling;
                 }
                 catch (Exception ex)
                 {
@@ -959,6 +978,103 @@ namespace RevitMCP
             catch (Exception ex)
             {
                 Logger.Error($"相機管理面板處理 DocumentClosing 失敗: {ex.Message}");
+            }
+        }
+
+        private static (string key, string name) GetAgentDocumentIdentity(Document doc)
+        {
+            if (doc == null) return ("", "");
+            try
+            {
+                string path = doc.PathName ?? "";
+                string title = doc.Title ?? "";
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    string fileName = System.IO.Path.GetFileName(path);
+                    return (path, string.IsNullOrWhiteSpace(fileName) ? title : fileName);
+                }
+                return (title, title);
+            }
+            catch
+            {
+                return ("", "");
+            }
+        }
+
+        private static void OnAgentViewActivated(object sender, ViewActivatedEventArgs e)
+        {
+            _agentDocSyncPending = true;
+        }
+
+        private static void OnAgentDocumentOpened(object sender, DocumentOpenedEventArgs e)
+        {
+            _agentDocSyncPending = true;
+        }
+
+        private static void OnAgentDocumentClosed(object sender, DocumentClosedEventArgs e)
+        {
+            _agentDocSyncPending = true;
+        }
+
+        private static void OnAgentDocumentSavingAs(object sender, DocumentSavingAsEventArgs e)
+        {
+            try
+            {
+                _agentSavingAsOldKey = GetAgentDocumentIdentity(e.Document).key;
+            }
+            catch
+            {
+                _agentSavingAsOldKey = null;
+            }
+        }
+
+        private static void OnAgentDocumentSavedAs(object sender, DocumentSavedAsEventArgs e)
+        {
+            try
+            {
+                if (e.Status != RevitAPIEventStatus.Succeeded) return;
+                var (newKey, newName) = GetAgentDocumentIdentity(e.Document);
+                if (!string.IsNullOrEmpty(newKey))
+                {
+                    _agentPendingSavedAsOldKey = _agentSavingAsOldKey ?? "";
+                    _agentPendingSavedAsNewKey = newKey;
+                    _agentPendingSavedAsNewName = newName;
+                    _agentDocSyncPending = true;
+                }
+            }
+            catch { }
+            finally
+            {
+                _agentSavingAsOldKey = null;
+            }
+        }
+
+        private static void OnAgentIdling(object sender, IdlingEventArgs e)
+        {
+            if (!_agentDocSyncPending || _agentPanel == null) return;
+            _agentDocSyncPending = false;
+
+            try
+            {
+                if (!string.IsNullOrEmpty(_agentPendingSavedAsNewKey))
+                {
+                    string oldKey = _agentPendingSavedAsOldKey;
+                    string newKey = _agentPendingSavedAsNewKey;
+                    string newName = _agentPendingSavedAsNewName;
+                    _agentPendingSavedAsOldKey = null;
+                    _agentPendingSavedAsNewKey = null;
+                    _agentPendingSavedAsNewName = null;
+                    _agentPanel.OnActiveDocumentSavedAs(oldKey, newKey, newName);
+                }
+
+                UIApplication uiApp = sender as UIApplication ?? _uiApp ?? _cameraManagerIdlingUiApp;
+                Document activeDoc = uiApp?.ActiveUIDocument?.Document;
+                var (docKey, docName) = GetAgentDocumentIdentity(activeDoc);
+                _agentPanel.OnActiveDocumentChanged(docKey, docName);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"AI 助手同步作用中文件失敗: {ex.Message}");
             }
         }
 

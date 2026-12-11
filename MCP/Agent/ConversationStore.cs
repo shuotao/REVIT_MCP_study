@@ -14,6 +14,8 @@ namespace RevitMCP.Agent
     {
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
+        public string DocumentKey { get; set; } = "";
+        public string DocumentName { get; set; } = "";
         public DateTime CreatedAtUtc { get; set; }
         public DateTime UpdatedAtUtc { get; set; }
         public int TurnCount { get; set; }
@@ -23,6 +25,8 @@ namespace RevitMCP.Agent
     {
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
+        public string DocumentKey { get; set; } = "";
+        public string DocumentName { get; set; } = "";
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
         public List<JObject> Messages { get; set; } = new List<JObject>();
@@ -115,11 +119,13 @@ namespace RevitMCP.Agent
             }
         }
 
-        public static List<ConversationSummary> ListSummaries()
+        public static List<ConversationSummary> ListSummaries(string documentKeyFilter = null)
         {
             var list = new List<ConversationSummary>();
             if (!Directory.Exists(ConversationsDir))
                 return list;
+
+            bool hasFilter = !string.IsNullOrEmpty(documentKeyFilter);
 
             foreach (string file in Directory.GetFiles(ConversationsDir, "*.json", SearchOption.TopDirectoryOnly))
             {
@@ -129,6 +135,9 @@ namespace RevitMCP.Agent
                     var rec = JsonConvert.DeserializeObject<ConversationRecord>(json);
                     if (rec == null || string.IsNullOrWhiteSpace(rec.Id)) continue;
 
+                    if (hasFilter && !string.Equals(rec.DocumentKey ?? "", documentKeyFilter, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
                     int userTurns = rec.Messages?.Count(m =>
                         string.Equals(m["role"]?.Value<string>(), "user", StringComparison.OrdinalIgnoreCase)
                         && !(m["content"]?.Value<string>() ?? "").StartsWith("[先前對話壓縮摘要]", StringComparison.Ordinal)) ?? 0;
@@ -137,6 +146,8 @@ namespace RevitMCP.Agent
                     {
                         Id = rec.Id,
                         Title = string.IsNullOrWhiteSpace(rec.Title) ? DeriveTitleFromMessages(rec.Messages) : rec.Title,
+                        DocumentKey = rec.DocumentKey ?? "",
+                        DocumentName = rec.DocumentName ?? "",
                         CreatedAtUtc = rec.CreatedAtUtc,
                         UpdatedAtUtc = rec.UpdatedAtUtc,
                         TurnCount = userTurns
@@ -146,6 +157,25 @@ namespace RevitMCP.Agent
             }
 
             return list.OrderByDescending(s => s.UpdatedAtUtc).ToList();
+        }
+
+        public static ConversationRecord GetLatestForDocument(string documentKey)
+        {
+            if (string.IsNullOrWhiteSpace(documentKey))
+                return null;
+
+            var latest = ListSummaries(documentKey).FirstOrDefault();
+            return latest != null ? Load(latest.Id) : null;
+        }
+
+        public static bool RebindDocument(string id, string newDocumentKey, string newDocumentName)
+        {
+            var rec = Load(id);
+            if (rec == null) return false;
+            rec.DocumentKey = newDocumentKey ?? "";
+            rec.DocumentName = newDocumentName ?? "";
+            Save(rec);
+            return true;
         }
 
         public static bool Rename(string id, string newTitle)

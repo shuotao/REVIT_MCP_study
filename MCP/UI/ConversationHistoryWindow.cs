@@ -14,6 +14,9 @@ namespace RevitMCP.UI
     internal class ConversationHistoryWindow : Window
     {
         private readonly string _activeConversationId;
+        private readonly string _currentDocKey;
+        private readonly string _currentDocName;
+        private readonly CheckBox _showAllCheck;
         private readonly ListBox _listBox;
         private readonly TextBox _renameBox;
         private readonly Button _loadBtn;
@@ -25,9 +28,11 @@ namespace RevitMCP.UI
         public bool RequestNewChat { get; private set; }
         public bool ActiveConversationDeleted { get; private set; }
 
-        public ConversationHistoryWindow(string activeConversationId)
+        public ConversationHistoryWindow(string activeConversationId, string currentDocKey, string currentDocName)
         {
             _activeConversationId = activeConversationId ?? "";
+            _currentDocKey = currentDocKey ?? "";
+            _currentDocName = string.IsNullOrWhiteSpace(currentDocName) ? "未開啟檔案" : currentDocName;
 
             Title = "對話歷史管理";
             Width = 480;
@@ -95,16 +100,34 @@ namespace RevitMCP.UI
             DockPanel.SetDock(bottomStack, Dock.Bottom);
             root.Children.Add(bottomStack);
 
-            // 頂部標題說明
+            // 頂部標題說明＋依檔案篩選勾選框
+            var headerRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6), Background = CameraManagerTheme.Background };
+            _showAllCheck = new CheckBox
+            {
+                Content = "顯示全部檔案",
+                FontSize = CameraManagerTheme.SecondaryFontSize,
+                Foreground = CameraManagerTheme.Text,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsChecked = string.IsNullOrEmpty(_currentDocKey)
+            };
+            _showAllCheck.Checked += (s, e) => ReloadList();
+            _showAllCheck.Unchecked += (s, e) => ReloadList();
+            DockPanel.SetDock(_showAllCheck, Dock.Right);
+            headerRow.Children.Add(_showAllCheck);
+
             var header = new TextBlock
             {
-                Text = "雙擊任一對話即可載入繼續聊（每輪對話結束自動存檔）",
+                Text = string.IsNullOrEmpty(_currentDocKey)
+                    ? "目前未開啟 Revit 檔案（顯示全部對話）"
+                    : $"目前檔案：{_currentDocName}（雙擊載入）",
                 FontSize = CameraManagerTheme.SecondaryFontSize,
                 Foreground = CameraManagerTheme.SecondaryText,
-                Margin = new Thickness(0, 0, 0, 6)
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
             };
-            DockPanel.SetDock(header, Dock.Top);
-            root.Children.Add(header);
+            headerRow.Children.Add(header);
+            DockPanel.SetDock(headerRow, Dock.Top);
+            root.Children.Add(headerRow);
 
             // 中央清單
             _listBox = new ListBox
@@ -128,7 +151,8 @@ namespace RevitMCP.UI
 
         private void ReloadList()
         {
-            _summaries = ConversationStore.ListSummaries();
+            bool showAll = _showAllCheck.IsChecked == true || string.IsNullOrEmpty(_currentDocKey);
+            _summaries = ConversationStore.ListSummaries(showAll ? null : _currentDocKey);
             _listBox.Items.Clear();
 
             int selectIdx = -1;
@@ -163,12 +187,16 @@ namespace RevitMCP.UI
                 });
 
                 itemPanel.Children.Add(titleRow);
+                string docSuffix = showAll && !string.IsNullOrWhiteSpace(s.DocumentName)
+                    ? $" · 📄 {s.DocumentName}"
+                    : "";
                 itemPanel.Children.Add(new TextBlock
                 {
-                    Text = $"{s.UpdatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm} · {s.TurnCount} 輪對話",
+                    Text = $"{s.UpdatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm} · {s.TurnCount} 輪對話{docSuffix}",
                     FontSize = 10.5,
                     Foreground = CameraManagerTheme.SecondaryText,
-                    Margin = new Thickness(0, 2, 0, 0)
+                    Margin = new Thickness(0, 2, 0, 0),
+                    TextTrimming = TextTrimming.CharacterEllipsis
                 });
 
                 _listBox.Items.Add(new ListBoxItem { Content = itemPanel, Tag = s });
