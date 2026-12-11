@@ -64,7 +64,7 @@ namespace RevitMCP.UI
         private readonly TextBlock _docBadge;
         private readonly Button _connectBtn;
         private readonly ComboBox _profileQuickCombo;
-        private readonly ToggleButton _yoloBtn;
+        private readonly Button _yoloBtn;
         private readonly ScrollViewer _chatScroll;
         private readonly StackPanel _chatStack;
         private readonly TextBlock _toolsBadge;
@@ -180,7 +180,7 @@ namespace RevitMCP.UI
             WpfGrid.SetColumn(_profileQuickCombo, 0);
             quickGrid.Children.Add(_profileQuickCombo);
 
-            _yoloBtn = new ToggleButton
+            _yoloBtn = new Button
             {
                 Height = 24,
                 MinWidth = 84,
@@ -189,8 +189,7 @@ namespace RevitMCP.UI
                 FontWeight = FontWeights.SemiBold,
                 Cursor = Cursors.Hand
             };
-            _yoloBtn.Checked += OnYoloToggled;
-            _yoloBtn.Unchecked += OnYoloToggled;
+            _yoloBtn.Click += OnYoloClicked;
             WpfGrid.SetColumn(_yoloBtn, 2);
             quickGrid.Children.Add(_yoloBtn);
 
@@ -510,7 +509,6 @@ namespace RevitMCP.UI
             var active = _settings.GetActiveProfile();
             int idx = _settings.Profiles.IndexOf(active);
             _profileQuickCombo.SelectedIndex = idx >= 0 ? idx : 0;
-            _yoloBtn.IsChecked = _settings.YoloMode;
             UpdateYoloButtonVisual(_settings.YoloMode);
             _suppressQuickCombo = false;
         }
@@ -557,10 +555,9 @@ namespace RevitMCP.UI
             catch { }
         }
 
-        private void OnYoloToggled(object sender, RoutedEventArgs e)
+        private void OnYoloClicked(object sender, RoutedEventArgs e)
         {
-            if (_suppressQuickCombo) return;
-            bool enabled = _yoloBtn.IsChecked == true;
+            bool enabled = !_settings.YoloMode;
             _settings.YoloMode = enabled;
             UpdateYoloButtonVisual(enabled);
             try { AgentSettingsStore.Save(_settings); } catch { }
@@ -571,9 +568,9 @@ namespace RevitMCP.UI
             if (enabled)
             {
                 _yoloBtn.Content = "⚡ YOLO: 開";
-                _yoloBtn.Background = CameraManagerTheme.Warning;
+                _yoloBtn.Background = CameraManagerTheme.Accent;
                 _yoloBtn.Foreground = CameraManagerTheme.WhiteText;
-                _yoloBtn.BorderBrush = CameraManagerTheme.Warning;
+                _yoloBtn.BorderBrush = CameraManagerTheme.Accent;
                 _yoloBtn.ToolTip = "YOLO 模式已開啟：所有 MCP 工具會直接自動執行，不再詢問";
             }
             else
@@ -1337,12 +1334,12 @@ namespace RevitMCP.UI
             double ratio = Math.Max(0.0, Math.Min(1.0, snap.Ratio));
             double pct = ratio * 100.0;
             string approx = snap.IsExactUsage ? "" : "~";
-            string limitPrefix = snap.IsEstimatedLimit ? "預設 " : "";
             string usedStr = $"{approx}{AgentProviderProfile.FormatTokens(snap.UsedTokens)}";
-            string limitStr = $"{limitPrefix}{AgentProviderProfile.FormatTokens(snap.ContextLimit)}";
+            string limitStr = AgentProviderProfile.FormatTokens(snap.ContextLimit);
+            string limitSource = snap.IsEstimatedLimit ? "（預設，可於設定手動指定）" : "";
 
             _contextUsageText.Text = $"{usedStr} / {limitStr}";
-            string tip = $"上下文用量：{usedStr} / {limitStr} ({pct:0.#}%)\n達 80% 時自動壓縮歷史對話";
+            string tip = $"上下文用量：{usedStr} / {limitStr}{limitSource} ({pct:0.#}%)\n達 80% 時自動壓縮歷史對話";
             _contextRingHost.ToolTip = tip;
             _contextUsageText.ToolTip = tip;
 

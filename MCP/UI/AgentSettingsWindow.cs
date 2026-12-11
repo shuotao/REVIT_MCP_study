@@ -9,6 +9,7 @@ using Microsoft.Win32;
 using RevitMCP.Agent;
 
 using WpfGrid = System.Windows.Controls.Grid;
+using WpfVisibility = System.Windows.Visibility;
 
 namespace RevitMCP.UI
 {
@@ -33,6 +34,8 @@ namespace RevitMCP.UI
         private readonly TextBlock _probeStatusText;
         private readonly ComboBox _modelCombo;
         private readonly TextBlock _modelContextText;
+        private readonly StackPanel _manualContextPanel;
+        private readonly TextBox _manualContextBox;
 
         private readonly TextBlock _mcpStatusText;
 
@@ -168,6 +171,23 @@ namespace RevitMCP.UI
                 Margin = new Thickness(0, -2, 0, 4)
             };
             providerStack.Children.Add(_modelContextText);
+
+            _manualContextBox = MakeTextBox();
+            _manualContextPanel = new StackPanel
+            {
+                Margin = new Thickness(0, 4, 0, 4),
+                Visibility = WpfVisibility.Collapsed
+            };
+            _manualContextPanel.Children.Add(new TextBlock
+            {
+                Text = "自訂上下文長度（端點未回報時可填，例：32768、64k、200k；留空預設 128k）",
+                FontSize = CameraManagerTheme.SecondaryFontSize,
+                Foreground = CameraManagerTheme.SecondaryText,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 3)
+            });
+            _manualContextPanel.Children.Add(_manualContextBox);
+            providerStack.Children.Add(_manualContextPanel);
 
             body.Children.Add(CameraManagerTheme.CardWrap(providerStack));
 
@@ -364,15 +384,23 @@ namespace RevitMCP.UI
 
             if (_fetchedModels.TryGetValue(modelId, out var info))
             {
-                if (_currentProfile != null)
+                if (info.ContextWindow.HasValue)
                 {
-                    _currentProfile.ContextWindow = info.ContextWindow;
-                    _currentProfile.MaxOutputTokens = info.MaxOutputTokens;
+                    if (_currentProfile != null)
+                    {
+                        _currentProfile.ContextWindow = info.ContextWindow;
+                        _currentProfile.MaxOutputTokens = info.MaxOutputTokens;
+                    }
+                    _modelContextText.Text = $"模型資訊：{info.SummaryLabel}";
+                    _modelContextText.Foreground = CameraManagerTheme.Accent;
+                    _manualContextPanel.Visibility = WpfVisibility.Collapsed;
                 }
-                _modelContextText.Text = $"模型資訊：{info.SummaryLabel}";
-                _modelContextText.Foreground = info.ContextWindow.HasValue
-                    ? CameraManagerTheme.Accent
-                    : CameraManagerTheme.SecondaryText;
+                else
+                {
+                    _modelContextText.Text = $"模型資訊：{info.SummaryLabel}（端點未回傳上下文長度，可在下方手動填寫）";
+                    _modelContextText.Foreground = CameraManagerTheme.SecondaryText;
+                    _manualContextPanel.Visibility = WpfVisibility.Visible;
+                }
             }
             else if (_currentProfile != null && string.Equals(_currentProfile.Model, modelId, StringComparison.OrdinalIgnoreCase) && _currentProfile.ContextWindow.HasValue)
             {
@@ -381,11 +409,13 @@ namespace RevitMCP.UI
                     : "";
                 _modelContextText.Text = $"模型資訊：上下文 {AgentProviderProfile.FormatTokens(_currentProfile.ContextWindow.Value)}{outStr}";
                 _modelContextText.Foreground = CameraManagerTheme.Accent;
+                _manualContextPanel.Visibility = WpfVisibility.Visible;
             }
             else
             {
-                _modelContextText.Text = "上下文資訊：點上方「測試連線並抓取模型」以查詢";
+                _modelContextText.Text = "上下文資訊：點上方「測試連線並抓取模型」查詢，或在下方手動填寫";
                 _modelContextText.Foreground = CameraManagerTheme.SecondaryText;
+                _manualContextPanel.Visibility = WpfVisibility.Visible;
             }
         }
 
@@ -420,6 +450,9 @@ namespace RevitMCP.UI
             _modelCombo.Items.Clear();
             _fetchedModels.Clear();
             _modelCombo.Text = profile.Model ?? "";
+            _manualContextBox.Text = profile.ContextWindow.HasValue
+                ? profile.ContextWindow.Value.ToString(CultureInfo.InvariantCulture)
+                : "";
             _tempBox.Text = profile.Temperature.ToString("0.##", CultureInfo.InvariantCulture);
             _maxTokensBox.Text = profile.MaxTokens.ToString(CultureInfo.InvariantCulture);
             _probeStatusText.Text = "填完端點與 Key 後點此抓取可用模型";
@@ -437,10 +470,15 @@ namespace RevitMCP.UI
             _currentProfile.Model = (_modelCombo.SelectedItem as string ?? _modelCombo.Text ?? "").Trim();
             _currentProfile.ApiKey = _apiKeyBox.Password ?? "";
 
-            if (_fetchedModels.TryGetValue(_currentProfile.Model, out var fetched))
+            if (_fetchedModels.TryGetValue(_currentProfile.Model, out var fetched) && fetched.ContextWindow.HasValue)
             {
                 _currentProfile.ContextWindow = fetched.ContextWindow;
                 _currentProfile.MaxOutputTokens = fetched.MaxOutputTokens;
+            }
+            else
+            {
+                int? manualCtx = ParseContextTokensInput(_manualContextBox.Text);
+                _currentProfile.ContextWindow = manualCtx;
             }
 
             if (double.TryParse(_tempBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double temp))
@@ -511,6 +549,31 @@ namespace RevitMCP.UI
             ResultSettings = _working;
             DialogResult = true;
             Close();
+        }
+
+        private static int? ParseContextTokensInput(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            string s = raw.Trim().Replace(",", "").Replace("_", "").ToLowerInvariant();
+            double multiplier = 1.0;
+            if (s.EndsWith("m", StringComparison.Ordinal))
+            {
+                multiplier = 1000000.0;
+                s = s.Substring(0, s.Length - 1).Trim();
+            }
+            else if (s.EndsWith("k", StringComparison.Ordinal))
+            {
+                multiplier = 1024.0;
+                s = s.Substring(0, s.Length - 1).Trim();
+            }
+
+            if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double num) && num > 0)
+            {
+                long val = (long)Math.Round(num * multiplier);
+                if (val >= 1024 && val <= int.MaxValue)
+                    return (int)val;
+            }
+            return null;
         }
 
         private static AgentSettings CloneSettings(AgentSettings src)
