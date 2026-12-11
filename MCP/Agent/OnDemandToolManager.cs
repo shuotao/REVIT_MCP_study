@@ -142,6 +142,7 @@ namespace RevitMCP.Agent
                 var namesToken = args["names"] as JArray;
                 var loaded = new List<string>();
                 var notFound = new List<string>();
+                var loadedSchemas = new JObject();
 
                 if (namesToken != null)
                 {
@@ -154,6 +155,12 @@ namespace RevitMCP.Agent
                         {
                             AddOrTouchLoaded(info.Name);
                             loaded.Add(info.Name);
+                            loadedSchemas[info.Name] = new JObject
+                            {
+                                ["description"] = string.IsNullOrWhiteSpace(info.Description) ? info.Title : info.Description,
+                                ["mode"] = info.AccessModeLabel,
+                                ["inputSchema"] = SanitizeSchema(info.InputSchema)
+                            };
                         }
                         else
                         {
@@ -168,6 +175,7 @@ namespace RevitMCP.Agent
                 {
                     ["loaded"] = new JArray(loaded),
                     ["notFound"] = new JArray(notFound),
+                    ["schemas"] = loadedSchemas,
                     ["activeLoadedCount"] = _loadedSet.Count,
                     ["maxLoadedTools"] = _maxLoadedTools,
                     ["activeTools"] = new JArray(_loadedOrder)
@@ -349,9 +357,31 @@ namespace RevitMCP.Agent
             if (copy["properties"] == null && string.Equals(copy["type"]?.Value<string>(), "object", StringComparison.OrdinalIgnoreCase))
                 copy["properties"] = new JObject();
 
-            // 移除部分 OpenAI-compatible 端點不接受的頂層 $schema
+            // 移除部分 OpenAI-compatible 端點不接受的頂層 $schema，並遞迴補齊缺 items 的 array 定義
             copy.Remove("$schema");
+            FixNestedSchemas(copy);
             return copy;
+        }
+
+        private static void FixNestedSchemas(JToken token)
+        {
+            if (token is JObject obj)
+            {
+                string type = obj["type"]?.Value<string>();
+                if (string.Equals(type, "array", StringComparison.OrdinalIgnoreCase) && obj["items"] == null)
+                {
+                    obj["items"] = new JObject { ["type"] = "string" };
+                }
+                foreach (var prop in obj.Properties())
+                {
+                    FixNestedSchemas(prop.Value);
+                }
+            }
+            else if (token is JArray arr)
+            {
+                foreach (var item in arr)
+                    FixNestedSchemas(item);
+            }
         }
 
         private static string Truncate(string text, int maxLen)

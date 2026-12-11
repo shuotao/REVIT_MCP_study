@@ -542,7 +542,6 @@ namespace RevitMCP.UI
                     text,
                     profile,
                     () => _settings.YoloMode,
-                    _settings.MaxSteps,
                     this,
                     _turnCts.Token);
             }

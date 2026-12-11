@@ -39,7 +39,6 @@ namespace RevitMCP.UI
         // 進階設定（預設收合）
         private readonly TextBox _tempBox;
         private readonly TextBox _maxTokensBox;
-        private readonly TextBox _maxStepsBox;
         private readonly TextBox _maxLoadedToolsBox;
         private readonly TextBox _nodePathBox;
         private readonly TextBox _mcpServerPathBox;
@@ -201,21 +200,9 @@ namespace RevitMCP.UI
             numGrid.Children.Add(maxTokField);
             advStack.Children.Add(numGrid);
 
-            var limitGrid = new WpfGrid { Margin = new Thickness(0, 0, 0, 4) };
-            limitGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            limitGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
-            limitGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            _maxStepsBox = MakeTextBox();
-            _maxStepsBox.Text = _working.MaxSteps.ToString(CultureInfo.InvariantCulture);
             _maxLoadedToolsBox = MakeTextBox();
             _maxLoadedToolsBox.Text = _working.MaxLoadedTools.ToString(CultureInfo.InvariantCulture);
-            var stepsField = MakeField("單輪最大步數 (1~50)", _maxStepsBox);
-            var toolsField = MakeField("隨需載入工具上限 (3~60)", _maxLoadedToolsBox);
-            WpfGrid.SetColumn(stepsField, 0);
-            WpfGrid.SetColumn(toolsField, 2);
-            limitGrid.Children.Add(stepsField);
-            limitGrid.Children.Add(toolsField);
-            advStack.Children.Add(limitGrid);
+            advStack.Children.Add(MakeField("隨需載入工具上限 (3~60)", _maxLoadedToolsBox));
 
             _nodePathBox = MakeTextBox();
             _nodePathBox.Text = _working.NodePath ?? "node";
@@ -488,8 +475,6 @@ namespace RevitMCP.UI
             _working.NodePath = string.IsNullOrWhiteSpace(_nodePathBox.Text) ? "node" : _nodePathBox.Text.Trim();
             _working.McpServerPath = _mcpServerPathBox.Text?.Trim() ?? "";
 
-            if (int.TryParse(_maxStepsBox.Text, out int steps))
-                _working.MaxSteps = Math.Max(1, Math.Min(50, steps));
             if (int.TryParse(_maxLoadedToolsBox.Text, out int maxTools))
                 _working.MaxLoadedTools = Math.Max(3, Math.Min(60, maxTools));
 
@@ -506,7 +491,6 @@ namespace RevitMCP.UI
                 NodePath = src?.NodePath ?? "node",
                 McpServerPath = src?.McpServerPath ?? "",
                 YoloMode = src?.YoloMode ?? false,
-                MaxSteps = src?.MaxSteps ?? 15,
                 MaxLoadedTools = src?.MaxLoadedTools ?? 20,
                 Profiles = new List<AgentProviderProfile>()
             };

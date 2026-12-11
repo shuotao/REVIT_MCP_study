@@ -82,8 +82,6 @@ namespace RevitMCP.Agent
         /// <summary>YOLO 模式：開啟時所有 MCP 工具自動執行；關閉時所有 MCP 工具一律詢問確認。</summary>
         public bool YoloMode { get; set; } = false;
 
-        public int MaxSteps { get; set; } = 15;
-
         public int MaxLoadedTools { get; set; } = 20;
 
         public AgentProviderProfile GetActiveProfile()
@@ -112,8 +110,6 @@ namespace RevitMCP.Agent
 
             if (string.IsNullOrWhiteSpace(ActiveProfileName))
                 ActiveProfileName = Profiles[0].Name;
-            if (MaxSteps < 1 || MaxSteps > 50)
-                MaxSteps = 15;
             if (MaxLoadedTools < 3 || MaxLoadedTools > 60)
                 MaxLoadedTools = 20;
             if (string.IsNullOrWhiteSpace(NodePath))

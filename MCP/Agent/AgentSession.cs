@@ -119,7 +119,6 @@ namespace RevitMCP.Agent
             string userMessage,
             AgentProviderProfile profile,
             Func<bool> isYoloEnabled,
-            int maxSteps,
             IAgentUiCallbacks ui,
             CancellationToken ct)
         {
@@ -133,8 +132,7 @@ namespace RevitMCP.Agent
 
             ui.OnContextUsageChanged(GetContextUsage(profile));
 
-            int steps = Math.Max(1, maxSteps);
-            for (int step = 0; step < steps; step++)
+            while (true)
             {
                 ct.ThrowIfCancellationRequested();
 
@@ -217,7 +215,7 @@ namespace RevitMCP.Agent
                 {
                     ct.ThrowIfCancellationRequested();
 
-                    JObject parsedArgs = TryParseArgs(tc.ArgumentsJson);
+                    bool argsValid = TryParseArgs(tc.ArgumentsJson, out JObject parsedArgs, out string parseError);
                     bool isMeta = _toolManager.IsMetaTool(tc.Name);
                     _toolManager.TryGetTool(tc.Name, out var toolInfo);
 
@@ -228,7 +226,16 @@ namespace RevitMCP.Agent
 
                     try
                     {
-                        if (isMeta)
+                        if (!argsValid)
+                        {
+                            isError = true;
+                            toolOutput = new JObject
+                            {
+                                ["error"] = $"工具參數 JSON 格式無效：{parseError}。請檢查參數格式後重試。",
+                                ["rawArguments"] = tc.ArgumentsJson ?? ""
+                            }.ToString(Formatting.Indented);
+                        }
+                        else if (isMeta)
                         {
                             toolOutput = _toolManager.ExecuteMetaTool(tc.Name, parsedArgs);
                             ui.OnToolsCountChanged(_toolManager.LoadedToolCount, _toolManager.TotalToolCount);
@@ -280,11 +287,6 @@ namespace RevitMCP.Agent
                     ui.OnContextUsageChanged(GetContextUsage(profile));
                 }
             }
-
-            // 達到最大步數上限
-            ui.OnAssistantTurnStart();
-            ui.OnAssistantTextDelta($"（已達單次對話最大工具呼叫步數上限 {steps} 步，請輸入指令繼續。）");
-            ui.OnAssistantTurnEnd();
         }
 
         private async Task<bool> CompactCoreAsync(
@@ -448,16 +450,24 @@ namespace RevitMCP.Agent
             return (int)Math.Ceiling(tokens);
         }
 
-        private static JObject TryParseArgs(string json)
+        private static bool TryParseArgs(string json, out JObject parsed, out string error)
         {
-            if (string.IsNullOrWhiteSpace(json)) return new JObject();
+            error = null;
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                parsed = new JObject();
+                return true;
+            }
             try
             {
-                return JObject.Parse(json);
+                parsed = JObject.Parse(json);
+                return true;
             }
-            catch
+            catch (Exception ex)
             {
-                return new JObject();
+                parsed = new JObject();
+                error = ex.Message;
+                return false;
             }
         }
 
