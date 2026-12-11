@@ -264,3 +264,15 @@ metadata:
 - **規則**：用 `ViewSection.CreateSection(doc, typeId, box)` 建剖面後，**必須讀回 `CropBox.Transform.BasisX` 並確認「意圖剖切面（意圖框 Max.Z 面）」落在實際剖切面（實際 Max.Z）上**。只比對 8 個角點的世界範圍不夠——剖面整個繞鉛直軸轉 180° 時，框佔的空間一模一樣，範圍偏差是 0 mm，但剖切面跑到了遠裁剪面、看的方向也反了。
 - **避坑經驗**：2026-09-27 相機管理面板的 Key Plan：意圖是「剖切面通過相機、往前看 60 m」，讀回卻是 BasisX＝−意圖軸、剖切面在 60 m 外回頭看相機。範圍後檢一直報 0 mm，所以好幾輪都去修「平面看不到剖面線」的表面原因（比例門檻、篩選器、線型、裁剪框），真正原因是方向。最後靠兩個證據定案：用讀回的 Transform 把眼睛換算成剖面座標，得到 Z＝−60000（等於遠裁剪）；截剖面圖發現整棟建築只有投影線、沒有被剖到。實測室外（沿視線）和室內（對齊房間長邊）兩台相機，`CreateSection` 都建成反方向；改用「同一實體框、座標系轉 180°」重新請求後才正確。
 - **實踐**：(a) 幾何後檢要涵蓋**範圍＋方向＋關鍵面位置**三件事，缺一就可能出現「數字全綠、圖是錯的」；(b) 參數 `Set()` 回傳 true 也要讀回——本案「在比例粗於…時隱藏」遇到不在下拉選項內的值，Set 回 true 但讀回 −1（同 L-031 的哲學）；(c) 「看不到」類問題先截圖＋用讀回座標算關鍵點落在哪，再去調表現法。
+
+## [L-034] AutoCAD 轉 TrueType 字體匯入 Revit 時，未清除大字體（BigFont）會導致 Revit 靜默刪除整批文字
+
+- **規則**：將 AutoCAD 圖檔文字型式（`STYLE`）的字體（DXF Group Code `3`）改成 TrueType 字體（如 `msjh.ttc`）以改善 Revit 匯入相容性時，**必須同步將大字體（BigFont, Group Code `4`）強制設為空字串 `""`**，並將寬度係數（Group Code `41`）重設為 `1.0`。
+- **避坑經驗**：建築事務所舊 CAD 圖面常混用 SHX + BigFont（如 `chineset.shx`）。若只修改 Group Code `3` 換成 TrueType 字體而殘留 Group Code `4` 的 BigFont 設定，AutoCAD 端看似正常，但匯入 Revit 後 Revit 會判定該字型定義損壞，**不報錯就直接靜默丟棄整批採用該字型的文字**，造成詳圖文字憑空消失。
+- **實踐**：(a) 所有 AutoCAD 前處理 LISP/腳本修改 `STYLE` 時，把 `(cons 3 "msjh.ttc")`、`(cons 4 "")`、`(cons 41 1.0)` 綁成原子動作，缺一不可；(b) 詳圖匯入完成後抽查中文字元與標點換行（完整步驟見 `domain/cad-detail-purify-and-layout.md`）。
+
+## [L-035] Revit API 更改視圖比例後未立即 `doc.Regenerate()`，`Viewport.SetBoxCenter()` 會依舊比例把視埠推飛
+
+- **規則**：在自動匯入 CAD 詳圖並排版上圖紙的流程中，修改 `view.Scale = newScale` 之後、呼叫 `viewport.SetBoxCenter(targetCenter)` 之前，**必須明確呼叫一次 `doc.Regenerate()`**；同樣地，匯入 CAD 建立視埠後要讀取 `cad.get_BoundingBox(view)` 前也必須先 `doc.Regenerate()`。
+- **避坑經驗**：修改 `view.Scale` 後若未重建幾何就直接呼叫 `SetBoxCenter()`，Revit 內部仍沿用修改前的舊比例外框去反推平移向量，導致視埠在最終畫面中被推離圖框中心甚至飛到圖紙外，且 API 本身不會拋任何例外。
+- **實踐**：(a) 將「改比例 → `doc.Regenerate()` → `SetBoxCenter()`」寫成固定順序；(b) 需要切為「無標題」視埠時，使用 `viewport.GetValidTypes()` 搭配去空白小寫比對，避免 `FilteredElementCollector` 抓錯 Viewport Type（詳見 `domain/cad-detail-purify-and-layout.md`）。
