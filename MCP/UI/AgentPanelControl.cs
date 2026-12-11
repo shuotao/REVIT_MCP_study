@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using RevitMCP.Agent;
@@ -41,7 +44,10 @@ namespace RevitMCP.UI
         private CancellationTokenSource _turnCts;
         private bool _isRunning;
         private bool _isConnecting;
-        private TextBox _currentAssistantBox;
+        private FlowDocumentScrollViewer _currentAssistantViewer;
+        private StringBuilder _currentAssistantMarkdown;
+        private DateTime _lastMarkdownRenderUtc = DateTime.MinValue;
+        private ToolGroupRefs _activeToolGroup;
         private readonly Dictionary<string, ToolCardRefs> _toolCards = new Dictionary<string, ToolCardRefs>();
 
         // UI 控制項
@@ -53,6 +59,9 @@ namespace RevitMCP.UI
         private readonly ScrollViewer _chatScroll;
         private readonly StackPanel _chatStack;
         private readonly TextBlock _toolsBadge;
+        private readonly TextBlock _contextUsageText;
+        private readonly ProgressBar _contextProgressBar;
+        private readonly Button _compactBtn;
         private readonly TextBox _inputBox;
         private readonly Button _sendBtn;
         private bool _suppressQuickCombo;
@@ -185,12 +194,50 @@ namespace RevitMCP.UI
 
             _toolsBadge = new TextBlock
             {
-                Text = "隨需工具：0 / 0（請先點擊「連線 MCP」）",
+                Text = "隨需工具：0 / 0",
                 FontSize = CameraManagerTheme.SecondaryFontSize,
                 Foreground = CameraManagerTheme.SecondaryText,
-                Margin = new Thickness(0, 0, 0, 4)
+                Margin = new Thickness(0, 0, 0, 3)
             };
             inputStack.Children.Add(_toolsBadge);
+
+            // 上下文用量 + 手動壓縮按鈕 + 進度條
+            var ctxRow = new DockPanel
+            {
+                Margin = new Thickness(0, 0, 0, 3),
+                Background = CameraManagerTheme.Surface
+            };
+            _compactBtn = MakeSmallButton("壓縮", false);
+            _compactBtn.Height = 20;
+            _compactBtn.FontSize = 10.5;
+            _compactBtn.Padding = new Thickness(7, 0, 7, 0);
+            _compactBtn.ToolTip = "手動壓縮先前對話歷史以釋放上下文（達 80% 時亦會自動壓縮）";
+            _compactBtn.Click += OnManualCompactClick;
+            DockPanel.SetDock(_compactBtn, Dock.Right);
+            ctxRow.Children.Add(_compactBtn);
+
+            _contextUsageText = new TextBlock
+            {
+                Text = "上下文：0 / 128k (0%)",
+                FontSize = CameraManagerTheme.SecondaryFontSize,
+                Foreground = CameraManagerTheme.SecondaryText,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            ctxRow.Children.Add(_contextUsageText);
+            inputStack.Children.Add(ctxRow);
+
+            _contextProgressBar = new ProgressBar
+            {
+                Height = 4,
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0,
+                Foreground = CameraManagerTheme.Accent,
+                Background = CameraManagerTheme.GridDivider,
+                BorderThickness = new Thickness(0),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            inputStack.Children.Add(_contextProgressBar);
 
             var inputRow = new DockPanel { Background = CameraManagerTheme.Surface };
             _sendBtn = MakeSmallButton("送出", true);
@@ -238,6 +285,7 @@ namespace RevitMCP.UI
             Content = root;
 
             RefreshQuickCombos();
+            UpdateContextUsageDisplay(_session.GetContextUsage(_settings.GetActiveProfile()));
         }
 
         /// <summary>
@@ -280,6 +328,7 @@ namespace RevitMCP.UI
             {
                 _settings.ActiveProfileName = p.Name;
                 try { AgentSettingsStore.Save(_settings); } catch { }
+                UpdateContextUsageDisplay(_session.GetContextUsage(p));
             }
         }
 
@@ -389,6 +438,7 @@ namespace RevitMCP.UI
                 _toolManager.SetMaxLoadedTools(_settings.MaxLoadedTools);
                 RefreshQuickCombos();
                 UpdateToolsBadge(_toolManager.LoadedToolCount, _toolManager.TotalToolCount);
+                UpdateContextUsageDisplay(_session.GetContextUsage(_settings.GetActiveProfile()));
             }
         }
 
@@ -400,9 +450,45 @@ namespace RevitMCP.UI
             }
             _session.Reset();
             _toolCards.Clear();
+            _activeToolGroup = null;
             _chatStack.Children.Clear();
             UpdateToolsBadge(0, _toolManager.TotalToolCount);
-            AddSystemNotice("已開啟新對話，已載入的工具清單已重置。");
+            UpdateContextUsageDisplay(_session.GetContextUsage(_settings.GetActiveProfile()));
+            AddSystemNotice("已開啟新對話，已載入的工具清單與上下文已重置。");
+        }
+
+        private async void OnManualCompactClick(object sender, RoutedEventArgs e)
+        {
+            if (_isRunning) return;
+            var profile = _settings.GetActiveProfile();
+            if (!profile.IsConfigured)
+            {
+                AddSystemNotice("尚未設定 API 端點與模型，無法執行摘要壓縮。", isError: true);
+                return;
+            }
+            if (_session.MessageCount <= 3)
+            {
+                AddSystemNotice("目前對話內容尚少，暫無需壓縮。");
+                return;
+            }
+
+            _compactBtn.IsEnabled = false;
+            _compactBtn.Content = "壓縮中…";
+            try
+            {
+                bool compacted = await _session.CompactManualAsync(profile, this, CancellationToken.None);
+                if (!compacted)
+                    AddSystemNotice("目前沒有可壓縮的歷史對話。");
+            }
+            catch (Exception ex)
+            {
+                AddSystemNotice($"壓縮失敗：{ex.Message}", isError: true);
+            }
+            finally
+            {
+                _compactBtn.Content = "壓縮";
+                _compactBtn.IsEnabled = true;
+            }
         }
 
         private void OnInputPreviewKeyDown(object sender, KeyEventArgs e)
@@ -440,6 +526,7 @@ namespace RevitMCP.UI
             }
 
             _inputBox.Text = "";
+            _activeToolGroup = null;
             AddUserBubble(text);
 
             _isRunning = true;
@@ -485,17 +572,23 @@ namespace RevitMCP.UI
         {
             Dispatcher.Invoke(() =>
             {
-                var box = new TextBox
+                _activeToolGroup = null;
+                _currentAssistantMarkdown = new StringBuilder();
+                _lastMarkdownRenderUtc = DateTime.MinValue;
+
+                var viewer = new FlowDocumentScrollViewer
                 {
-                    Text = "",
-                    IsReadOnly = true,
-                    TextWrapping = TextWrapping.Wrap,
-                    BorderThickness = new Thickness(0),
+                    Document = MarkdownFlowRenderer.Render(""),
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    IsToolBarVisible = false,
                     Background = CameraManagerTheme.Surface,
-                    Foreground = CameraManagerTheme.Text,
-                    FontFamily = CameraManagerTheme.UiFont,
-                    FontSize = CameraManagerTheme.BodyFontSize
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(0)
                 };
+                // 把滾輪事件往上冒泡給外層聊天室 ScrollViewer
+                viewer.PreviewMouseWheel += OnInnerPreviewMouseWheel;
+
                 var border = new Border
                 {
                     Background = CameraManagerTheme.Surface,
@@ -503,10 +596,10 @@ namespace RevitMCP.UI
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(8),
                     Padding = new Thickness(10, 8, 10, 8),
-                    Margin = new Thickness(0, 0, 24, 8),
-                    Child = box
+                    Margin = new Thickness(0, 0, 18, 8),
+                    Child = viewer
                 };
-                _currentAssistantBox = box;
+                _currentAssistantViewer = viewer;
                 _chatStack.Children.Add(border);
                 ScrollToBottom();
             });
@@ -516,10 +609,16 @@ namespace RevitMCP.UI
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (_currentAssistantBox != null)
+                if (_currentAssistantViewer != null && _currentAssistantMarkdown != null)
                 {
-                    _currentAssistantBox.AppendText(delta);
-                    ScrollToBottom();
+                    _currentAssistantMarkdown.Append(delta);
+                    var now = DateTime.UtcNow;
+                    if ((now - _lastMarkdownRenderUtc).TotalMilliseconds >= 90)
+                    {
+                        _lastMarkdownRenderUtc = now;
+                        _currentAssistantViewer.Document = MarkdownFlowRenderer.Render(_currentAssistantMarkdown.ToString());
+                        ScrollToBottom();
+                    }
                 }
             }));
         }
@@ -528,7 +627,12 @@ namespace RevitMCP.UI
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                _currentAssistantBox = null;
+                if (_currentAssistantViewer != null && _currentAssistantMarkdown != null)
+                {
+                    _currentAssistantViewer.Document = MarkdownFlowRenderer.Render(_currentAssistantMarkdown.ToString());
+                }
+                _currentAssistantViewer = null;
+                _currentAssistantMarkdown = null;
                 ScrollToBottom();
             }));
         }
@@ -537,12 +641,58 @@ namespace RevitMCP.UI
         {
             Dispatcher.Invoke(() =>
             {
+                if (_activeToolGroup == null)
+                {
+                    var groupHeader = new TextBlock
+                    {
+                        Text = $"⏳ 使用 {toolName} ×1",
+                        FontSize = 11.5,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = CameraManagerTheme.Text,
+                        TextWrapping = TextWrapping.Wrap
+                    };
+
+                    var itemsStack = new StackPanel
+                    {
+                        Background = ToolCardBg,
+                        Margin = new Thickness(4, 4, 0, 2)
+                    };
+
+                    var groupExpander = new Expander
+                    {
+                        Header = groupHeader,
+                        Content = itemsStack,
+                        IsExpanded = false,
+                        Background = ToolCardBg,
+                        Padding = new Thickness(4)
+                    };
+
+                    var groupBorder = new Border
+                    {
+                        Background = ToolCardBg,
+                        BorderBrush = CameraManagerTheme.BorderBrush,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(6, 4, 6, 4),
+                        Margin = new Thickness(0, 0, 12, 8),
+                        Child = groupExpander
+                    };
+
+                    _activeToolGroup = new ToolGroupRefs
+                    {
+                        Header = groupHeader,
+                        ItemsStack = itemsStack,
+                        Container = groupBorder
+                    };
+                    _chatStack.Children.Add(groupBorder);
+                }
+
                 string tag = isMetaTool ? "索引" : (toolInfo?.AccessModeLabel ?? "mcp");
-                var headerText = new TextBlock
+                var itemHeader = new TextBlock
                 {
                     Text = $"⏳ [{tag}] {toolName}",
-                    FontSize = 11.5,
-                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 11,
+                    FontWeight = FontWeights.Medium,
                     Foreground = CameraManagerTheme.Text
                 };
 
@@ -552,44 +702,40 @@ namespace RevitMCP.UI
                     IsReadOnly = true,
                     TextWrapping = TextWrapping.Wrap,
                     BorderThickness = new Thickness(0),
-                    Background = ToolCardBg,
+                    Background = CameraManagerTheme.Surface,
                     Foreground = CameraManagerTheme.SecondaryText,
                     FontFamily = new FontFamily("Consolas, Microsoft JhengHei UI"),
-                    FontSize = 11,
-                    MaxHeight = 220,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+                    FontSize = 10.8,
+                    MaxHeight = 200,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    Padding = new Thickness(6, 4, 6, 4)
                 };
 
-                var expander = new Expander
+                var itemExpander = new Expander
                 {
-                    Header = headerText,
+                    Header = itemHeader,
                     Content = bodyBox,
                     IsExpanded = false,
                     Background = ToolCardBg,
-                    Padding = new Thickness(4)
+                    Margin = new Thickness(0, 2, 0, 2)
                 };
 
-                var border = new Border
+                var cardRef = new ToolCardRefs
                 {
-                    Background = ToolCardBg,
-                    BorderBrush = CameraManagerTheme.BorderBrush,
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(6, 4, 6, 4),
-                    Margin = new Thickness(0, 0, 12, 6),
-                    Child = expander
-                };
-
-                _toolCards[callId] = new ToolCardRefs
-                {
-                    Header = headerText,
+                    Group = _activeToolGroup,
+                    ToolName = toolName,
+                    Header = itemHeader,
                     Body = bodyBox,
-                    Container = border,
                     Tag = tag,
-                    ArgsPretty = PrettyJson(argumentsJson)
+                    ArgsPretty = PrettyJson(argumentsJson),
+                    IsCompleted = false,
+                    IsError = false
                 };
 
-                _chatStack.Children.Add(border);
+                _activeToolGroup.Items.Add(cardRef);
+                _activeToolGroup.ItemsStack.Children.Add(itemExpander);
+                _toolCards[callId] = cardRef;
+                UpdateToolGroupHeader(_activeToolGroup);
                 ScrollToBottom();
             });
         }
@@ -600,19 +746,82 @@ namespace RevitMCP.UI
             {
                 if (_toolCards.TryGetValue(callId, out var card))
                 {
+                    card.IsCompleted = true;
+                    card.IsError = isError;
                     card.Header.Text = $"{(isError ? "✖" : "✔")} [{card.Tag}] {toolName}";
                     card.Header.Foreground = isError ? CameraManagerTheme.Error : CameraManagerTheme.Ok;
-                    if (isError)
-                        card.Container.Background = ErrCardBg;
 
                     string displayResult = resultText ?? "";
                     if (displayResult.Length > 4000)
                         displayResult = displayResult.Substring(0, 4000) + "\n…（已截斷顯示）";
 
                     card.Body.Text = $"參數：\n{card.ArgsPretty}\n\n結果：\n{displayResult}";
+                    UpdateToolGroupHeader(card.Group);
                     ScrollToBottom();
                 }
             }));
+        }
+
+        private static void UpdateToolGroupHeader(ToolGroupRefs group)
+        {
+            if (group == null || group.Items.Count == 0) return;
+
+            int total = group.Items.Count;
+            bool anyPending = group.Items.Any(i => !i.IsCompleted);
+            bool anyError = group.Items.Any(i => i.IsError);
+
+            string icon = anyPending ? "⏳" : (anyError ? "⚠" : "✔");
+
+            // 統計各工具出現次數（依首次出現順序）
+            var counts = new List<KeyValuePair<string, int>>();
+            var indexMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in group.Items)
+            {
+                if (indexMap.TryGetValue(item.ToolName, out int idx))
+                {
+                    counts[idx] = new KeyValuePair<string, int>(counts[idx].Key, counts[idx].Value + 1);
+                }
+                else
+                {
+                    indexMap[item.ToolName] = counts.Count;
+                    counts.Add(new KeyValuePair<string, int>(item.ToolName, 1));
+                }
+            }
+
+            string summary;
+            if (counts.Count == 1)
+            {
+                summary = $"使用 {counts[0].Key} 工具 ×{total}";
+            }
+            else if (counts.Count <= 3)
+            {
+                string parts = string.Join("、", counts.Select(kv => kv.Value > 1 ? $"{kv.Key} ×{kv.Value}" : kv.Key));
+                summary = $"使用 {parts}（共 ×{total}）";
+            }
+            else
+            {
+                string firstTwo = $"{counts[0].Key}、{counts[1].Key}";
+                summary = $"使用 {firstTwo} 等 {counts.Count} 種工具 ×{total}";
+            }
+
+            group.Header.Text = $"{icon} {summary}";
+            group.Header.Foreground = anyPending
+                ? CameraManagerTheme.Text
+                : (anyError ? CameraManagerTheme.Error : CameraManagerTheme.Ok);
+            if (!anyPending && anyError)
+                group.Container.Background = ErrCardBg;
+        }
+
+        private void OnInnerPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (e.Handled) return;
+            e.Handled = true;
+            var evt = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+            {
+                RoutedEvent = UIElement.MouseWheelEvent,
+                Source = sender
+            };
+            _chatScroll.RaiseEvent(evt);
         }
 
         public Task<bool> RequestToolApprovalAsync(string toolName, string argumentsJson, McpToolInfo toolInfo, CancellationToken ct)
@@ -711,6 +920,47 @@ namespace RevitMCP.UI
         public void OnToolsCountChanged(int loadedCount, int totalCount)
         {
             Dispatcher.BeginInvoke(new Action(() => UpdateToolsBadge(loadedCount, totalCount)));
+        }
+
+        public void OnContextUsageChanged(ContextUsageSnapshot snapshot)
+        {
+            Dispatcher.BeginInvoke(new Action(() => UpdateContextUsageDisplay(snapshot)));
+        }
+
+        public void OnContextCompacted(int beforeTokens, int afterTokens, bool isAuto)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                string mode = isAuto ? "已達門檻自動壓縮上下文" : "已手動壓縮上下文";
+                AddSystemNotice($"🗜 {mode}：{AgentProviderProfile.FormatTokens(beforeTokens)} → {AgentProviderProfile.FormatTokens(afterTokens)} tokens");
+            }));
+        }
+
+        private void UpdateContextUsageDisplay(ContextUsageSnapshot snap)
+        {
+            if (snap == null) return;
+            double pct = Math.Min(100.0, snap.Ratio * 100.0);
+            string approx = snap.IsExactUsage ? "" : "~";
+            string limitPrefix = snap.IsEstimatedLimit ? "預設 " : "";
+            _contextUsageText.Text =
+                $"上下文：{approx}{AgentProviderProfile.FormatTokens(snap.UsedTokens)} / {limitPrefix}{AgentProviderProfile.FormatTokens(snap.ContextLimit)} ({pct:0.#}%)";
+            _contextProgressBar.Value = pct;
+
+            if (snap.Ratio >= AgentSession.AutoCompactThreshold)
+            {
+                _contextProgressBar.Foreground = CameraManagerTheme.Error;
+                _contextUsageText.Foreground = CameraManagerTheme.Error;
+            }
+            else if (snap.Ratio >= 0.65)
+            {
+                _contextProgressBar.Foreground = CameraManagerTheme.Warning;
+                _contextUsageText.Foreground = CameraManagerTheme.Warning;
+            }
+            else
+            {
+                _contextProgressBar.Foreground = CameraManagerTheme.Accent;
+                _contextUsageText.Foreground = CameraManagerTheme.SecondaryText;
+            }
         }
 
         // ── UI Helpers ──
@@ -817,13 +1067,24 @@ namespace RevitMCP.UI
             return b;
         }
 
-        private class ToolCardRefs
+        private class ToolGroupRefs
         {
             public TextBlock Header;
-            public TextBox Body;
+            public StackPanel ItemsStack;
             public Border Container;
+            public List<ToolCardRefs> Items { get; } = new List<ToolCardRefs>();
+        }
+
+        private class ToolCardRefs
+        {
+            public ToolGroupRefs Group;
+            public string ToolName;
+            public TextBlock Header;
+            public TextBox Body;
             public string Tag;
             public string ArgsPretty;
+            public bool IsCompleted;
+            public bool IsError;
         }
     }
 }

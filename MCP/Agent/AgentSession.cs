@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -7,6 +9,15 @@ using Newtonsoft.Json.Linq;
 
 namespace RevitMCP.Agent
 {
+    public class ContextUsageSnapshot
+    {
+        public int UsedTokens { get; set; }
+        public int ContextLimit { get; set; }
+        public bool IsEstimatedLimit { get; set; }
+        public bool IsExactUsage { get; set; }
+        public double Ratio => ContextLimit > 0 ? (double)UsedTokens / ContextLimit : 0;
+    }
+
     public interface IAgentUiCallbacks
     {
         void OnAssistantTurnStart();
@@ -16,19 +27,27 @@ namespace RevitMCP.Agent
         void OnToolCallCompleted(string callId, string toolName, string resultText, bool isError);
         Task<bool> RequestToolApprovalAsync(string toolName, string argumentsJson, McpToolInfo toolInfo, CancellationToken ct);
         void OnToolsCountChanged(int loadedCount, int totalCount);
+        void OnContextUsageChanged(ContextUsageSnapshot snapshot);
+        void OnContextCompacted(int beforeTokens, int afterTokens, bool isAuto);
     }
 
     /// <summary>
-    /// 管理單一對話工作階段的訊息歷史與多輪 Tool Calling 迴圈。
+    /// 管理單一對話工作階段的訊息歷史、上下文 Token 統計、自動／手動壓縮與多輪 Tool Calling 迴圈。
     /// </summary>
     public class AgentSession
     {
         private const int MaxToolResultChars = 24000;
+        public const int DefaultContextWindow = 128000;
+        public const double AutoCompactThreshold = 0.80;
 
         private readonly McpStdioClient _mcpClient;
         private readonly OnDemandToolManager _toolManager;
         private readonly OpenAiCompatClient _llmClient;
         private readonly List<JObject> _messages = new List<JObject>();
+
+        // 記錄最近一次 API 回傳的實際 token 數與當時訊息數，後續新增訊息用估算補差值
+        private int? _lastApiTotalTokens;
+        private int _lastApiMessageCount;
 
         public AgentSession(McpStdioClient mcpClient, OnDemandToolManager toolManager, OpenAiCompatClient llmClient)
         {
@@ -38,15 +57,62 @@ namespace RevitMCP.Agent
             Reset();
         }
 
+        public int MessageCount => _messages.Count;
+
         public void Reset()
         {
             _messages.Clear();
             _toolManager.ClearLoadedTools();
+            _lastApiTotalTokens = null;
+            _lastApiMessageCount = 0;
             _messages.Add(new JObject
             {
                 ["role"] = "system",
                 ["content"] = BuildSystemPrompt()
             });
+        }
+
+        public ContextUsageSnapshot GetContextUsage(AgentProviderProfile profile)
+        {
+            int limit = (profile?.ContextWindow.HasValue == true && profile.ContextWindow.Value > 0)
+                ? profile.ContextWindow.Value
+                : DefaultContextWindow;
+            bool isEstLimit = !(profile?.ContextWindow.HasValue == true && profile.ContextWindow.Value > 0);
+
+            int used;
+            bool isExact;
+            if (_lastApiTotalTokens.HasValue && _lastApiMessageCount <= _messages.Count)
+            {
+                int deltaEst = 0;
+                for (int i = _lastApiMessageCount; i < _messages.Count; i++)
+                    deltaEst += EstimateMessageTokens(_messages[i]);
+                used = _lastApiTotalTokens.Value + deltaEst;
+                isExact = (deltaEst == 0);
+            }
+            else
+            {
+                used = EstimateTotalTokens(_messages, _toolManager.GetActiveOpenAiTools());
+                isExact = false;
+            }
+
+            return new ContextUsageSnapshot
+            {
+                UsedTokens = used,
+                ContextLimit = limit,
+                IsEstimatedLimit = isEstLimit,
+                IsExactUsage = isExact
+            };
+        }
+
+        public async Task<bool> CompactManualAsync(
+            AgentProviderProfile profile,
+            IAgentUiCallbacks ui,
+            CancellationToken ct)
+        {
+            if (_messages.Count <= 3)
+                return false;
+
+            return await CompactCoreAsync(profile, ui, isAuto: false, ct).ConfigureAwait(false);
         }
 
         public async Task RunUserTurnAsync(
@@ -65,10 +131,19 @@ namespace RevitMCP.Agent
                 ["content"] = userMessage
             });
 
+            ui.OnContextUsageChanged(GetContextUsage(profile));
+
             int steps = Math.Max(1, maxSteps);
             for (int step = 0; step < steps; step++)
             {
                 ct.ThrowIfCancellationRequested();
+
+                // 檢查是否達自動壓縮門檻 (80%)
+                var preSnap = GetContextUsage(profile);
+                if (preSnap.Ratio >= AutoCompactThreshold && _messages.Count >= 5)
+                {
+                    await CompactCoreAsync(profile, ui, isAuto: true, ct).ConfigureAwait(false);
+                }
 
                 JArray activeTools = _toolManager.GetActiveOpenAiTools();
                 ui.OnToolsCountChanged(_toolManager.LoadedToolCount, _toolManager.TotalToolCount);
@@ -119,6 +194,19 @@ namespace RevitMCP.Agent
                 }
 
                 _messages.Add(assistantMsg);
+
+                // 更新實際 API token 用量
+                if (turn.TotalTokens.HasValue)
+                {
+                    _lastApiTotalTokens = turn.TotalTokens.Value;
+                    _lastApiMessageCount = _messages.Count;
+                }
+                else if (turn.PromptTokens.HasValue)
+                {
+                    _lastApiTotalTokens = turn.PromptTokens.Value + (turn.CompletionTokens ?? EstimateMessageTokens(assistantMsg));
+                    _lastApiMessageCount = _messages.Count;
+                }
+                ui.OnContextUsageChanged(GetContextUsage(profile));
 
                 // 沒有任何工具呼叫 → 對話完成
                 if (turn.ToolCalls.Count == 0)
@@ -189,6 +277,7 @@ namespace RevitMCP.Agent
 
                     ui.OnToolCallCompleted(tc.Id, tc.Name, toolOutput, isError);
                     AppendToolMessage(tc.Id, toolOutput);
+                    ui.OnContextUsageChanged(GetContextUsage(profile));
                 }
             }
 
@@ -196,6 +285,129 @@ namespace RevitMCP.Agent
             ui.OnAssistantTurnStart();
             ui.OnAssistantTextDelta($"（已達單次對話最大工具呼叫步數上限 {steps} 步，請輸入指令繼續。）");
             ui.OnAssistantTurnEnd();
+        }
+
+        private async Task<bool> CompactCoreAsync(
+            AgentProviderProfile profile,
+            IAgentUiCallbacks ui,
+            bool isAuto,
+            CancellationToken ct)
+        {
+            if (_messages.Count <= 3) return false;
+
+            int beforeTokens = GetContextUsage(profile).UsedTokens;
+            JObject systemMsg = _messages[0];
+
+            // 找到保留尾端的起點：從最後一則 user 訊息開始保留（避免把 assistant.tool_calls 與 tool 結果拆散）
+            int tailStart = -1;
+            for (int i = _messages.Count - 1; i >= 1; i--)
+            {
+                if (string.Equals(_messages[i]["role"]?.Value<string>(), "user", StringComparison.OrdinalIgnoreCase))
+                {
+                    tailStart = i;
+                    break;
+                }
+            }
+
+            if (tailStart <= 1)
+            {
+                // 沒有足夠的歷史可壓縮
+                return false;
+            }
+
+            var toSummarize = _messages.GetRange(1, tailStart - 1);
+            var tailMessages = _messages.GetRange(tailStart, _messages.Count - tailStart);
+
+            string transcript = BuildCompactionTranscript(toSummarize);
+            string summaryText;
+
+            try
+            {
+                var compactPrompt = new List<JObject>
+                {
+                    new JObject
+                    {
+                        ["role"] = "system",
+                        ["content"] = "你是精準的對話壓縮助手。請將以下 Revit BIM 工作對話濃縮成條列式繁體中文摘要，保留：\n" +
+                                      "1. 使用者的核心目標與限制條件\n" +
+                                      "2. 已查詢確認的模型事實（ElementId、樓層、視圖、房間、數量、尺寸等精確數值）\n" +
+                                      "3. 已執行完成的修改動作\n" +
+                                      "4. 尚未完成的後續步驟\n" +
+                                      "請精簡扼要，不要重複原始 JSON。"
+                    },
+                    new JObject
+                    {
+                        ["role"] = "user",
+                        ["content"] = transcript
+                    }
+                };
+
+                var summaryTurn = await _llmClient.SendChatAsync(profile, compactPrompt, null, null, ct).ConfigureAwait(false);
+                summaryText = string.IsNullOrWhiteSpace(summaryTurn.Content)
+                    ? "（先前對話已濃縮，請依目前上下文繼續。）"
+                    : summaryTurn.Content.Trim();
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // 若呼叫摘要 API 失敗，改以純文字截斷摘要作為安全退路，避免上下文爆掉無法繼續
+                summaryText = "（自動摘要 API 暫時無法回應，已保留最近對話並略過較早細節。）";
+            }
+
+            _messages.Clear();
+            _messages.Add(systemMsg);
+            _messages.Add(new JObject
+            {
+                ["role"] = "user",
+                ["content"] = "[先前對話壓縮摘要]\n" + summaryText
+            });
+            _messages.Add(new JObject
+            {
+                ["role"] = "assistant",
+                ["content"] = "已接收先前對話摘要，我會接續目前進度協助您。"
+            });
+            _messages.AddRange(tailMessages);
+
+            _lastApiTotalTokens = null;
+            _lastApiMessageCount = 0;
+
+            var afterSnap = GetContextUsage(profile);
+            ui.OnContextCompacted(beforeTokens, afterSnap.UsedTokens, isAuto);
+            ui.OnContextUsageChanged(afterSnap);
+            return true;
+        }
+
+        private static string BuildCompactionTranscript(List<JObject> messages)
+        {
+            var sb = new StringBuilder();
+            foreach (var msg in messages)
+            {
+                string role = msg["role"]?.Value<string>() ?? "unknown";
+                string content = msg["content"]?.Value<string>() ?? "";
+
+                if (content.Length > 1800)
+                    content = content.Substring(0, 1800) + "…[截斷]";
+
+                if (role == "assistant" && msg["tool_calls"] is JArray tcs && tcs.Count > 0)
+                {
+                    string names = string.Join(", ", tcs.Select(t => t["function"]?["name"]?.Value<string>() ?? ""));
+                    sb.AppendLine($"[assistant] {content} (呼叫工具: {names})");
+                }
+                else
+                {
+                    sb.AppendLine($"[{role}] {content}");
+                }
+
+                if (sb.Length > 32000)
+                {
+                    sb.AppendLine("…[更早紀錄省略]");
+                    break;
+                }
+            }
+            return sb.ToString();
         }
 
         private void AppendToolMessage(string toolCallId, string content)
@@ -206,6 +418,34 @@ namespace RevitMCP.Agent
                 ["tool_call_id"] = toolCallId,
                 ["content"] = content ?? ""
             });
+        }
+
+        private static int EstimateTotalTokens(IList<JObject> messages, JArray activeTools)
+        {
+            int total = 0;
+            foreach (var m in messages)
+                total += EstimateMessageTokens(m);
+            if (activeTools != null && activeTools.Count > 0)
+                total += EstimateTextTokens(activeTools.ToString(Formatting.None));
+            return total;
+        }
+
+        private static int EstimateMessageTokens(JObject msg)
+        {
+            if (msg == null) return 0;
+            return 6 + EstimateTextTokens(msg.ToString(Formatting.None));
+        }
+
+        private static int EstimateTextTokens(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            double tokens = 0;
+            foreach (char c in text)
+            {
+                // CJK 字元約 1.5 token，ASCII/英數約 0.28 token
+                tokens += (c >= 0x2E80) ? 1.5 : 0.28;
+            }
+            return (int)Math.Ceiling(tokens);
         }
 
         private static JObject TryParseArgs(string json)

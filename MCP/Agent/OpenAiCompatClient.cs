@@ -24,6 +24,9 @@ namespace RevitMCP.Agent
         public string Content { get; set; } = "";
         public List<LlmToolCall> ToolCalls { get; set; } = new List<LlmToolCall>();
         public string FinishReason { get; set; } = "";
+        public int? PromptTokens { get; set; }
+        public int? CompletionTokens { get; set; }
+        public int? TotalTokens { get; set; }
     }
 
     public class LlmModelInfo
@@ -153,6 +156,25 @@ namespace RevitMCP.Agent
             if (string.IsNullOrWhiteSpace(profile.Model))
                 throw new InvalidOperationException("尚未設定 Model 名稱，請先開啟 Agent 設定。");
 
+            try
+            {
+                return await SendChatCoreAsync(profile, messages, tools, onContentDelta, includeStreamOptions: true, ct).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex) when (ex.Message.IndexOf("stream_options", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                // 部分 OpenAI 相容端點不支援 stream_options，自動降級重試
+                return await SendChatCoreAsync(profile, messages, tools, onContentDelta, includeStreamOptions: false, ct).ConfigureAwait(false);
+            }
+        }
+
+        private async Task<LlmTurnResult> SendChatCoreAsync(
+            AgentProviderProfile profile,
+            IList<JObject> messages,
+            JArray tools,
+            Action<string> onContentDelta,
+            bool includeStreamOptions,
+            CancellationToken ct)
+        {
             string endpoint = BuildEndpoint(profile.BaseUrl);
 
             var payload = new JObject
@@ -162,6 +184,11 @@ namespace RevitMCP.Agent
                 ["temperature"] = profile.Temperature,
                 ["stream"] = true
             };
+
+            if (includeStreamOptions)
+            {
+                payload["stream_options"] = new JObject { ["include_usage"] = true };
+            }
 
             if (profile.MaxTokens > 0)
                 payload["max_tokens"] = profile.MaxTokens;
@@ -236,6 +263,17 @@ namespace RevitMCP.Agent
                         continue;
                     }
 
+                    var usage = chunk["usage"] as JObject;
+                    if (usage != null)
+                    {
+                        int? pt = TryPositiveInt(usage["prompt_tokens"]);
+                        int? ctTok = TryPositiveInt(usage["completion_tokens"]);
+                        int? tt = TryPositiveInt(usage["total_tokens"]);
+                        if (pt.HasValue) result.PromptTokens = pt;
+                        if (ctTok.HasValue) result.CompletionTokens = ctTok;
+                        if (tt.HasValue) result.TotalTokens = tt;
+                    }
+
                     var choice = (chunk["choices"] as JArray)?.FirstOrDefault() as JObject;
                     if (choice == null) continue;
 
@@ -307,6 +345,13 @@ namespace RevitMCP.Agent
         {
             var result = new LlmTurnResult();
             var root = JObject.Parse(body);
+            var usage = root["usage"] as JObject;
+            if (usage != null)
+            {
+                result.PromptTokens = TryPositiveInt(usage["prompt_tokens"]);
+                result.CompletionTokens = TryPositiveInt(usage["completion_tokens"]);
+                result.TotalTokens = TryPositiveInt(usage["total_tokens"]);
+            }
             var choice = (root["choices"] as JArray)?.FirstOrDefault() as JObject;
             if (choice == null) return result;
 
