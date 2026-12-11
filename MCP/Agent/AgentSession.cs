@@ -124,10 +124,11 @@ namespace RevitMCP.Agent
         {
             if (string.IsNullOrWhiteSpace(userMessage)) return;
 
+            string effectiveMessage = ExpandSlashSkillHint(userMessage);
             _messages.Add(new JObject
             {
                 ["role"] = "user",
-                ["content"] = userMessage
+                ["content"] = effectiveMessage
             });
 
             ui.OnContextUsageChanged(GetContextUsage(profile));
@@ -471,13 +472,33 @@ namespace RevitMCP.Agent
             }
         }
 
+        private string ExpandSlashSkillHint(string userMessage)
+        {
+            var knowledge = _toolManager.Knowledge;
+            if (knowledge == null) return userMessage;
+
+            string trimmed = userMessage.Trim();
+            if (!trimmed.StartsWith("/", StringComparison.Ordinal) || trimmed.Length < 2)
+                return userMessage;
+
+            int spaceIdx = trimmed.IndexOfAny(new[] { ' ', '\t', '\r', '\n' });
+            string skillId = spaceIdx > 0 ? trimmed.Substring(1, spaceIdx - 1) : trimmed.Substring(1);
+            if (knowledge.TryFindSkill(skillId, out var entry))
+            {
+                return userMessage + $"\n\n[系統提示：使用者呼叫了技能 /{entry.Id}，請先用 read_knowledge(type=\"skill\", id=\"{entry.Id}\") 讀取完整流程並依序執行。]";
+            }
+
+            return userMessage;
+        }
+
         private static string BuildSystemPrompt()
         {
             return
                 "你是內建於 Autodesk Revit 的 BIM AI 助手，透過標準 MCP 工具查詢與操作目前開啟的 Revit 模型。\n" +
                 "重要規則：\n" +
-                "1. 本環境採「隨需載入工具」：初始僅提供 list_tool_categories、search_tools、load_tools 三支搜尋/載入工具。\n" +
-                "   要查詢或修改 Revit 模型時，請先用 search_tools（中英文關鍵字皆可）找到合適工具，再用 load_tools 載入，載入後即可直接呼叫。\n" +
+                "1. 本環境採「隨需載入」：\n" +
+                "   - 知識庫（search_knowledge / read_knowledge）：內含專案完整 BIM 工作流 Skills 與 Domain SOP（法規檢核、算量、出圖、標註、防排煙、避難步行距離、API 踩坑注意事項）。遇到專業工作流或複雜任務時，請先用 search_knowledge 查找並用 read_knowledge 閱讀 SOP。\n" +
+                "   - 工具索引（list_tool_categories / search_tools / load_tools）：要操作 Revit 時，先用 search_tools 找工具，再用 load_tools 載入（回傳會附帶完整參數 Schema），載入後即可直接呼叫。\n" +
                 "2. 不要猜測未載入的工具名稱或參數格式；若搜尋不到，可改換關鍵字或呼叫 list_tool_categories。\n" +
                 "3. 資料誠實：回答中的所有 ElementId、名稱、樓層、數量、面積、尺寸皆須來自工具實際回傳，不可憑空捏造。\n" +
                 "4. 請優先以繁體中文簡潔回覆使用者，並清楚說明已執行的操作與結果。";

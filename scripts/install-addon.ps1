@@ -461,7 +461,10 @@ if (Test-Path $mcpServerEntry) {
     $runtimeDir = Join-Path $appDataPath "RevitMCP"
     try {
         if (-not (Test-Path $runtimeDir)) { New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null }
-        $runtimeJson = @{ mcpServerPath = $mcpServerEntry } | ConvertTo-Json -Compress
+        $runtimeJson = @{
+            mcpServerPath = $mcpServerEntry
+            projectRoot   = $projectRoot
+        } | ConvertTo-Json -Compress
         $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         [System.IO.File]::WriteAllText((Join-Path $runtimeDir "mcp-runtime.json"), $runtimeJson, $utf8NoBom)
         Write-Host "已登記 MCP Server 路徑（供內建 AI 助手自動使用）：$mcpServerEntry" -ForegroundColor Green

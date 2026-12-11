@@ -21,12 +21,16 @@ namespace RevitMCP.Agent
         private readonly Dictionary<string, string> _toolCategories = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly LinkedList<string> _loadedOrder = new LinkedList<string>();
         private readonly HashSet<string> _loadedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly KnowledgeIndexManager _knowledge;
         private int _maxLoadedTools;
 
-        public OnDemandToolManager(int maxLoadedTools = 20)
+        public OnDemandToolManager(int maxLoadedTools = 20, KnowledgeIndexManager knowledge = null)
         {
             _maxLoadedTools = Math.Max(3, maxLoadedTools);
+            _knowledge = knowledge;
         }
+
+        public KnowledgeIndexManager Knowledge => _knowledge;
 
         public int TotalToolCount => _allTools.Count;
         public int LoadedToolCount => _loadedSet.Count;
@@ -64,7 +68,8 @@ namespace RevitMCP.Agent
         {
             return string.Equals(name, MetaListCategories, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, MetaSearchTools, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, MetaLoadTools, StringComparison.OrdinalIgnoreCase);
+                || string.Equals(name, MetaLoadTools, StringComparison.OrdinalIgnoreCase)
+                || (_knowledge != null && _knowledge.IsKnowledgeMetaTool(name));
         }
 
         public bool TryGetTool(string name, out McpToolInfo info)
@@ -89,6 +94,11 @@ namespace RevitMCP.Agent
         public string ExecuteMetaTool(string name, JObject args)
         {
             args = args ?? new JObject();
+
+            if (_knowledge != null && _knowledge.IsKnowledgeMetaTool(name))
+            {
+                return _knowledge.ExecuteMetaTool(name, args);
+            }
 
             if (string.Equals(name, MetaListCategories, StringComparison.OrdinalIgnoreCase))
             {
@@ -243,6 +253,12 @@ namespace RevitMCP.Agent
                         ["required"] = new JArray("names")
                     })
             };
+
+            if (_knowledge != null && (_knowledge.SkillCount > 0 || _knowledge.DomainCount > 0))
+            {
+                foreach (var kTool in _knowledge.GetMetaToolDefinitions())
+                    result.Add(kTool);
+            }
 
             foreach (string toolName in _loadedOrder)
             {

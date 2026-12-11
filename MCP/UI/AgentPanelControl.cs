@@ -37,6 +37,7 @@ namespace RevitMCP.UI
 
         private AgentSettings _settings;
         private readonly McpStdioClient _mcpClient;
+        private readonly KnowledgeIndexManager _knowledgeManager;
         private readonly OnDemandToolManager _toolManager;
         private readonly OpenAiCompatClient _llmClient;
         private readonly AgentSession _session;
@@ -72,7 +73,9 @@ namespace RevitMCP.UI
         {
             _settings = AgentSettingsStore.Load();
             _mcpClient = new McpStdioClient();
-            _toolManager = new OnDemandToolManager(_settings.MaxLoadedTools);
+            _knowledgeManager = new KnowledgeIndexManager();
+            _knowledgeManager.LoadFromProjectRoot(AgentSettingsStore.ResolveProjectRoot(_settings));
+            _toolManager = new OnDemandToolManager(_settings.MaxLoadedTools, _knowledgeManager);
             _llmClient = new OpenAiCompatClient();
             _session = new AgentSession(_mcpClient, _toolManager, _llmClient);
 
@@ -521,6 +524,7 @@ namespace RevitMCP.UI
             {
                 _settings = dlg.ResultSettings;
                 AgentSettingsStore.Save(_settings);
+                _knowledgeManager.LoadFromProjectRoot(AgentSettingsStore.ResolveProjectRoot(_settings));
                 _toolManager.SetMaxLoadedTools(_settings.MaxLoadedTools);
                 RefreshQuickCombos();
                 UpdateToolsBadge(_toolManager.LoadedToolCount, _toolManager.TotalToolCount);
@@ -1099,8 +1103,13 @@ namespace RevitMCP.UI
 
         private void UpdateToolsBadge(int loaded, int total)
         {
-            _toolsBadge.Text = $"工具 {loaded}/{total}";
-            _toolsBadge.ToolTip = $"隨需載入：已掛載 {loaded} 支 / 共索引 {total} 支（上限 {_settings.MaxLoadedTools}）";
+            string kInfo = (_knowledgeManager.SkillCount > 0 || _knowledgeManager.DomainCount > 0)
+                ? $" · {_knowledgeManager.SkillCount}S/{_knowledgeManager.DomainCount}D"
+                : "";
+            _toolsBadge.Text = $"工具 {loaded}/{total}{kInfo}";
+            _toolsBadge.ToolTip =
+                $"隨需工具：已掛載 {loaded} 支 / 共索引 {total} 支（上限 {_settings.MaxLoadedTools}）\n" +
+                $"知識庫：{_knowledgeManager.SkillCount} 支 Skills / {_knowledgeManager.DomainCount} 份 Domain SOP（可用 /skill-name 或由 AI 隨需搜尋載入）";
         }
 
         private void AddUserBubble(string text)

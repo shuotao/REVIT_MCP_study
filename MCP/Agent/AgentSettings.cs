@@ -219,6 +219,46 @@ namespace RevitMCP.Agent
 
             return settings?.McpServerPath ?? "";
         }
+
+        /// <summary>
+        /// 推導專案根目錄（用於載入 domain/*.md 與 .claude/skills/*/SKILL.md）。
+        /// </summary>
+        public static string ResolveProjectRoot(AgentSettings settings)
+        {
+            try
+            {
+                if (File.Exists(RuntimeManifestPath))
+                {
+                    string runtimeJson = File.ReadAllText(RuntimeManifestPath, Encoding.UTF8);
+                    var obj = Newtonsoft.Json.Linq.JObject.Parse(runtimeJson);
+                    string registeredRoot = obj["projectRoot"]?.ToString();
+                    if (!string.IsNullOrWhiteSpace(registeredRoot) && Directory.Exists(registeredRoot))
+                        return registeredRoot;
+                }
+            }
+            catch { }
+
+            string mcpEntry = ResolveMcpServerPath(settings);
+            if (!string.IsNullOrWhiteSpace(mcpEntry) && File.Exists(mcpEntry))
+            {
+                try
+                {
+                    DirectoryInfo dir = new FileInfo(mcpEntry).Directory;
+                    for (int i = 0; i < 5 && dir != null; i++)
+                    {
+                        if (Directory.Exists(Path.Combine(dir.FullName, "domain")) ||
+                            Directory.Exists(Path.Combine(dir.FullName, ".claude", "skills")))
+                        {
+                            return dir.FullName;
+                        }
+                        dir = dir.Parent;
+                    }
+                }
+                catch { }
+            }
+
+            return "";
+        }
     }
 
     /// <summary>
