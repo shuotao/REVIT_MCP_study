@@ -389,6 +389,85 @@ namespace RevitMCP.Agent
             return result;
         }
 
+        /// <summary>
+        /// 當 /models 清單未附帶上下文長度時，嘗試透過 GET /models/{id} 或 Ollama POST /api/show 補抓單一模型的上下文視窗。
+        /// 抓不到時回傳 null（由呼叫端退回預設 128k）。
+        /// </summary>
+        public async Task<int?> TryFetchModelContextAsync(
+            string baseUrl,
+            string apiKey,
+            string modelId,
+            CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(modelId))
+                return null;
+
+            using (var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(6)))
+            using (var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token))
+            {
+                // 1. 嘗試 GET {base}/models/{modelId}
+                try
+                {
+                    string singleUrl = BuildModelsEndpoint(baseUrl) + "/" + Uri.EscapeDataString(modelId.Trim());
+                    using (var req = new HttpRequestMessage(HttpMethod.Get, singleUrl))
+                    {
+                        if (!string.IsNullOrWhiteSpace(apiKey))
+                            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+
+                        using (var resp = await SharedHttp.SendAsync(req, linkedCts.Token).ConfigureAwait(false))
+                        {
+                            if (resp.IsSuccessStatusCode)
+                            {
+                                string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                                if (JToken.Parse(body) is JObject obj)
+                                {
+                                    int? ctx = TryExtractContextWindow(obj);
+                                    if (ctx.HasValue) return ctx;
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+
+                // 2. 嘗試 Ollama 原生 POST {origin}/api/show
+                try
+                {
+                    if (Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out Uri uri))
+                    {
+                        string showUrl = $"{uri.Scheme}://{uri.Authority}/api/show";
+                        var payload = new JObject { ["name"] = modelId.Trim() };
+                        using (var req = new HttpRequestMessage(HttpMethod.Post, showUrl))
+                        {
+                            req.Content = new StringContent(payload.ToString(Formatting.None), Encoding.UTF8, "application/json");
+                            using (var resp = await SharedHttp.SendAsync(req, linkedCts.Token).ConfigureAwait(false))
+                            {
+                                if (resp.IsSuccessStatusCode)
+                                {
+                                    string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                                    if (JToken.Parse(body) is JObject obj && obj["model_info"] is JObject info)
+                                    {
+                                        foreach (var prop in info.Properties())
+                                        {
+                                            if (prop.Name.EndsWith(".context_length", StringComparison.OrdinalIgnoreCase) ||
+                                                string.Equals(prop.Name, "context_length", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                int? ctx = TryPositiveInt(prop.Value);
+                                                if (ctx.HasValue) return ctx;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            return null;
+        }
+
         private static string BuildEndpoint(string baseUrl)
         {
             string trimmed = baseUrl.Trim().TrimEnd('/');

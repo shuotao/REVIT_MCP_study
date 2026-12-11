@@ -29,7 +29,7 @@ namespace RevitMCP.Commands
                     return Result.Failed;
                 }
                 pane.Show();
-                Application.AgentPanel?.TriggerAutoConnect();
+                Application.AgentPanel?.TriggerAutoConnect(resetManualDisconnect: true);
                 return Result.Succeeded;
             }
             catch (Exception ex)

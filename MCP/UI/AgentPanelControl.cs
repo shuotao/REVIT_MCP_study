@@ -44,6 +44,7 @@ namespace RevitMCP.UI
         private CancellationTokenSource _turnCts;
         private bool _isRunning;
         private bool _isConnecting;
+        private bool _userDisconnectedManually;
         private FlowDocumentScrollViewer _currentAssistantViewer;
         private StringBuilder _currentAssistantMarkdown;
         private DateTime _lastMarkdownRenderUtc = DateTime.MinValue;
@@ -60,7 +61,8 @@ namespace RevitMCP.UI
         private readonly StackPanel _chatStack;
         private readonly TextBlock _toolsBadge;
         private readonly TextBlock _contextUsageText;
-        private readonly ProgressBar _contextProgressBar;
+        private readonly System.Windows.Shapes.Path _contextRingArc;
+        private readonly WpfGrid _contextRingHost;
         private readonly Button _compactBtn;
         private readonly TextBox _inputBox;
         private readonly Button _sendBtn;
@@ -192,52 +194,83 @@ namespace RevitMCP.UI
             };
             var inputStack = new StackPanel { Background = CameraManagerTheme.Surface };
 
-            _toolsBadge = new TextBlock
+            // 狀態列：左側隨需工具數 ＋ 右側「圓圈血條 + 上下文用量 + 壓縮按鈕」
+            var statusStrip = new DockPanel
             {
-                Text = "隨需工具：0 / 0",
-                FontSize = CameraManagerTheme.SecondaryFontSize,
-                Foreground = CameraManagerTheme.SecondaryText,
-                Margin = new Thickness(0, 0, 0, 3)
-            };
-            inputStack.Children.Add(_toolsBadge);
-
-            // 上下文用量 + 手動壓縮按鈕 + 進度條
-            var ctxRow = new DockPanel
-            {
-                Margin = new Thickness(0, 0, 0, 3),
+                Margin = new Thickness(0, 0, 0, 6),
                 Background = CameraManagerTheme.Surface
             };
+
+            var ctxRight = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = CameraManagerTheme.Surface
+            };
+
+            // 圓圈血條 (22x22)
+            _contextRingHost = new WpfGrid
+            {
+                Width = 22,
+                Height = 22,
+                Margin = new Thickness(0, 0, 5, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = CameraManagerTheme.Surface,
+                ToolTip = "上下文用量（達 80% 自動壓縮）"
+            };
+            var ringTrack = new WpfEllipse
+            {
+                Width = 18,
+                Height = 18,
+                Stroke = CameraManagerTheme.GridDivider,
+                StrokeThickness = 3,
+                Fill = Brushes.Transparent,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            _contextRingArc = new System.Windows.Shapes.Path
+            {
+                Stroke = CameraManagerTheme.Accent,
+                StrokeThickness = 3,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                Fill = Brushes.Transparent
+            };
+            _contextRingHost.Children.Add(ringTrack);
+            _contextRingHost.Children.Add(_contextRingArc);
+
+            _contextUsageText = new TextBlock
+            {
+                Text = "0 / 128k",
+                FontSize = 11,
+                Foreground = CameraManagerTheme.SecondaryText,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+
             _compactBtn = MakeSmallButton("壓縮", false);
             _compactBtn.Height = 20;
             _compactBtn.FontSize = 10.5;
             _compactBtn.Padding = new Thickness(7, 0, 7, 0);
             _compactBtn.ToolTip = "手動壓縮先前對話歷史以釋放上下文（達 80% 時亦會自動壓縮）";
             _compactBtn.Click += OnManualCompactClick;
-            DockPanel.SetDock(_compactBtn, Dock.Right);
-            ctxRow.Children.Add(_compactBtn);
 
-            _contextUsageText = new TextBlock
+            ctxRight.Children.Add(_contextRingHost);
+            ctxRight.Children.Add(_contextUsageText);
+            ctxRight.Children.Add(_compactBtn);
+            DockPanel.SetDock(ctxRight, Dock.Right);
+            statusStrip.Children.Add(ctxRight);
+
+            _toolsBadge = new TextBlock
             {
-                Text = "上下文：0 / 128k (0%)",
-                FontSize = CameraManagerTheme.SecondaryFontSize,
+                Text = "工具 0/0",
+                FontSize = 11,
                 Foreground = CameraManagerTheme.SecondaryText,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
             };
-            ctxRow.Children.Add(_contextUsageText);
-            inputStack.Children.Add(ctxRow);
-
-            _contextProgressBar = new ProgressBar
-            {
-                Height = 4,
-                Minimum = 0,
-                Maximum = 100,
-                Value = 0,
-                Foreground = CameraManagerTheme.Accent,
-                Background = CameraManagerTheme.GridDivider,
-                BorderThickness = new Thickness(0),
-                Margin = new Thickness(0, 0, 0, 6)
-            };
-            inputStack.Children.Add(_contextProgressBar);
+            statusStrip.Children.Add(_toolsBadge);
+            inputStack.Children.Add(statusStrip);
 
             var inputRow = new DockPanel { Background = CameraManagerTheme.Surface };
             _sendBtn = MakeSmallButton("送出", true);
@@ -286,13 +319,33 @@ namespace RevitMCP.UI
 
             RefreshQuickCombos();
             UpdateContextUsageDisplay(_session.GetContextUsage(_settings.GetActiveProfile()));
+            TryBackfillProfileContextAsync(_settings.GetActiveProfile());
+
+            // 無論是從 Ribbon、檢視→使用者介面，或 Revit 啟動時自動展開，只要面板顯示就自動啟動並連線 MCP
+            Loaded += OnPanelLoadedOrShown;
+            IsVisibleChanged += OnPanelIsVisibleChanged;
+        }
+
+        private void OnPanelLoadedOrShown(object sender, RoutedEventArgs e)
+        {
+            if (IsVisible && !_userDisconnectedManually)
+                TriggerAutoConnect();
+        }
+
+        private void OnPanelIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (IsVisible && !_userDisconnectedManually)
+                TriggerAutoConnect();
         }
 
         /// <summary>
-        /// 開啟「AI 助手」面板時由 AgentCommand 呼叫：自動啟動 Revit MCP 服務並連線本機 MCP Server。
+        /// 開啟「AI 助手」面板時呼叫：自動啟動 Revit MCP 服務並連線本機 MCP Server。
         /// </summary>
-        public void TriggerAutoConnect()
+        public void TriggerAutoConnect(bool resetManualDisconnect = false)
         {
+            if (resetManualDisconnect)
+                _userDisconnectedManually = false;
+
             Dispatcher.BeginInvoke(new Action(async () =>
             {
                 if (_mcpClient.IsConnected || _isConnecting) return;
@@ -329,7 +382,38 @@ namespace RevitMCP.UI
                 _settings.ActiveProfileName = p.Name;
                 try { AgentSettingsStore.Save(_settings); } catch { }
                 UpdateContextUsageDisplay(_session.GetContextUsage(p));
+                TryBackfillProfileContextAsync(p);
             }
+        }
+
+        private async void TryBackfillProfileContextAsync(AgentProviderProfile profile)
+        {
+            if (profile == null || !profile.IsConfigured || profile.ContextWindow.HasValue)
+                return;
+
+            try
+            {
+                int? ctx = await _llmClient.TryFetchModelContextAsync(profile.BaseUrl, profile.ApiKey, profile.Model);
+                if (!ctx.HasValue)
+                {
+                    var discovery = await _llmClient.FetchModelsAsync(profile.BaseUrl, profile.ApiKey);
+                    var match = discovery.Models.FirstOrDefault(m =>
+                        string.Equals(m.Id, profile.Model, StringComparison.OrdinalIgnoreCase));
+                    ctx = match?.ContextWindow;
+                }
+
+                if (ctx.HasValue && ctx.Value > 0)
+                {
+                    profile.ContextWindow = ctx.Value;
+                    try { AgentSettingsStore.Save(_settings); } catch { }
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        RefreshQuickCombos();
+                        UpdateContextUsageDisplay(_session.GetContextUsage(_settings.GetActiveProfile()));
+                    }));
+                }
+            }
+            catch { }
         }
 
         private void OnYoloToggled(object sender, RoutedEventArgs e)
@@ -365,11 +449,13 @@ namespace RevitMCP.UI
         {
             if (_mcpClient.IsConnected)
             {
+                _userDisconnectedManually = true;
                 _mcpClient.Disconnect();
                 UpdateConnectionStatus(false, "已中斷 MCP");
                 return;
             }
 
+            _userDisconnectedManually = false;
             await ConnectMcpAsync(silentSuccessNotice: false);
         }
 
@@ -938,28 +1024,65 @@ namespace RevitMCP.UI
         private void UpdateContextUsageDisplay(ContextUsageSnapshot snap)
         {
             if (snap == null) return;
-            double pct = Math.Min(100.0, snap.Ratio * 100.0);
+            double ratio = Math.Max(0.0, Math.Min(1.0, snap.Ratio));
+            double pct = ratio * 100.0;
             string approx = snap.IsExactUsage ? "" : "~";
             string limitPrefix = snap.IsEstimatedLimit ? "預設 " : "";
-            _contextUsageText.Text =
-                $"上下文：{approx}{AgentProviderProfile.FormatTokens(snap.UsedTokens)} / {limitPrefix}{AgentProviderProfile.FormatTokens(snap.ContextLimit)} ({pct:0.#}%)";
-            _contextProgressBar.Value = pct;
+            string usedStr = $"{approx}{AgentProviderProfile.FormatTokens(snap.UsedTokens)}";
+            string limitStr = $"{limitPrefix}{AgentProviderProfile.FormatTokens(snap.ContextLimit)}";
 
+            _contextUsageText.Text = $"{usedStr} / {limitStr}";
+            string tip = $"上下文用量：{usedStr} / {limitStr} ({pct:0.#}%)\n達 80% 時自動壓縮歷史對話";
+            _contextRingHost.ToolTip = tip;
+            _contextUsageText.ToolTip = tip;
+
+            Brush ringBrush;
             if (snap.Ratio >= AgentSession.AutoCompactThreshold)
             {
-                _contextProgressBar.Foreground = CameraManagerTheme.Error;
+                ringBrush = CameraManagerTheme.Error;
                 _contextUsageText.Foreground = CameraManagerTheme.Error;
             }
             else if (snap.Ratio >= 0.65)
             {
-                _contextProgressBar.Foreground = CameraManagerTheme.Warning;
+                ringBrush = CameraManagerTheme.Warning;
                 _contextUsageText.Foreground = CameraManagerTheme.Warning;
             }
             else
             {
-                _contextProgressBar.Foreground = CameraManagerTheme.Accent;
+                ringBrush = CameraManagerTheme.Accent;
                 _contextUsageText.Foreground = CameraManagerTheme.SecondaryText;
             }
+
+            _contextRingArc.Stroke = ringBrush;
+            _contextRingArc.Data = BuildRingArcGeometry(11.0, 11.0, 7.5, ratio);
+        }
+
+        private static Geometry BuildRingArcGeometry(double cx, double cy, double radius, double ratio)
+        {
+            if (ratio <= 0.002)
+                return Geometry.Empty;
+
+            // 接近滿圓時以 359.5° 繪製，避免起終點重疊導致 WPF ArcSegment 消失
+            double angleDeg = ratio >= 0.998 ? 359.5 : ratio * 360.0;
+            double startRad = -Math.PI / 2.0; // 12 點鐘方向
+            double endRad = startRad + angleDeg * Math.PI / 180.0;
+
+            var startPt = new System.Windows.Point(cx + radius * Math.Cos(startRad), cy + radius * Math.Sin(startRad));
+            var endPt = new System.Windows.Point(cx + radius * Math.Cos(endRad), cy + radius * Math.Sin(endRad));
+
+            var seg = new ArcSegment
+            {
+                Point = endPt,
+                Size = new System.Windows.Size(radius, radius),
+                IsLargeArc = angleDeg > 180.0,
+                SweepDirection = SweepDirection.Clockwise
+            };
+            var fig = new PathFigure { StartPoint = startPt, IsClosed = false };
+            fig.Segments.Add(seg);
+            var geo = new PathGeometry();
+            geo.Figures.Add(fig);
+            geo.Freeze();
+            return geo;
         }
 
         // ── UI Helpers ──
@@ -976,7 +1099,8 @@ namespace RevitMCP.UI
 
         private void UpdateToolsBadge(int loaded, int total)
         {
-            _toolsBadge.Text = $"隨需工具：已載入 {loaded} / 共 {total} 支（上限 {_settings.MaxLoadedTools}）";
+            _toolsBadge.Text = $"工具 {loaded}/{total}";
+            _toolsBadge.ToolTip = $"隨需載入：已掛載 {loaded} 支 / 共索引 {total} 支（上限 {_settings.MaxLoadedTools}）";
         }
 
         private void AddUserBubble(string text)

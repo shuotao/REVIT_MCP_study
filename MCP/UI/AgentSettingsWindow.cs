@@ -320,6 +320,36 @@ namespace RevitMCP.UI
         private void OnModelChanged(object sender, SelectionChangedEventArgs e)
         {
             UpdateSelectedModelContextDisplay();
+            TryProbeSelectedModelContextAsync();
+        }
+
+        private async void TryProbeSelectedModelContextAsync()
+        {
+            string modelId = (_modelCombo.SelectedItem as string ?? _modelCombo.Text ?? "").Trim();
+            string baseUrl = _baseUrlBox.Text?.Trim() ?? "";
+            string apiKey = _apiKeyBox.Password ?? "";
+            if (string.IsNullOrEmpty(modelId) || string.IsNullOrEmpty(baseUrl)) return;
+
+            if (_fetchedModels.TryGetValue(modelId, out var existing) && existing.ContextWindow.HasValue)
+                return;
+
+            int? ctx = await _probeClient.TryFetchModelContextAsync(baseUrl, apiKey, modelId);
+            if (!ctx.HasValue) return;
+
+            if (_fetchedModels.TryGetValue(modelId, out var info))
+            {
+                info.ContextWindow = ctx;
+            }
+            else
+            {
+                _fetchedModels[modelId] = new LlmModelInfo { Id = modelId, ContextWindow = ctx };
+            }
+
+            string currentId = (_modelCombo.SelectedItem as string ?? _modelCombo.Text ?? "").Trim();
+            if (string.Equals(currentId, modelId, StringComparison.OrdinalIgnoreCase))
+            {
+                UpdateSelectedModelContextDisplay();
+            }
         }
 
         private void UpdateSelectedModelContextDisplay()
