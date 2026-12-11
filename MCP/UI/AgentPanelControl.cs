@@ -230,7 +230,7 @@ namespace RevitMCP.UI
             Content = root;
 
             RefreshQuickCombos();
-            AddSystemNotice("歡迎使用 Revit 內建 AI 助手。\n1. 先點右上角「設定」填入 OpenAI 相容端點與 API Key（或本機 Ollama）。\n2. 點「連線 MCP」載入所有 Revit MCP 工具索引，接著即可直接對話！");
+            AddSystemNotice("歡迎使用 Revit 內建 AI 助手。\n1. 先點右上角「設定」填入 API 端點與 Key，並點「測試連線並抓取模型」挑選模型。\n2. 直接輸入訊息即可（首次送出會自動連線本機 MCP 工具）。");
         }
 
         public void Shutdown()
@@ -383,6 +383,13 @@ namespace RevitMCP.UI
             string text = _inputBox.Text?.Trim();
             if (string.IsNullOrEmpty(text)) return;
 
+            var profile = _settings.GetActiveProfile();
+            if (!profile.IsConfigured)
+            {
+                AddSystemNotice("尚未設定 API 端點或模型，請先點右上角「設定」填入後再試。", isError: true);
+                return;
+            }
+
             if (!_mcpClient.IsConnected)
             {
                 bool ok = await ConnectMcpAsync();
@@ -398,7 +405,6 @@ namespace RevitMCP.UI
             _sendBtn.BorderBrush = CameraManagerTheme.Error;
 
             _turnCts = new CancellationTokenSource();
-            var profile = _settings.GetActiveProfile();
 
             try
             {

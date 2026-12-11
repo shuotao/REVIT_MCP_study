@@ -26,9 +26,46 @@ namespace RevitMCP.Agent
         public string FinishReason { get; set; } = "";
     }
 
+    public class LlmModelInfo
+    {
+        public string Id { get; set; } = "";
+        public string OwnedBy { get; set; } = "";
+        public int? ContextWindow { get; set; }
+        public int? MaxOutputTokens { get; set; }
+
+        public string SummaryLabel
+        {
+            get
+            {
+                var parts = new List<string>();
+                if (ContextWindow.HasValue)
+                    parts.Add($"上下文 {AgentProviderProfile.FormatTokens(ContextWindow.Value)}");
+                if (MaxOutputTokens.HasValue)
+                    parts.Add($"輸出上限 {AgentProviderProfile.FormatTokens(MaxOutputTokens.Value)}");
+                if (!string.IsNullOrWhiteSpace(OwnedBy))
+                    parts.Add(OwnedBy);
+                return parts.Count > 0 ? string.Join(" · ", parts) : "端點未提供上下文資訊";
+            }
+        }
+
+        public override string ToString()
+        {
+            return ContextWindow.HasValue
+                ? $"{Id}  [{AgentProviderProfile.FormatTokens(ContextWindow.Value)} ctx]"
+                : Id;
+        }
+    }
+
+    public class ModelDiscoveryResult
+    {
+        public string Endpoint { get; set; } = "";
+        public List<LlmModelInfo> Models { get; set; } = new List<LlmModelInfo>();
+        public int ModelsWithContextCount => Models.Count(m => m.ContextWindow.HasValue);
+    }
+
     /// <summary>
-    /// 通用 OpenAI-Compatible Chat Completions 客戶端（支援 SSE 串流與 Tool Calling）。
-    /// 可對接 OpenAI、Gemini OpenAI 相容端點、OpenRouter、LiteLLM、Ollama、LM Studio、vLLM 等。
+    /// 通用 OpenAI-Compatible Chat Completions 客戶端（支援 SSE 串流、Tool Calling 與 /models 探測）。
+    /// 可對接任何 OpenAI 相容端點（雲端 API、中轉閘道、本機推論引擎等）。
     /// </summary>
     public class OpenAiCompatClient
     {
@@ -36,6 +73,72 @@ namespace RevitMCP.Agent
         {
             Timeout = Timeout.InfiniteTimeSpan
         };
+
+        /// <summary>
+        /// 測試 API 連線並透過 GET /models 抓取可用模型與上下文視窗資訊。
+        /// </summary>
+        public async Task<ModelDiscoveryResult> FetchModelsAsync(
+            string baseUrl,
+            string apiKey,
+            CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(baseUrl))
+                throw new InvalidOperationException("請先輸入 API Base URL。");
+
+            string endpoint = BuildModelsEndpoint(baseUrl);
+            using (var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+            using (var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token))
+            using (var req = new HttpRequestMessage(HttpMethod.Get, endpoint))
+            {
+                if (!string.IsNullOrWhiteSpace(apiKey))
+                {
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+                }
+
+                using (var resp = await SharedHttp.SendAsync(req, linkedCts.Token).ConfigureAwait(false))
+                {
+                    string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    if (!resp.IsSuccessStatusCode)
+                    {
+                        if (body.Length > 500) body = body.Substring(0, 500) + "…";
+                        throw new HttpRequestException($"連線失敗 ({(int)resp.StatusCode} {resp.ReasonPhrase})：{body}");
+                    }
+
+                    var result = new ModelDiscoveryResult { Endpoint = endpoint };
+                    JToken root = JToken.Parse(body);
+                    JArray arr = root as JArray
+                        ?? root["data"] as JArray
+                        ?? root["models"] as JArray;
+
+                    if (arr != null)
+                    {
+                        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (JToken item in arr)
+                        {
+                            var obj = item as JObject;
+                            if (obj == null) continue;
+
+                            string id = obj["id"]?.Value<string>() ?? obj["name"]?.Value<string>();
+                            if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) continue;
+
+                            result.Models.Add(new LlmModelInfo
+                            {
+                                Id = id,
+                                OwnedBy = obj["owned_by"]?.Value<string>() ?? "",
+                                ContextWindow = TryExtractContextWindow(obj),
+                                MaxOutputTokens = TryExtractMaxOutputTokens(obj)
+                            });
+                        }
+                    }
+
+                    result.Models = result.Models
+                        .OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+
+                    return result;
+                }
+            }
+        }
 
         public async Task<LlmTurnResult> SendChatAsync(
             AgentProviderProfile profile,
@@ -247,6 +350,57 @@ namespace RevitMCP.Agent
             if (trimmed.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
                 return trimmed;
             return trimmed + "/chat/completions";
+        }
+
+        private static string BuildModelsEndpoint(string baseUrl)
+        {
+            string trimmed = baseUrl.Trim().TrimEnd('/');
+            if (trimmed.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+                trimmed = trimmed.Substring(0, trimmed.Length - "/chat/completions".Length).TrimEnd('/');
+            if (trimmed.EndsWith("/models", StringComparison.OrdinalIgnoreCase))
+                return trimmed;
+            return trimmed + "/models";
+        }
+
+        private static int? TryExtractContextWindow(JObject obj)
+        {
+            int? direct = TryPositiveInt(obj["context_length"])
+                ?? TryPositiveInt(obj["max_model_len"])
+                ?? TryPositiveInt(obj["context_window"])
+                ?? TryPositiveInt(obj["input_token_limit"])
+                ?? TryPositiveInt(obj["inputTokenLimit"])
+                ?? TryPositiveInt(obj["max_context_length"])
+                ?? TryPositiveInt(obj["max_input_tokens"])
+                ?? TryPositiveInt(obj["n_ctx"]);
+            if (direct.HasValue) return direct;
+
+            return TryPositiveInt(obj["top_provider"]?["context_length"])
+                ?? TryPositiveInt(obj["limits"]?["context"])
+                ?? TryPositiveInt(obj["architecture"]?["context_length"])
+                ?? TryPositiveInt(obj["meta"]?["n_ctx_train"]);
+        }
+
+        private static int? TryExtractMaxOutputTokens(JObject obj)
+        {
+            return TryPositiveInt(obj["max_completion_tokens"])
+                ?? TryPositiveInt(obj["max_output_tokens"])
+                ?? TryPositiveInt(obj["output_token_limit"])
+                ?? TryPositiveInt(obj["outputTokenLimit"])
+                ?? TryPositiveInt(obj["top_provider"]?["max_completion_tokens"])
+                ?? TryPositiveInt(obj["limits"]?["output"]);
+        }
+
+        private static int? TryPositiveInt(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null) return null;
+            if (token.Type == JTokenType.Integer)
+            {
+                int v = token.Value<int>();
+                return v > 0 ? v : (int?)null;
+            }
+            if (int.TryParse(token.ToString(), out int parsed) && parsed > 0)
+                return parsed;
+            return null;
         }
 
         private class ToolCallAccumulator

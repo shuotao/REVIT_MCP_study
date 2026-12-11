@@ -24,12 +24,18 @@ namespace RevitMCP.Agent
 
     public class AgentProviderProfile
     {
-        public string Name { get; set; } = "Default";
-        public string BaseUrl { get; set; } = "https://api.openai.com/v1";
-        public string Model { get; set; } = "gpt-4o-mini";
+        public string Name { get; set; } = "預設";
+        public string BaseUrl { get; set; } = "";
+        public string Model { get; set; } = "";
 
         /// <summary>以 Windows DPAPI (CurrentUser) 加密後的 Base64 API Key。</summary>
         public string EncryptedApiKey { get; set; } = "";
+
+        /// <summary>從端點 /models 偵測到的上下文視窗大小（token 數，若 API 未提供則為 null）。</summary>
+        public int? ContextWindow { get; set; }
+
+        /// <summary>從端點 /models 偵測到的最大輸出 token（若 API 未提供則為 null）。</summary>
+        public int? MaxOutputTokens { get; set; }
 
         public double Temperature { get; set; } = 0.2;
         public int MaxTokens { get; set; } = 4096;
@@ -41,12 +47,29 @@ namespace RevitMCP.Agent
             set => EncryptedApiKey = DpapiHelper.ProtectToBase64(value);
         }
 
-        public override string ToString() => $"{Name} ({Model})";
+        [JsonIgnore]
+        public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && !string.IsNullOrWhiteSpace(Model);
+
+        public override string ToString()
+        {
+            if (string.IsNullOrWhiteSpace(Model))
+                return $"{Name}（尚未設定模型）";
+            return ContextWindow.HasValue
+                ? $"{Name} · {Model} ({FormatTokens(ContextWindow.Value)})"
+                : $"{Name} · {Model}";
+        }
+
+        public static string FormatTokens(int tokens)
+        {
+            if (tokens >= 1000000) return $"{tokens / 1000000.0:0.#}M";
+            if (tokens >= 1000) return $"{tokens / 1000.0:0.#}k";
+            return tokens.ToString();
+        }
     }
 
     public class AgentSettings
     {
-        public string ActiveProfileName { get; set; } = "OpenAI";
+        public string ActiveProfileName { get; set; } = "預設";
 
         public List<AgentProviderProfile> Profiles { get; set; } = new List<AgentProviderProfile>();
 
@@ -77,33 +100,9 @@ namespace RevitMCP.Agent
                 {
                     new AgentProviderProfile
                     {
-                        Name = "OpenAI",
-                        BaseUrl = "https://api.openai.com/v1",
-                        Model = "gpt-4o-mini",
-                        Temperature = 0.2,
-                        MaxTokens = 4096
-                    },
-                    new AgentProviderProfile
-                    {
-                        Name = "Gemini (OpenAI 相容)",
-                        BaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
-                        Model = "gemini-2.5-flash",
-                        Temperature = 0.2,
-                        MaxTokens = 4096
-                    },
-                    new AgentProviderProfile
-                    {
-                        Name = "OpenRouter",
-                        BaseUrl = "https://openrouter.ai/api/v1",
-                        Model = "anthropic/claude-sonnet-4",
-                        Temperature = 0.2,
-                        MaxTokens = 4096
-                    },
-                    new AgentProviderProfile
-                    {
-                        Name = "Ollama (本機)",
-                        BaseUrl = "http://localhost:11434/v1",
-                        Model = "qwen2.5:14b",
+                        Name = "預設",
+                        BaseUrl = "",
+                        Model = "",
                         Temperature = 0.2,
                         MaxTokens = 4096
                     }
@@ -128,6 +127,7 @@ namespace RevitMCP.Agent
             "RevitMCP");
 
         public static readonly string SettingsPath = Path.Combine(SettingsDir, "agent-settings.json");
+        public static readonly string RuntimeManifestPath = Path.Combine(SettingsDir, "mcp-runtime.json");
 
         public static AgentSettings Load()
         {
@@ -165,10 +165,11 @@ namespace RevitMCP.Agent
 
         /// <summary>
         /// 依序嘗試找出 MCP-Server/build/index.js：
-        /// 1. 使用者設定路徑
-        /// 2. 環境變數 REVIT_MCP_SERVER_PATH
-        /// 3. 從 RevitMCP.dll 所在目錄往上掃描（支援開發目錄與部署目錄）
-        /// 4. %APPDATA%\RevitMCP\MCP-Server\build\index.js
+        /// 1. 使用者手動覆寫路徑（進階設定）
+        /// 2. install-addon.ps1 部署時寫入的 %APPDATA%\RevitMCP\mcp-runtime.json
+        /// 3. 環境變數 REVIT_MCP_SERVER_PATH
+        /// 4. 從 RevitMCP.dll 所在目錄往上掃描（支援開發目錄與部署目錄）
+        /// 5. %APPDATA%\RevitMCP\MCP-Server\build\index.js
         /// </summary>
         public static string ResolveMcpServerPath(AgentSettings settings)
         {
@@ -178,6 +179,19 @@ namespace RevitMCP.Agent
                 if (File.Exists(expanded))
                     return expanded;
             }
+
+            try
+            {
+                if (File.Exists(RuntimeManifestPath))
+                {
+                    string runtimeJson = File.ReadAllText(RuntimeManifestPath, Encoding.UTF8);
+                    var obj = Newtonsoft.Json.Linq.JObject.Parse(runtimeJson);
+                    string registered = obj["mcpServerPath"]?.ToString();
+                    if (!string.IsNullOrWhiteSpace(registered) && File.Exists(registered))
+                        return registered;
+                }
+            }
+            catch { }
 
             string envPath = Environment.GetEnvironmentVariable("REVIT_MCP_SERVER_PATH");
             if (!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath))
