@@ -25,11 +25,6 @@ namespace RevitMCP.UI
         private static readonly Brush TableHeaderBg = Freeze("#EDF4FB");
         private static readonly Brush TableBorderBrush = Freeze("#D5E1EE");
 
-        private static readonly Regex InlinePattern = new Regex(
-            @"(`[^`\r\n]+`)|(\*\*[^*\r\n]+\*\*)|(__[^_\r\n]+__)|(\*[^*\r\n]+\*)",
-            RegexOptions.Compiled,
-            TimeSpan.FromMilliseconds(500));
-
         private static readonly Regex OrderedListPattern = new Regex(
             @"^\s*(\d+)\.\s+(.*)$",
             RegexOptions.Compiled,
@@ -258,57 +253,30 @@ namespace RevitMCP.UI
 
         private static void AppendInlines(InlineCollection target, string text)
         {
-            if (string.IsNullOrEmpty(text)) return;
-
-            MatchCollection matches;
-            try
+            foreach (var token in MarkdownInlineTokenizer.Tokenize(text))
             {
-                matches = InlinePattern.Matches(text);
+                switch (token.Key)
+                {
+                    case MarkdownInlineKind.Code:
+                        target.Add(new Run(" " + token.Value + " ")
+                        {
+                            FontFamily = MonoFont,
+                            FontSize = 11.2,
+                            Background = CodeInlineBg,
+                            Foreground = CameraManagerTheme.Accent
+                        });
+                        break;
+                    case MarkdownInlineKind.Bold:
+                        target.Add(new Bold(new Run(token.Value)));
+                        break;
+                    case MarkdownInlineKind.Italic:
+                        target.Add(new Italic(new Run(token.Value)));
+                        break;
+                    default:
+                        target.Add(new Run(token.Value));
+                        break;
+                }
             }
-            catch (RegexMatchTimeoutException)
-            {
-                target.Add(new Run(text));
-                return;
-            }
-
-            int pos = 0;
-            foreach (Match m in matches)
-            {
-                if (m.Index > pos)
-                    target.Add(new Run(text.Substring(pos, m.Index - pos)));
-
-                string val = m.Value;
-                if (val.StartsWith("`", StringComparison.Ordinal))
-                {
-                    string inner = val.Substring(1, val.Length - 2);
-                    target.Add(new Run(" " + inner + " ")
-                    {
-                        FontFamily = MonoFont,
-                        FontSize = 11.2,
-                        Background = CodeInlineBg,
-                        Foreground = CameraManagerTheme.Accent
-                    });
-                }
-                else if (val.StartsWith("**", StringComparison.Ordinal) || val.StartsWith("__", StringComparison.Ordinal))
-                {
-                    string inner = val.Substring(2, val.Length - 4);
-                    target.Add(new Bold(new Run(inner)));
-                }
-                else if (val.StartsWith("*", StringComparison.Ordinal))
-                {
-                    string inner = val.Substring(1, val.Length - 2);
-                    target.Add(new Italic(new Run(inner)));
-                }
-                else
-                {
-                    target.Add(new Run(val));
-                }
-
-                pos = m.Index + m.Length;
-            }
-
-            if (pos < text.Length)
-                target.Add(new Run(text.Substring(pos)));
         }
 
         private static bool IsUnorderedListLine(string trimmed, out string itemText)
