@@ -247,16 +247,18 @@ namespace RevitMCP.Core
             var kept = new List<Placement>();
             foreach (Placement p in placements)
             {
-                // 弧上的點（矢高的頂點、半徑的弧上一點）兩個 Area 算出來的位置會有差距，容許大一點；邊的端點是同一個頂點，3 mm 就夠
-                double toleranceMm = p.Item.Role == "矢高" || p.Item.IsRadius ? 50.0 : 3.0;
-                bool Near(double[] a, double[] b) => Math.Abs(a[0] - b[0]) <= toleranceMm && Math.Abs(a[1] - b[1]) <= toleranceMm;
+                bool sagitta = p.Item.Role == "矢高", radius = p.Item.IsRadius;
+                // 矢高的頂點是弧上取樣點裡離弦最遠的一個，兩個 Area 取樣不同、位置會差一個間距；兩邊共用的是弦的兩個端點，改用它們比對。
+                // 半徑只比圓心（弧上一點同樣取樣不同）。邊的端點是同一個頂點。
+                double toleranceMm = radius ? 50.0 : 3.0;
+                double[] keyA = sagitta ? p.Item.B1 : p.PointA, keyB = sagitta ? p.Item.B2 : p.PointB;
+                bool Near(double[] u, double[] v) => Math.Abs(u[0] - v[0]) <= toleranceMm && Math.Abs(u[1] - v[1]) <= toleranceMm;
                 string tag = p.Item.Kind + "|" + p.Item.Role + "|" + p.Item.ValueM.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                bool radius = p.Item.IsRadius;
                 bool duplicate = seen.Any(o => o.Tag == tag && (radius
-                    ? Near(o.A, p.PointA)
-                    : (Near(o.A, p.PointA) && Near(o.B, p.PointB)) || (Near(o.A, p.PointB) && Near(o.B, p.PointA))));
+                    ? Near(o.A, keyA)
+                    : (Near(o.A, keyA) && Near(o.B, keyB)) || (Near(o.A, keyB) && Near(o.B, keyA))));
                 if (duplicate) continue;
-                seen.Add(new SeenDimension { Tag = tag, A = p.PointA, B = p.PointB });
+                seen.Add(new SeenDimension { Tag = tag, A = keyA, B = keyB });
                 kept.Add(p);
             }
             return kept;

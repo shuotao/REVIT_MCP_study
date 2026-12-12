@@ -859,6 +859,15 @@ namespace RevitMCP.Tests.Decomposer
             int secondArea = AreaDimensionPlan.DropSeen(new List<AreaDimensionPlan.Placement> { Chord(new[] { 5002.0, 1.5 }, new[] { 0.0, 0 }, 5.0m), Chord(new[] { 0.0, 0 }, new[] { 4000.0, 0 }, 4.0m) }, seenKeys).Count;
             Check("shared: first area keeps its chord", 1, firstArea);
             Check("shared: second area drops the same chord (any order, within 3 mm) and keeps its own", 1, secondArea);
+            // 矢高：兩個 Area 對同一段弧取樣不同，頂點差一個間距，但弦的端點相同——仍要視為同一個尺寸
+            AreaDimensionPlan.Placement Rise(double[] apex, double[] chordA, double[] chordB, decimal v) => new AreaDimensionPlan.Placement
+            {
+                Item = new AreaDimensionPlan.Required { Kind = "height", Role = "矢高", ValueM = v, B1 = chordA, B2 = chordB }, PointA = new[] { apex[0], 0.0 }, PointB = apex
+            };
+            var seenRise = new List<AreaDimensionPlan.SeenDimension>();
+            AreaDimensionPlan.DropSeen(new List<AreaDimensionPlan.Placement> { Rise(new[] { 2500.0, 742.0 }, new[] { 0.0, 0 }, new[] { 5185.0, 0 }, 0.742m) }, seenRise);
+            int riseKept = AreaDimensionPlan.DropSeen(new List<AreaDimensionPlan.Placement> { Rise(new[] { 2700.0, 742.0 }, new[] { 5185.0, 0 }, new[] { 0.0, 0 }, 0.742m), Rise(new[] { 2500.0, 472.0 }, new[] { 0.0, 0 }, new[] { 4195.0, 0 }, 0.472m) }, seenRise).Count;
+            Check("shared: same sagitta (same chord, different sampled apex) is dropped; a different one is kept", 1, riseKept);
             var vertical = new AreaDimensionPlan.Placement
             {
                 Item = new AreaDimensionPlan.Required { Kind = "edge", ValueM = 5.0m }, LineStart = new[] { 0.0, 5000.0 }, LineEnd = new[] { 0.0, 0.0 }, Outward = new[] { 1.0, 0.0 }
