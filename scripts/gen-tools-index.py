@@ -31,9 +31,9 @@ CATEGORIES = [
      "讀模型、找元素、問參數，多數工作的第一步；也包含少數寫入型前置工具（如載入共用參數檔 load_shared_parameters）。",
      ["base-tools", "document-tools"]),
     ("B", "建模與構件",
-     "產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步。",
-     "產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步。",
-     ["cad-block-placement-tools", "cad-link-tools", "curtain-wall-tools", "dwg-beam-tools",
+     "產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步；另含唯讀的 DWG 翻模稽核與尺寸表匯出。",
+     "產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步。DWG 翻模稽核（audit_dwg_import）與結構尺寸表匯出（export_dwg_size_table）是唯讀的，放在這裡是因為它們服務的正是這一類工具：前者檢查建出來的構件，後者產出翻模要用的尺寸表 CSV。",
+     ["cad-block-placement-tools", "cad-link-tools", "curtain-wall-tools", "dwg-audit-tools", "dwg-beam-tools",
       "dwg-column-tools", "grading-tools", "grid-tools", "ifc-structural-sync-tools", "opening-type-tools",
       "structure-tools", "wall-tools", "rfa-family-tools"]),
     ("C", "房間與空間",
@@ -296,7 +296,7 @@ HEAD = """<!DOCTYPE html>
   <h2 class="bim-section-title">先看懂三個標記</h2>
   <p>每張卡右上角的標記來自 <code>annotations.ts</code> 集中產生的 <code>annotations</code>，不是這一頁另外標的。</p>
   <ul>
-    <li><strong>唯讀</strong>（{N_RO} 個）——設計上不寫入 Revit 模型（<code>export_*</code> 與 <code>capture_view_image</code> 會另外寫出外部或暫存檔案）。</li>
+    <li><strong>唯讀</strong>（{N_RO} 個）——設計上不寫入 Revit 模型（<code>export_*</code>、<code>capture_view_image</code> 與 <code>audit_dwg_import</code> 會另外寫出外部或暫存檔案）。</li>
     <li><strong>會寫入</strong>（{N_WR} 個）——會在 Transaction 裡改模型，但不刪除既有內容。可以 Undo，但會進 Revit 的復原堆疊。</li>
     <li><strong>破壞性</strong>（{N_DE} 個）——刪除或不可逆地取代既有內容：<code>{DESTRUCTIVE}</code>。這份名單是白名單，程式碼裡多一個就會被閘門擋下。</li>
   </ul>

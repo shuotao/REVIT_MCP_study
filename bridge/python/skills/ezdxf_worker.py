@@ -59,6 +59,24 @@ def main():
     filepath = sys.argv[1]
     target_layer = sys.argv[2]
 
+    # 選填：尺寸表 CSV 與構件類別。給了就只留編號文字，並附上查表尺寸
+    size_rows, kind = None, None
+    if len(sys.argv) > 3:
+        kind = sys.argv[4] if len(sys.argv) > 4 else None
+        if kind not in ("column", "beam"):
+            print(json.dumps({"error": "給了尺寸表 CSV 時，第 4 個參數要是 column 或 beam"}))
+            sys.exit(1)
+        try:
+            import size_table_worker as size_table
+        except ImportError as e:
+            print(json.dumps({"error": "找不到 size_table_worker.py（要和 ezdxf_worker.py 放在同一資料夾）：%s" % e}))
+            sys.exit(1)
+        try:
+            size_rows = size_table.load_csv(sys.argv[3])
+        except (ValueError, OSError) as e:
+            print(json.dumps({"error": "尺寸表 CSV 讀取失敗：%s" % e}))
+            sys.exit(1)
+
     if not os.path.exists(filepath):
         print(json.dumps({"error": f"找不到檔案: {filepath}"}))
         sys.exit(1)
@@ -115,11 +133,27 @@ def main():
                 "height": height
             })
 
+        if size_rows is None:
+            print(json.dumps({
+                "success": True,
+                "insunits": insunits,
+                "insunits_to_mm": insunits_to_mm,
+                "data": results
+            }))
+            return
+
+        kept, ignored = size_table.filter_labels(results)
+        for lb in kept:
+            hit = size_table.lookup_csv(size_rows, lb["text"], kind)
+            lb["code"] = lb["text"]
+            lb["size"] = None if hit is None else {
+                "w": hit["w"], "d": hit["d"], "source": hit["source"], "line": hit["line"]}
         print(json.dumps({
             "success": True,
             "insunits": insunits,
             "insunits_to_mm": insunits_to_mm,
-            "data": results
+            "data": kept,
+            "ignored": ignored
         }))
 
     except Exception as e:

@@ -108,6 +108,11 @@ export const OVERRIDE: Record<string, ClassificationHints> = {
     import_excel_to_drafting_views: { readOnlyHint: false, destructiveHint: true },
     // 讀模型、寫系統暫存圖檔（預設用完即刪），不異動 Revit 模型 → 同 export_* 歸類為唯讀
     capture_view_image: { readOnlyHint: true, destructiveHint: false },
+    // 讀模型與原始 CAD 檔、寫外部 issues.csv／input.json，沒有 Transaction → 同 export_* 歸類為唯讀。
+    // audit_ 不是唯讀前綴，不覆寫的話會落到預設的寫入型
+    audit_dwg_import: { readOnlyHint: true, destructiveHint: false },
+    // 讀連結 CAD 的原始檔、寫外部尺寸表 CSV，沒有 Transaction → 同其他 export_* 歸類為唯讀
+    export_dwg_size_table: { readOnlyHint: true, destructiveHint: false },
 
     // ── issue #137：前綴規則（analyze_ / check_ / get_）判為唯讀，但這些工具的 C# handler
     //    在「預設參數」下就會開 Transaction 並 Commit。前綴本身仍由其他約 80 支工具倚賴，

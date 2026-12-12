@@ -54,7 +54,9 @@ export const dwgBeamTools: Tool[] = [
             "從 CAD 指定圖層建立 Revit 結構樑（必須搭配文字標注圖層）。\n" +
             "重要：建議按類型分批執行（先大樑、再次樑、再地樑），\n" +
             "每批只處理一個線條圖層與對應的文字圖層。\n" +
-            "使用 beamRole 參數標示目前處理的批次。",
+            "使用 beamRole 參數標示目前處理的批次。\n" +
+            "給 sizeTableCsv 時為「尺寸表模式」：樑寬深照人審過的尺寸表 CSV（先用 export_dwg_size_table 匯出），" +
+            "樑號寫進實例參數「梁號」（不存在時自動建立），並回報查表未命中、編號不確定、表圖不一致、無標籤清單。",
         inputSchema: {
             type: "object",
             properties: {
@@ -90,6 +92,14 @@ export const dwgBeamTools: Tool[] = [
                     description:
                         "（選填）標示此批次處理的樑角色，例如「大樑」、「次樑」、「地樑」。" +
                         "除回報顯示外，也用於設定樑的結構用途：大樑／地樑→大樑(Girder)、次樑→格柵樑(Joist)。",
+                },
+                sizeTableCsv: {
+                    type: "string",
+                    description:
+                        "（選填）尺寸表 CSV 完整路徑（export_dwg_size_table 匯出、人審過的那份）。" +
+                        "給了就進尺寸表模式：不可同時給 typeName，須給 textLayerNameX 或 textLayerNameY；" +
+                        "型別寬深照表（表寬與雙線寬差 >6 mm 列 tableDrawingMismatch），" +
+                        "查不到或沒有標籤的樑以雙線寬＋族群預設深建立並列清單；樑號寫進「梁號」參數。",
                 },
             },
             required: ["layerName", "familyName"],
