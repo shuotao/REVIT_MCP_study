@@ -407,7 +407,9 @@ namespace RevitMCP.Core
                     .Select(l => new AreaPieceLayout.Segment { Start = ToMm(l.GetEndPoint(0)), End = ToMm(l.GetEndPoint(1)) }).ToList();
                 List<string> texts = elements.Select(e => e.Element as TextNote).Where(t => t != null)
                     .Select(t => t.Text.Trim()).OrderBy(t => t, StringComparer.Ordinal).ToList();
-                return AreaPieceLayout.SameLines(Lines, lines, 1.0)
+                // 高的虛線輔助線也是本工具畫的，帶同樣的標記，算在「這份」裡
+                var expected = Lines.Concat(Dimensions.Where(d => d.Helper != null).Select(d => new AreaPieceLayout.Segment { Start = d.Helper[0], End = d.Helper[1] })).ToList();
+                return AreaPieceLayout.SameLines(expected, lines, 1.0)
                        && texts.SequenceEqual(Names.Where(n => n != null).OrderBy(t => t, StringComparer.Ordinal));
             }
 
@@ -514,6 +516,7 @@ namespace RevitMCP.Core
                     List<CurveElement> boundary = drawings.Any(d => d.Dimensions.Count > 0) ? AreaBoundaryCurveElements(doc, view) : new List<CurveElement>();
                     DimensionType areaType = null;
                     GraphicsStyle helperStyle = null;
+                    var drawnCurves = new List<KeyValuePair<AreaPieceDrawing, List<DetailCurve>>>();
                     foreach (AreaPieceDrawing drawing in drawings)
                     {
                         var created = new List<Element>();
@@ -557,11 +560,15 @@ namespace RevitMCP.Core
                             entity.Set("Fingerprint", drawing.Fingerprint);
                             element.SetEntity(entity);
                         }
-                        if (drawing.Dimensions.Count > 0)
-                        {
-                            doc.Regenerate(); // 剛畫的切線要先重新計算，端點參照才取得到
-                            CreateAreaDimensions(doc, view, drawing, curves, boundary, z, toleranceMm, schema, ref areaType, result);
-                        }
+                        if (drawing.Dimensions.Count > 0) drawnCurves.Add(new KeyValuePair<AreaPieceDrawing, List<DetailCurve>>(drawing, curves));
+                    }
+                    // 尺寸要等全部切線都畫完再建：共用的弧，弦線是旁邊那個 Area 畫的
+                    if (drawnCurves.Count > 0)
+                    {
+                        doc.Regenerate(); // 剛畫的切線要先重新計算，端點參照才取得到
+                        List<DetailCurve> allCurves = drawnCurves.SelectMany(d => d.Value).ToList();
+                        foreach (KeyValuePair<AreaPieceDrawing, List<DetailCurve>> d in drawnCurves)
+                            CreateAreaDimensions(doc, view, d.Key, allCurves, boundary, z, toleranceMm, schema, ref areaType, result);
                     }
                     VerifyAreaDimensions(doc, result);
                     foreach (AreaParameterWrite write in writes)
