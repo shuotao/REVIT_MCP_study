@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RevitMCP.Tests.PickTools</AssemblyName>
+    <RootNamespace>RevitMCP.Tests.PickTools</RootNamespace>
+  </PropertyGroup>
+</Project>

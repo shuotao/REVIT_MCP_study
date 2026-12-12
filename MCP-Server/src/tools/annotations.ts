@@ -27,6 +27,8 @@ export const READONLY_PREFIXES: string[] = [
     "scan_",
     "debug_",
     "zoom_",
+    // pick_points / pick_elements：只等使用者點選並回傳座標或元件資訊，不開 Transaction、不改選取集
+    "pick_",
 ];
 
 /** 寫入類工具的名稱前綴（readOnlyHint=false, destructiveHint=false） */

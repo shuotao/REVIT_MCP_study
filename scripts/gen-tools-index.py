@@ -27,9 +27,9 @@ OUT = os.path.join(ROOT, "docs", "BIM_MCP", "reference", "tools-index.html")
 # (字母, 名稱, 表格「涵蓋」欄, 分組標題下的說明, 模組)
 CATEGORIES = [
     ("A", "基礎與查詢",
-     "讀模型、找元素、問參數，也含少數寫入前置（載入共用參數）。",
-     "讀模型、找元素、問參數，多數工作的第一步；也包含少數寫入型前置工具（如載入共用參數檔 load_shared_parameters）。",
-     ["base-tools", "document-tools"]),
+     "讀模型、找元素、問參數、請使用者在 Revit 點選，也含少數寫入前置（載入共用參數）。",
+     "讀模型、找元素、問參數，多數工作的第一步；也含請使用者在 Revit 點位置或元件的互動點選（pick_points / pick_elements），以及少數寫入型前置工具（如載入共用參數檔 load_shared_parameters）。",
+     ["base-tools", "document-tools", "pick-tools"]),
     ("B", "建模與構件",
      "產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步；另含唯讀的 DWG 翻模稽核與尺寸表匯出。",
      "產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步。DWG 翻模稽核（audit_dwg_import）與結構尺寸表匯出（export_dwg_size_table）是唯讀的，放在這裡是因為它們服務的正是這一類工具：前者檢查建出來的構件，後者產出翻模要用的尺寸表 CSV。",

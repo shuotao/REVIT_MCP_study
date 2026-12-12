@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RevitMCP.Tests.OpeningMarks</AssemblyName>
+    <RootNamespace>RevitMCP.Tests.OpeningMarks</RootNamespace>
+  </PropertyGroup>
+</Project>

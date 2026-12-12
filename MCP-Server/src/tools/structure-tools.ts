@@ -43,5 +43,42 @@ export const structureTools: Tool[] = [
             },
         },
     },
+    {
+        name: "create_beams_between_columns",
+        description: "依柱位自動上樑：同一軸線上「相鄰」的兩根結構柱之間放一根樑（X 向、Y 向各自分組，容許 alignToleranceMm 偏差；不會跨過中間的柱連到更遠的柱）。柱讀主模型＋連結模型，撐在該樓層下方的垂直柱才算；新樑建在主模型，樑頂對齊樓層、位置線在兩柱中心。已有樑蓋住該跨距一半以上就跳過。樑類型必須指定，不自動猜。預設 dryRun 只列出要建的樑。建好後可接 align_structural_framing 切齊柱面，再接 create_floors_from_beams。",
+        inputSchema: {
+            type: "object",
+            properties: {
+                levelName: { type: "string", minLength: 1, description: "樓層名稱（完全相符；找不到直接報錯，不會退回其他樓層）。樑建在這個樓層，柱取撐在它下方的。" },
+                beamType: { type: "string", minLength: 1, description: "結構構架類型，「族群名: 類型名」或唯一的類型名。" },
+                includeLinks: { type: "boolean", default: true, description: "是否讀連結模型中的柱與既有樑（新樑一律建在主模型）。" },
+                skipExisting: { type: "boolean", default: true, description: "已有樑（主模型或連結）蓋住跨距一半以上時跳過。" },
+                alignToleranceMm: { type: "number", default: 50, description: "兩柱中心在垂直於樑向的偏差容許值（mm）。" },
+                minSpanMm: { type: "number", default: 500, description: "跨距下限（mm），太近的柱不連。" },
+                maxSpanMm: { type: "number", default: 12000, description: "跨距上限（mm），太遠的柱不連。" },
+                dryRun: { type: "boolean", default: true, description: "true 只預覽；false 才建立。" },
+            },
+            required: ["levelName", "beamType"],
+        },
+    },
+    {
+        name: "create_floors_from_beams",
+        description: "樑圍出的封閉區自動建樓板：每格一塊，邊界在樑內緣，柱子也當邊界（樓板在柱位凹進去）。讀該樓層樑頂在 ±beamTopToleranceMm 內的樑與撐在下方的柱（含連結模型），依各自軸向取平面輪廓（樑端延伸 gapMm 補接縫），以 Revit 幾何核心把輪廓聯集，聯集中每個被圍住的洞就是一格；格內孤立的柱會變成開口。回傳的 Diagnostics 列出聯集底面與洞的數量，格子少於預期時先看這裡。已有樓板的格子跳過。樓板類型必須指定。預設 dryRun 只列出各格面積與開口數。",
+        inputSchema: {
+            type: "object",
+            properties: {
+                levelName: { type: "string", minLength: 1, description: "樓層名稱（完全相符；找不到直接報錯）。樓板建在這個樓層、板頂對齊樓層。" },
+                floorType: { type: "string", minLength: 1, description: "樓板類型，「族群名: 類型名」或唯一的類型名。" },
+                includeLinks: { type: "boolean", default: true, description: "是否讀連結模型中的樑、柱與既有樓板（新樓板一律建在主模型）。" },
+                includeColumns: { type: "boolean", default: true, description: "柱子是否當邊界。" },
+                skipExisting: { type: "boolean", default: true, description: "格子內已有樓板時跳過。" },
+                gapMm: { type: "number", default: 20, description: "樑端沿樑軸延伸的長度（mm），補樑與樑／柱之間的小縫；格子比預期少時調大。" },
+                minAreaM2: { type: "number", default: 1, description: "小於此面積（m²）的區塊不建。" },
+                beamTopToleranceMm: { type: "number", default: 300, description: "樑頂（或既有板頂）與樓層高程的容許差（mm）。" },
+                dryRun: { type: "boolean", default: true, description: "true 只預覽；false 才建立。" },
+            },
+            required: ["levelName", "floorType"],
+        },
+    },
 ];
 

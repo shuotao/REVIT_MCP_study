@@ -1091,6 +1091,143 @@
         "purpose": "開啟專案看板",
         "domain": "—"
       }
+    },
+    "beam-slab-alignment": {
+      "group": "B",
+      "desc": "降樑貼齊樓板底：寫入樑的起始／結束樓層偏移，dry-run 加校準樑檢查後批次對齊正確樓板。",
+      "triggers": [
+        "降樑",
+        "樑頂貼齊樓板底",
+        "起始樓層偏移",
+        "beam top to slab"
+      ],
+      "domains": [
+        "beam-slab-alignment"
+      ],
+      "quick": {
+        "purpose": "降樑貼齊樓板底",
+        "domain": "beam-slab-alignment"
+      }
+    },
+    "cad-floor-grid-align": {
+      "group": "B",
+      "desc": "CAD 建樓板與柱線：連結 CAD 對齊網格、軸線轉 Revit 柱線含軸號、多樓層 CAD 對位，寫入前先預覽。",
+      "triggers": [
+        "CAD 建樓板",
+        "CAD 軸線建柱線",
+        "多樓層 CAD 對位",
+        "floor from CAD"
+      ],
+      "domains": [
+        "dwg-floor-grid-align-import"
+      ],
+      "quick": {
+        "purpose": "CAD 建樓板／柱線對位",
+        "domain": "dwg-floor-grid-align-import"
+      }
+    },
+    "fill-pattern-conversion": {
+      "group": "C",
+      "desc": "填滿樣式製圖轉模型：旋轉視埠的剖面紋理方向跟著模型走，間距依視圖比例換算。",
+      "triggers": [
+        "填滿圖案",
+        "製圖樣式轉模型樣式",
+        "旋轉視埠紋理方向",
+        "fill pattern"
+      ],
+      "domains": [
+        "revit-fill-pattern-conversion"
+      ],
+      "quick": {
+        "purpose": "填滿樣式轉模型樣式",
+        "domain": "revit-fill-pattern-conversion"
+      }
+    },
+    "floor-level-ordering": {
+      "group": "D",
+      "desc": "樓層排序通則：棟別前綴與地下層判別、基礎 FN/BS 排最前、夾層排在樓層之間，報表與活頁簿列序正規化。",
+      "triggers": [
+        "樓層排序",
+        "B1F",
+        "夾層",
+        "棟別前綴",
+        "floor order"
+      ],
+      "domains": [
+        "floor-level-ordering"
+      ],
+      "quick": {
+        "purpose": "樓層列序正規化",
+        "domain": "floor-level-ordering"
+      }
+    },
+    "matchline-automation": {
+      "group": "C",
+      "desc": "銜接線自動化：大圖拆從屬視圖後配對裁剪區、畫銜接線、標接續圖號、清舊標註並逐圖紙驗證。",
+      "triggers": [
+        "銜接線",
+        "切圖界線",
+        "接續圖號",
+        "matchline"
+      ],
+      "domains": [
+        "matchline-automation"
+      ],
+      "quick": {
+        "purpose": "拆圖銜接線與接續圖號",
+        "domain": "matchline-automation"
+      }
+    },
+    "model-consistency-checks": {
+      "group": "D",
+      "desc": "模型內部一致性唯讀檢核：牆未貼附樓板、群組偏移不一致、門窗編號重複、車位重疊，只報告不寫模型。",
+      "triggers": [
+        "模型一致性",
+        "牆未貼附樓板",
+        "門窗編號重複",
+        "車位重疊"
+      ],
+      "domains": [
+        "model-consistency-checks"
+      ],
+      "quick": {
+        "purpose": "模型一致性唯讀檢核",
+        "domain": "model-consistency-checks"
+      }
+    },
+    "rc-filled-region": {
+      "group": "C",
+      "desc": "RC 填滿貼紙：剖面與詳圖的 RC 切面塗深灰，幾何指紋智慧更新，依圖紙或視圖批次同步。",
+      "triggers": [
+        "RC 貼紙",
+        "結構塗黑",
+        "剖面 RC",
+        "智慧更新"
+      ],
+      "domains": [
+        "rc-filled-region-workflow"
+      ],
+      "quick": {
+        "purpose": "RC 切面填滿貼紙",
+        "domain": "rc-filled-region-workflow"
+      }
+    },
+    "revit-excel-workbook-update": {
+      "group": "D",
+      "desc": "數量寫入既有 Excel 活頁簿：契約檢視、dry-run 預覽、公式保護、時間戳備份、變動標示與回讀驗證。",
+      "triggers": [
+        "更新既有 Excel",
+        "保護公式",
+        "回讀驗證",
+        "Excel COM"
+      ],
+      "domains": [
+        "revit-excel-workbook-update"
+      ],
+      "quick": {
+        "purpose": "數量就地更新活頁簿",
+        "domain": "revit-excel-workbook-update"
+      }
     }
   },
   "quickOrder": [
@@ -1155,6 +1292,14 @@
     "GM_set",
     "GM_update",
     "GM_web",
-    "GM_kanban"
+    "GM_kanban",
+    "beam-slab-alignment",
+    "cad-floor-grid-align",
+    "fill-pattern-conversion",
+    "floor-level-ordering",
+    "matchline-automation",
+    "model-consistency-checks",
+    "rc-filled-region",
+    "revit-excel-workbook-update"
   ]
 }

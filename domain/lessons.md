@@ -630,3 +630,15 @@ metadata:
 - **規則**：解析剪貼簿時丟掉最後一個換行產生的空列，但保留中間的空白列；變更比對忽略前後空白；參數值以顯示字串（含單位）匯出才能原樣往返。
 - **避坑經驗**：Excel 複製的文字結尾一定多一個換行，若不處理會多貼一列空值；從 Excel 帶回的值常帶尾端空白，不忽略就會產生大量「假修改」。
 - **實踐**：匯入以標題對欄、以 ElementId 對列；ElementId 欄缺失整張拒收，讀不懂的列回報 Excel 列號，唯讀欄與未知欄略過並列出。
+
+## [L-094] AutoCAD 轉 TrueType 字體匯入 Revit 時，未清除大字體（BigFont）會導致 Revit 靜默刪除整批文字
+
+- **規則**：將 AutoCAD 圖檔文字型式（`STYLE`）的字體（DXF Group Code `3`）改成 TrueType 字體（如 `msjh.ttc`）以改善 Revit 匯入相容性時，**必須同步將大字體（BigFont, Group Code `4`）強制設為空字串 `""`**，並將寬度係數（Group Code `41`）重設為 `1.0`。
+- **避坑經驗**：建築事務所舊 CAD 圖面常混用 SHX + BigFont（如 `chineset.shx`）。若只修改 Group Code `3` 換成 TrueType 字體而殘留 Group Code `4` 的 BigFont 設定，AutoCAD 端看似正常，但匯入 Revit 後 Revit 會判定該字型定義損壞，**不報錯就直接靜默丟棄整批採用該字型的文字**，造成詳圖文字憑空消失。
+- **實踐**：(a) 所有 AutoCAD 前處理 LISP/腳本修改 `STYLE` 時，把 `(cons 3 "msjh.ttc")`、`(cons 4 "")`、`(cons 41 1.0)` 綁成原子動作，缺一不可；(b) 詳圖匯入完成後抽查中文字元與標點換行（完整步驟見 `domain/cad-detail-purify-and-layout.md`）。
+
+## [L-095] Revit API 更改視圖比例後未立即 `doc.Regenerate()`，`Viewport.SetBoxCenter()` 會依舊比例把視埠推飛
+
+- **規則**：在自動匯入 CAD 詳圖並排版上圖紙的流程中，修改 `view.Scale = newScale` 之後、呼叫 `viewport.SetBoxCenter(targetCenter)` 之前，**必須明確呼叫一次 `doc.Regenerate()`**；同樣地，匯入 CAD 建立視埠後要讀取 `cad.get_BoundingBox(view)` 前也必須先 `doc.Regenerate()`。
+- **避坑經驗**：修改 `view.Scale` 後若未重建幾何就直接呼叫 `SetBoxCenter()`，Revit 內部仍沿用修改前的舊比例外框去反推平移向量，導致視埠在最終畫面中被推離圖框中心甚至飛到圖紙外，且 API 本身不會拋任何例外。
+- **實踐**：(a) 將「改比例 → `doc.Regenerate()` → `SetBoxCenter()`」寫成固定順序；(b) 需要切為「無標題」視埠時，使用 `viewport.GetValidTypes()` 搭配去空白小寫比對，避免 `FilteredElementCollector` 抓錯 Viewport Type（詳見 `domain/cad-detail-purify-and-layout.md`）。

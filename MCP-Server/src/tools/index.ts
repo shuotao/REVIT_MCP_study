@@ -71,6 +71,7 @@ import { cameraTools } from "./camera-tools.js";
 import { cameraManagerTools } from "./camera-manager-tools.js";
 import { materialGraphicsTools } from "./material-graphics-tools.js";
 import { rfaFamilyTools } from "./rfa-family-tools.js";
+import { pickTools } from "./pick-tools.js";
 
 /**
  * 診斷與環境層工具：擷取畫面、填充樣式查詢、視圖範圍、連結顯示設定、文件操作、相機位置、材質圖形。
@@ -85,6 +86,8 @@ const DIAGNOSTIC_TOOLS = [
     documentTools,
     cameraTools,
     materialGraphicsTools,
+    // 互動點選不屬任何專業領域，任何流程都可能要使用者指定位置或元件
+    pickTools,
 ];
 
 /**

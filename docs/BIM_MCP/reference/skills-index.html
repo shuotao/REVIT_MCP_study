@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>try{if(localStorage.getItem("bim-theme")==="light")document.documentElement.setAttribute("data-theme","light")}catch(e){}</script>
-<title>Skills 索引（62 個）· BIM_MCP</title>
-<meta property="og:title" content="RevitMCP Skills 索引：62 個編排層工作流">
-<meta property="og:description" content="62 個 Skill × 描述 × 觸發關鍵字 × 對應 Domain 表。Skill 是編排（何時/順序），Domain 是知識（法規/SOP）。從 CLAUDE.md 抽出。">
+<title>Skills 索引（70 個）· BIM_MCP</title>
+<meta property="og:title" content="RevitMCP Skills 索引：70 個編排層工作流">
+<meta property="og:description" content="70 個 Skill × 描述 × 觸發關鍵字 × 對應 Domain 表。Skill 是編排（何時/順序），Domain 是知識（法規/SOP）。從 CLAUDE.md 抽出。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@300;400;600;700;800&display=swap">
@@ -120,9 +120,9 @@
 </nav>
 
 <header class="bim-hero">
-  <div class="bim-hero-eyebrow">SKILLS INDEX <span class="accent">62 個</span></div>
+  <div class="bim-hero-eyebrow">SKILLS INDEX <span class="accent">70 個</span></div>
   <h1 class="bim-hero-title">Skills · <span class="accent">編排層</span><br>何時觸發 / 什麼順序</h1>
-  <p class="bim-hero-sub">Skills 是<strong>編排</strong>（orchestration），不是知識本身。一個 Skill 規定「<em>什麼關鍵字觸發 / 呼叫哪些工具 / 套用哪個 Domain SOP</em>」。Skill metadata 永遠常駐於 AI Client context；body 與 Domain 被引用時才載入。本頁列 62 個 Skill 的描述、觸發關鍵字與對應 Domain。</p>
+  <p class="bim-hero-sub">Skills 是<strong>編排</strong>（orchestration），不是知識本身。一個 Skill 規定「<em>什麼關鍵字觸發 / 呼叫哪些工具 / 套用哪個 Domain SOP</em>」。Skill metadata 永遠常駐於 AI Client context；body 與 Domain 被引用時才載入。本頁列 70 個 Skill 的描述、觸發關鍵字與對應 Domain。</p>
 </header>
 
 <section data-collapse class="bim-section">
@@ -131,7 +131,7 @@
   <div class="bim-grid bim-grid-3">
     <div class="bim-card">
       <h4>Skill（編排）</h4>
-      <p style="font-size:13px;">何時觸發 + 呼叫哪些 tool + 什麼順序。62 個。</p>
+      <p style="font-size:13px;">何時觸發 + 呼叫哪些 tool + 什麼順序。70 個。</p>
     </div>
     <div class="bim-card">
       <h4><a href="domain-index.html" style="border-bottom:1px solid var(--accent-border);">Domain（知識）</a></h4>
@@ -147,11 +147,11 @@
 </section>
 
 <!-- ============================================ -->
-<!-- 62 個 Skill 列表 -->
+<!-- 70 個 Skill 列表 -->
 <!-- ============================================ -->
 <section data-collapse class="bim-section bim-anchor" id="skills" data-search-root>
-  <div class="bim-section-eyebrow">CATALOG · 62 個 Skill</div>
-  <h2 class="bim-section-title">62 個 Skill · 依用途分組</h2>
+  <div class="bim-section-eyebrow">CATALOG · 70 個 Skill</div>
+  <h2 class="bim-section-title">70 個 Skill · 依用途分組</h2>
 
   <div class="bim-search">
     <input type="search" data-search-input placeholder="搜尋 Skill：名稱、觸發關鍵字、用途、Domain" aria-label="搜尋 Skill">
@@ -263,7 +263,7 @@
     </div>
   </div>
 
-  <h3 class="cat-header" data-search-group="B">B · 設計協作（4 個）</h3>
+  <h3 class="cat-header" data-search-group="B">B · 設計協作（6 個）</h3>
 
   <div class="skill-card" id="skill-curtain-wall" data-search-item data-search-in="B" data-search-keys="B 設計協作">
     <div>
@@ -321,7 +321,35 @@
     </div>
   </div>
 
-  <h3 class="cat-header" data-search-group="C">C · 文件生產（16 個）</h3>
+  <div class="skill-card" id="skill-beam-slab-alignment" data-search-item data-search-in="B" data-search-keys="B 設計協作">
+    <div>
+      <div class="skill-name">/beam-slab-alignment</div>
+      <div class="skill-cat">B · 設計協作</div>
+    </div>
+    <div>
+      <div class="skill-desc">降樑貼齊樓板底：寫入樑的起始／結束樓層偏移，dry-run 加校準樑檢查後批次對齊正確樓板。</div>
+      <div class="skill-meta">
+        <span class="trigger-tag">降樑</span><span class="trigger-tag">樑頂貼齊樓板底</span><span class="trigger-tag">起始樓層偏移</span><span class="trigger-tag">beam top to slab</span>
+        <a href="domain-index.html#beam-slab-alignment" class="domain-link">→ beam-slab-alignment</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="skill-card" id="skill-cad-floor-grid-align" data-search-item data-search-in="B" data-search-keys="B 設計協作">
+    <div>
+      <div class="skill-name">/cad-floor-grid-align</div>
+      <div class="skill-cat">B · 設計協作</div>
+    </div>
+    <div>
+      <div class="skill-desc">CAD 建樓板與柱線：連結 CAD 對齊網格、軸線轉 Revit 柱線含軸號、多樓層 CAD 對位，寫入前先預覽。</div>
+      <div class="skill-meta">
+        <span class="trigger-tag">CAD 建樓板</span><span class="trigger-tag">CAD 軸線建柱線</span><span class="trigger-tag">多樓層 CAD 對位</span><span class="trigger-tag">floor from CAD</span>
+        <a href="domain-index.html#dwg-floor-grid-align-import" class="domain-link">→ dwg-floor-grid-align-import</a>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="cat-header" data-search-group="C">C · 文件生產（19 個）</h3>
 
   <div class="skill-card" id="skill-auto-dimension" data-search-item data-search-in="C" data-search-keys="C 文件生產">
     <div>
@@ -537,7 +565,49 @@
     </div>
   </div>
 
-  <h3 class="cat-header" data-search-group="D">D · 模型分析（19 個）</h3>
+  <div class="skill-card" id="skill-fill-pattern-conversion" data-search-item data-search-in="C" data-search-keys="C 文件生產">
+    <div>
+      <div class="skill-name">/fill-pattern-conversion</div>
+      <div class="skill-cat">C · 文件生產</div>
+    </div>
+    <div>
+      <div class="skill-desc">填滿樣式製圖轉模型：旋轉視埠的剖面紋理方向跟著模型走，間距依視圖比例換算。</div>
+      <div class="skill-meta">
+        <span class="trigger-tag">填滿圖案</span><span class="trigger-tag">製圖樣式轉模型樣式</span><span class="trigger-tag">旋轉視埠紋理方向</span><span class="trigger-tag">fill pattern</span>
+        <a href="domain-index.html#revit-fill-pattern-conversion" class="domain-link">→ revit-fill-pattern-conversion</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="skill-card" id="skill-matchline-automation" data-search-item data-search-in="C" data-search-keys="C 文件生產">
+    <div>
+      <div class="skill-name">/matchline-automation</div>
+      <div class="skill-cat">C · 文件生產</div>
+    </div>
+    <div>
+      <div class="skill-desc">銜接線自動化：大圖拆從屬視圖後配對裁剪區、畫銜接線、標接續圖號、清舊標註並逐圖紙驗證。</div>
+      <div class="skill-meta">
+        <span class="trigger-tag">銜接線</span><span class="trigger-tag">切圖界線</span><span class="trigger-tag">接續圖號</span><span class="trigger-tag">matchline</span>
+        <a href="domain-index.html#matchline-automation" class="domain-link">→ matchline-automation</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="skill-card" id="skill-rc-filled-region" data-search-item data-search-in="C" data-search-keys="C 文件生產">
+    <div>
+      <div class="skill-name">/rc-filled-region</div>
+      <div class="skill-cat">C · 文件生產</div>
+    </div>
+    <div>
+      <div class="skill-desc">RC 填滿貼紙：剖面與詳圖的 RC 切面塗深灰，幾何指紋智慧更新，依圖紙或視圖批次同步。</div>
+      <div class="skill-meta">
+        <span class="trigger-tag">RC 貼紙</span><span class="trigger-tag">結構塗黑</span><span class="trigger-tag">剖面 RC</span><span class="trigger-tag">智慧更新</span>
+        <a href="domain-index.html#rc-filled-region-workflow" class="domain-link">→ rc-filled-region-workflow</a>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="cat-header" data-search-group="D">D · 模型分析（22 個）</h3>
 
   <div class="skill-card" id="skill-detect-clashes" data-search-item data-search-in="D" data-search-keys="D 模型分析">
     <div>
@@ -802,6 +872,48 @@
     </div>
   </div>
 
+  <div class="skill-card" id="skill-floor-level-ordering" data-search-item data-search-in="D" data-search-keys="D 模型分析">
+    <div>
+      <div class="skill-name">/floor-level-ordering</div>
+      <div class="skill-cat">D · 模型分析</div>
+    </div>
+    <div>
+      <div class="skill-desc">樓層排序通則：棟別前綴與地下層判別、基礎 FN/BS 排最前、夾層排在樓層之間，報表與活頁簿列序正規化。</div>
+      <div class="skill-meta">
+        <span class="trigger-tag">樓層排序</span><span class="trigger-tag">B1F</span><span class="trigger-tag">夾層</span><span class="trigger-tag">棟別前綴</span><span class="trigger-tag">floor order</span>
+        <a href="domain-index.html#floor-level-ordering" class="domain-link">→ floor-level-ordering</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="skill-card" id="skill-model-consistency-checks" data-search-item data-search-in="D" data-search-keys="D 模型分析">
+    <div>
+      <div class="skill-name">/model-consistency-checks</div>
+      <div class="skill-cat">D · 模型分析</div>
+    </div>
+    <div>
+      <div class="skill-desc">模型內部一致性唯讀檢核：牆未貼附樓板、群組偏移不一致、門窗編號重複、車位重疊，只報告不寫模型。</div>
+      <div class="skill-meta">
+        <span class="trigger-tag">模型一致性</span><span class="trigger-tag">牆未貼附樓板</span><span class="trigger-tag">門窗編號重複</span><span class="trigger-tag">車位重疊</span>
+        <a href="domain-index.html#model-consistency-checks" class="domain-link">→ model-consistency-checks</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="skill-card" id="skill-revit-excel-workbook-update" data-search-item data-search-in="D" data-search-keys="D 模型分析">
+    <div>
+      <div class="skill-name">/revit-excel-workbook-update</div>
+      <div class="skill-cat">D · 模型分析</div>
+    </div>
+    <div>
+      <div class="skill-desc">數量寫入既有 Excel 活頁簿：契約檢視、dry-run 預覽、公式保護、時間戳備份、變動標示與回讀驗證。</div>
+      <div class="skill-meta">
+        <span class="trigger-tag">更新既有 Excel</span><span class="trigger-tag">保護公式</span><span class="trigger-tag">回讀驗證</span><span class="trigger-tag">Excel COM</span>
+        <a href="domain-index.html#revit-excel-workbook-update" class="domain-link">→ revit-excel-workbook-update</a>
+      </div>
+    </div>
+  </div>
+
   <h3 class="cat-header" data-search-group="E">E · 開發運維（5 個）</h3>
 
   <div class="skill-card" id="skill-build-revit" data-search-item data-search-in="E" data-search-keys="E 開發運維">
@@ -1035,12 +1147,12 @@
 <!-- ============================================ -->
 <section data-collapse class="bim-section bim-anchor" id="quick-table">
   <div class="bim-section-eyebrow">QUICK TABLE · 速查表</div>
-  <h2 class="bim-section-title">速查：62 Skill 一覽</h2>
+  <h2 class="bim-section-title">速查：70 Skill 一覽</h2>
   <p class="bim-section-desc">複製給合作對象 / 列印貼牆。</p>
 
   <figure class="bim-figure">
-    <img src="../images/skills__hero__grains.svg" alt="62 個 Skill 依法規、流程、維運、MEP、外部五色排成方塊陣列" width="1200" height="966" loading="lazy">
-  <figcaption>62 個方塊各代表一個 Skill，依五色分類。</figcaption>
+    <img src="../images/skills__hero__grains.svg" alt="70 個 Skill 依法規、流程、維運、MEP、外部五色排成方塊陣列" width="1200" height="966" loading="lazy">
+  <figcaption>70 個方塊各代表一個 Skill，依五色分類。</figcaption>
   </figure>
   <p class="bim-section-desc">圖中五色是跨層分類（法規／流程／維運／MEP／外部），與本頁 A–G 用途群組不是一對一；對應：A→法規；B、C、D（非 MEP）、GM_import/inject/query/set→流程；E（非外部）、F（非外部）、GM_update/web/kanban→維運；detect-clashes、mep-settings-curation、set-project-units→MEP；hj-pr-proposal、archicad-skill-adapter→外部。</p>
 
@@ -1111,6 +1223,14 @@
       <tr><td><code>/GM_update</code></td><td>G 綠建材</td><td>從 TABC 官網更新本機資料庫 + 展示網頁快取</td><td>—</td></tr>
       <tr><td><code>/GM_web</code></td><td>G 綠建材</td><td>開啟綠建材檢索平台與 Set Manager 網頁</td><td>—</td></tr>
       <tr><td><code>/GM_kanban</code></td><td>G 綠建材</td><td>開啟專案看板</td><td>—</td></tr>
+      <tr><td><code>/beam-slab-alignment</code></td><td>B 設計</td><td>降樑貼齊樓板底</td><td>beam-slab-alignment</td></tr>
+      <tr><td><code>/cad-floor-grid-align</code></td><td>B 設計</td><td>CAD 建樓板／柱線對位</td><td>dwg-floor-grid-align-import</td></tr>
+      <tr><td><code>/fill-pattern-conversion</code></td><td>C 文件</td><td>填滿樣式轉模型樣式</td><td>revit-fill-pattern-conversion</td></tr>
+      <tr><td><code>/floor-level-ordering</code></td><td>D 分析</td><td>樓層列序正規化</td><td>floor-level-ordering</td></tr>
+      <tr><td><code>/matchline-automation</code></td><td>C 文件</td><td>拆圖銜接線與接續圖號</td><td>matchline-automation</td></tr>
+      <tr><td><code>/model-consistency-checks</code></td><td>D 分析</td><td>模型一致性唯讀檢核</td><td>model-consistency-checks</td></tr>
+      <tr><td><code>/rc-filled-region</code></td><td>C 文件</td><td>RC 切面填滿貼紙</td><td>rc-filled-region-workflow</td></tr>
+      <tr><td><code>/revit-excel-workbook-update</code></td><td>D 分析</td><td>數量就地更新活頁簿</td><td>revit-excel-workbook-update</td></tr>
     </tbody>
   </table>
 </section>
@@ -1120,7 +1240,7 @@
 <!-- ============================================ -->
 <section data-collapse class="bim-section bim-anchor" id="why-not-merge">
   <div class="bim-section-eyebrow">RATIONALE · 為什麼不每個 Domain 都升級成 Skill</div>
-  <h2 class="bim-section-title">62 Skill vs 102 Domain — 為什麼數量不同？</h2>
+  <h2 class="bim-section-title">70 Skill vs 102 Domain — 為什麼數量不同？</h2>
 
   <div class="bim-grid bim-grid-2">
     <div class="bim-card bim-card-bad">
@@ -1130,7 +1250,7 @@
     </div>
     <div class="bim-card bim-card-ok">
       <h4 style="color:var(--ok);">✓ 本專案做法</h4>
-      <p>Skill = 編排（62 個 metadata 常駐）；Domain = 知識（102 markdown，被引用才載入）。</p>
+      <p>Skill = 編排（70 個 metadata 常駐）；Domain = 知識（102 markdown，被引用才載入）。</p>
       <p style="font-size:13px;color:var(--text-muted);">知識複用，編排薄層。一個防火 SOP 被三個 Skill 共享，原文只有一份。</p>
     </div>
   </div>
@@ -1157,7 +1277,7 @@
     <a href="../index.html" class="bim-footer-btn">回首頁</a>
   </div>
   <p>BIM_MCP · reference / skills-index</p>
-  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">最後更新 2026-10-23 · 從 CLAUDE.md 抽取 62 個 Skill 與其觸發關鍵字、Domain 對應。</p>
+  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">最後更新 2026-10-23 · 從 CLAUDE.md 抽取 70 個 Skill 與其觸發關鍵字、Domain 對應。</p>
 </footer>
 
 <script src="../shared.js"></script>

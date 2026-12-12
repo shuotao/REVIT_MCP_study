@@ -112,9 +112,9 @@
   </div>
 
   <div class="bim-grid bim-grid-3">
-    <div class="bim-card"><h4>Tool（264）</h4><p style="font-size:13px;">執行 Revit 查詢、建立、修改。<strong>所有具體資料</strong>必須來自工具回傳。</p></div>
-    <div class="bim-card bim-card-accent"><h4>Domain（102）</h4><p style="font-size:13px;">保存 SOP、公式、例外與判斷流程。<strong>方法的單一來源</strong>。</p></div>
-    <div class="bim-card"><h4><a href="skills-index.html" style="border-bottom:1px solid var(--accent-border);">Skill（62）</a></h4><p style="font-size:13px;">把 Domain 與工具串成工作流。<strong>不藏方法在 Skill body</strong>。</p></div>
+    <div class="bim-card"><h4>Tool（272）</h4><p style="font-size:13px;">執行 Revit 查詢、建立、修改。<strong>所有具體資料</strong>必須來自工具回傳。</p></div>
+    <div class="bim-card bim-card-accent"><h4>Domain（123）</h4><p style="font-size:13px;">保存 SOP、公式、例外與判斷流程。<strong>方法的單一來源</strong>。</p></div>
+    <div class="bim-card"><h4><a href="skills-index.html" style="border-bottom:1px solid var(--accent-border);">Skill（70）</a></h4><p style="font-size:13px;">把 Domain 與工具串成工作流。<strong>不藏方法在 Skill body</strong>。</p></div>
   </div>
   <p class="bim-section-desc" style="margin-top:var(--gap-sm);">完整三層定義見 <a href="architecture-v2.html">三層架構 V2</a>。</p>
 
@@ -315,7 +315,7 @@
 <!-- ============================================ -->
 <section data-collapse class="bim-section bim-anchor" data-cat="workflow" id="workflow">
   <div class="bim-section-eyebrow">SECTION 03 · MODEL WORKFLOW</div>
-  <h2 class="bim-section-title">模型操作與圖面 workflow（53）</h2>
+  <h2 class="bim-section-title">模型操作與圖面 workflow（74）</h2>
   <p class="bim-section-desc">非法規驅動的日常 BIM 作業 SOP——查詢、上色、標註、出圖、視圖管理、立面/帷幕牆設計。</p>
 
   <div class="bim-grid bim-grid-3">
@@ -960,6 +960,237 @@
       <div class="domain-meta">
         <span class="domain-trigger">族群建模</span><span class="domain-trigger">參數化族群</span><span class="domain-trigger">reference line sweep</span>
         <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/rfa-family-authoring.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="area-scheme-management" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">area-scheme-management.md</div>
+        <div class="domain-desc">Revit 面積計畫（Area Scheme）與 Area 元素的建立與維護方法規格：建立必要專案參數、面積健檢與依房間種子自動放置、複製邊界線與面積到其他面積計畫、面積重編號（含互換的兩階段寫法）、依房間邊界／牆（含連…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">面積計畫</span><span class="domain-trigger">Area</span><span class="domain-trigger">區域線</span><span class="domain-trigger">面積邊界線</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/area-scheme-management.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="area-split-workflow" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">area-split-workflow.md</div>
+        <div class="domain-desc">建照面積計算圖的「面積分割」方法規格：依房間逐房間把樓層切成最少塊數的矩形／直角三角形／梯形詳圖項目，涵蓋整層牆中心線對齊、樓地板面積切分（扣除戶外平台類房間）、天花面積切分、防火區劃候選分區、分割編號、編號標籤與尺寸避…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">面積分割</span><span class="domain-trigger">面積計算圖</span><span class="domain-trigger">建照</span><span class="domain-trigger">樓地板面積</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/area-split-workflow.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="batch-export-dwg-pdf" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">batch-export-dwg-pdf.md</div>
+        <div class="domain-desc">批次輸出圖紙與視圖為 DWG／PDF 的流程與避坑：可設定的檔名樣板（圖號＋圖名、頁次改寫、非法字元）、輸出前預覽與擋下規則（重複檔名、路徑過長、覆寫提醒）、DWG 匯出、PDF 兩條途徑（原生匯出／列印路徑（含虛擬 P…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">出圖</span><span class="domain-trigger">批次輸出</span><span class="domain-trigger">DWG</span><span class="domain-trigger">PDF</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/batch-export-dwg-pdf.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="cad-detail-purify-and-layout" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">cad-detail-purify-and-layout.md</div>
+        <div class="domain-desc">AutoCAD 2D 詳圖淨化後匯入 Revit 製圖視圖、自動轉單色與圖紙排版（含 DWG 匯出 CTB 色彩對應）的實戰 SOP</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">CAD</span><span class="domain-trigger">DWG</span><span class="domain-trigger">AutoCAD</span><span class="domain-trigger">AutoLISP</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/cad-detail-purify-and-layout.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="dwg-floor-grid-align-import" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">dwg-floor-grid-align-import.md</div>
+        <div class="domain-desc">CAD/DWG 與 Revit 的樓板、柱線（Grid）與多視圖對位方法 SOP：由牆柱外輪廓聯集取樓板外框並依打 X 標記與樓梯圖層挖空（電梯井、挑空、樓梯間）、CAD 軸線轉 Revit Grid（分方向、併線、軸號…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">DWG</span><span class="domain-trigger">DXF</span><span class="domain-trigger">CAD</span><span class="domain-trigger">樓板</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/dwg-floor-grid-align-import.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="floor-area-from-filtered-schedules" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">floor-area-from-filtered-schedules.md</div>
+        <div class="domain-desc">樓地板面積的取數規則（方法規格）：</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">樓地板面積</span><span class="domain-trigger">明細表</span><span class="domain-trigger">備註篩選</span><span class="domain-trigger">面積分割</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/floor-area-from-filtered-schedules.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="floor-level-ordering" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">floor-level-ordering.md</div>
+        <div class="domain-desc">Revit Level 名稱的棟別判別、樓層記號解析與排序通則（基礎 FN/BS → 地下 → 地上與夾層（夾層排在樓層之間）→ 屋突 → 未解析）</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">樓層</span><span class="domain-trigger">排序</span><span class="domain-trigger">level</span><span class="domain-trigger">正規化</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/floor-level-ordering.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="grid-dimension-and-alignment" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">grid-dimension-and-alignment.md</div>
+        <div class="domain-desc">平面視圖網格（軸線）標註與整理的方法：為圖紙上缺網格尺寸的平面視圖補上方與左側的總尺寸／分段尺寸鏈（含外側空間判定、從屬視圖限定顯示）、找出並隱藏同一視圖組內重複或溢出裁切的網格尺寸（保留至少一條、從屬視圖與註解裁切規則…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">網格</span><span class="domain-trigger">軸線</span><span class="domain-trigger">網格尺寸</span><span class="domain-trigger">尺寸鏈</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/grid-dimension-and-alignment.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="material-inventory-batch-edit" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">material-inventory-batch-edit.md</div>
+        <div class="domain-desc">專案材質盤點與治理方法：材質反查（哪些元素／類型用到某材質，含油漆）、使用中／未使用篩選、批次改名與圖形欄位批次編輯（預檢、單交易、交易內讀回）、房間逐面材質明細與面積對帳，輸出 Excel</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">material</span><span class="domain-trigger">material-usage</span><span class="domain-trigger">batch-edit</span><span class="domain-trigger">room-material</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/material-inventory-batch-edit.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="model-consistency-checks" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">model-consistency-checks.md</div>
+        <div class="domain-desc">Revit 模型內部一致性檢核 SOP（唯讀）：牆頂／牆底是否貼附樓板（旗標與幾何交叉比對）、同型模型群組「距樓層偏移」一致性（多數決、無多數不指控）、門窗編號衝突（類型層級與元件層級兩種判定、全形半形正規化、帷幕牆門窗…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">模型一致性</span><span class="domain-trigger">牆貼附</span><span class="domain-trigger">attach</span><span class="domain-trigger">群組偏移</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/model-consistency-checks.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="pdf-drawing-diff-revision-cloud" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">pdf-drawing-diff-revision-cloud.md</div>
+        <div class="domain-desc">兩份向量 PDF 圖說（舊版 vs 新版，或舊版 PDF vs 目前 Revit 圖紙）的差異比對方法，以及把差異區域落回 Revit 圖紙、圈成修訂雲的流程</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">PDF</span><span class="domain-trigger">差異比對</span><span class="domain-trigger">drawing diff</span><span class="domain-trigger">修訂雲</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/pdf-drawing-diff-revision-cloud.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="plan-and-room-elevation-view-creation" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">plan-and-room-elevation-view-creation.md</div>
+        <div class="domain-desc">批次建立視圖的方法規格：(1) 依樓層批次建立樓板／天花板／結構平面（樓層自動分組、前綴-樓層-後綴命名、比例與視圖樣板優先序、依範圍框建從屬分區視圖）；(2) 房間室內立面出圖包（每房一個立面標記、四向立面、方向標示 …</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">view-creation</span><span class="domain-trigger">floor-plan</span><span class="domain-trigger">ceiling-plan</span><span class="domain-trigger">structural-plan</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/plan-and-room-elevation-view-creation.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="rc-wall-volume-takeoff" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">rc-wall-volume-takeoff.md</div>
+        <div class="domain-desc">RC 牆體積（m³）數量計算方法：牆長 × 毛高 - 宿主開口後乘以牆厚，並扣除未接合的樑／柱／樓板重疊；含 RC 類型關鍵字比對、牆高取 Revit 幾何毛高、開口證據、接合狀態判準、跨房間牆體切割分攤、牆面明細與驗證…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">Revit</span><span class="domain-trigger">quantity-takeoff</span><span class="domain-trigger">RC</span><span class="domain-trigger">混凝土</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/rc-wall-volume-takeoff.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="revit-excel-workbook-update" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">revit-excel-workbook-update.md</div>
+        <div class="domain-desc">Revit 數量更新「使用者既有 Excel 活頁簿」的通用方法：先讀懂活頁簿合約、欄位位址治理（公式由欄位名稱在寫檔最後一刻解析）、就地更新引擎（版型標籤定位／以房號對列／區塊內插刪列／整區塊刪除的安全條件）、公式白名…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">Revit</span><span class="domain-trigger">Excel</span><span class="domain-trigger">quantity-takeoff</span><span class="domain-trigger">workbook-update</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/revit-excel-workbook-update.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="room-finish-element-modeling" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">room-finish-element-modeling.md</div>
+        <div class="domain-desc">依房間邊界生成裝修元件的方法：沿完成面在室內側建立裝修牆（轉角接齊、不作為房間邊界）、依主牆門窗在裝修牆開洞、依房間邊界建立裝修樓板與以樓板類型建立的天花、門下過門石、房間外圍平屋頂</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">finish-modeling</span><span class="domain-trigger">finish-wall</span><span class="domain-trigger">room-boundary</span><span class="domain-trigger">threshold</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-finish-element-modeling.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="room-space-table-sync" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">room-space-table-sync.md</div>
+        <div class="domain-desc">Revit 房間資訊（編號／名稱／周長／面積）同步至預算 Excel「空間表」的方法：以 Revit UniqueId 為跨次同步身份主鍵就地改值，新房間雙邊插列、已拆除房間連動刪列，保護下游分頁（踢腳／內牆／地坪／天花…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">空間表</span><span class="domain-trigger">預算</span><span class="domain-trigger">房間</span><span class="domain-trigger">周長</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-space-table-sync.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="schedule-batch-management" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">schedule-batch-management.md</div>
+        <div class="domain-desc">明細表批次管理方法：多品類批量建立明細表、對多張既有明細表批量加欄位、逐表編輯欄位（增刪、排序、改標題、隱藏、跨表複製版面），以及把明細表或房間攤成「元素 × 參數」表格批次改值（含 Excel 往返）</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">明細表</span><span class="domain-trigger">schedule</span><span class="domain-trigger">欄位</span><span class="domain-trigger">field</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/schedule-batch-management.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="sheet-renumber-and-placeholder" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">sheet-renumber-and-placeholder.md</div>
+        <div class="domain-desc">圖紙編號與圖框的批次維護：修復 -1/-2 插入後綴與跳號的重編號（預覽、只套用選取列、暫存編號兩階段寫入、目標號碼衝突檢查）、把圖紙清單明細表新增列產生的佔位圖紙（placeholder sheet）批次轉成正式圖紙（…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">圖紙</span><span class="domain-trigger">重編號</span><span class="domain-trigger">圖號</span><span class="domain-trigger">佔位圖紙</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/sheet-renumber-and-placeholder.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="view-crop-and-section-box-level-locking" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">view-crop-and-section-box-level-locking.md</div>
+        <div class="domain-desc">以「標高＋偏移(mm)」鎖定立面／剖面裁剪框上下緣與 3D 剖面框上下緣的方法；含套用範圍（目前視圖／所有立面／只限某樓層平面上可見標記的立面）、平面轉 3D 剖面框、以及框選連結模型元素開 3D 剖面框（依連結總變換換…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">crop-box</span><span class="domain-trigger">section-box</span><span class="domain-trigger">level</span><span class="domain-trigger">ProjectElevation</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/view-crop-and-section-box-level-locking.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="view-sheet-naming-and-scale-management" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">view-sheet-naming-and-scale-management.md</div>
+        <div class="domain-desc">視圖與圖紙的批次屬性管理方法：(1) 視圖名稱／圖紙圖名批次改名（尋找／取代／前綴／後綴、撞名與無效名預檢、工作共用借用、暫存名兩段式寫入可對調 A↔B）；(2) 視圖比例盤點與批次設定（依圖紙或依視圖、以視圖為鍵、樣板…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">rename</span><span class="domain-trigger">view-name</span><span class="domain-trigger">sheet-name</span><span class="domain-trigger">scale</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/view-sheet-naming-and-scale-management.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="view-to-sheet-placement-plan" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="workflow 模型操作 圖面">
+      <div>
+        <div class="domain-name">view-to-sheet-placement-plan.md</div>
+        <div class="domain-desc">把視圖批次放到圖紙上的流程：先在「預排計畫」中配對視圖與圖紙（關鍵字篩選、依樓層代碼或完整圖名自動配對且不猜）、版面計算（圖框可用區域、邊距與間距、上下／左右／自動堆疊、剩餘空間與放滿判定）、用會復原的交易實測視埠外框、…</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">視埠</span><span class="domain-trigger">viewport</span><span class="domain-trigger">圖紙</span><span class="domain-trigger">視圖配對</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/view-to-sheet-placement-plan.md" target="_blank" rel="noopener">方法原文 ↗</a>
       </div>
     </div>
 

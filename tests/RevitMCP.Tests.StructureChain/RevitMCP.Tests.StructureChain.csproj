@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RevitMCP.Tests.StructureChain</AssemblyName>
+    <RootNamespace>RevitMCP.Tests.StructureChain</RootNamespace>
+  </PropertyGroup>
+</Project>

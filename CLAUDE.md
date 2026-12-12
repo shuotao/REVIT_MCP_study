@@ -37,9 +37,9 @@ These counts must be derived from source, not copied by memory.
 
 | Item | Current Count | Source of Truth |
 |---|---:|---|
-| Runtime MCP tools | 264 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
-| Domain SOP files | 102 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
-| Claude skills | 62 | `.claude/skills/*/SKILL.md` |
+| Runtime MCP tools | 272 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
+| Domain SOP files | 123 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
+| Claude skills | 70 | `.claude/skills/*/SKILL.md` |
 
 When these numbers change, update `CLAUDE.md`, `README.md`, `README.zh-TW.md`, `docs/DOCUMENT_AUDIENCE_INVENTORY.md`, and any public site copy that makes grand-total claims. Then run `scripts/verify-qaqc.ps1 -SkipBuild -SkipDeploy`.
 
@@ -396,7 +396,7 @@ Meta and governance domain files:
 
 ## Skills
 
-The canonical skill catalog is the .claude/skills/ directory itself (62 skills; count table above is the gate).
+The canonical skill catalog is the .claude/skills/ directory itself (70 skills; count table above is the gate).
 
 Use the smallest relevant skill set. If a skill and a domain file conflict on the method, the domain file wins.
 

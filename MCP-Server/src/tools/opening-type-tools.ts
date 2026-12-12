@@ -54,4 +54,31 @@ export const openingTypeTools: Tool[] = [
             required: ["items"],
         },
     },
+    {
+        name: "renumber_opening_type_marks",
+        description:
+            "門窗類型標記依尺寸重編：只改『類型標記』（Type Mark），類型名稱不動。門類別編 D、窗類別編 W；族群名或類型名含 dwKeywords（預設「門連窗」與「DW」；DW 這類純英數關鍵字前後不可緊接英文字母，DW2 算、Sandwich 不算）的編 DW。各前綴各自從 startNumber 起算，寬度由小到大，同寬再比高度，同尺寸依類型名。只編主模型中有實體的類型；沒有實體的類型只列出、不編號。寬高讀不到的類型列為 noSize 不編。會回報與未重編類型既有標記撞號的 Collisions。預設 dryRun 只列出新舊標記對照。可接在 create_opening_types 之後。",
+        inputSchema: {
+            type: "object",
+            properties: {
+                categories: {
+                    type: "array",
+                    items: { type: "string", enum: ["door", "window"] },
+                    description: "要重編的類別，預設門與窗都編。",
+                },
+                dwKeywords: {
+                    type: "array",
+                    items: { type: "string" },
+                    default: ["門連窗", "DW"],
+                    description:
+                        "族群名或類型名含任一關鍵字（不分大小寫）即編為門連窗前綴。純英數關鍵字（如 DW）命中處前後不可緊接英文字母：DW2、dw-6 算，Sandwich、Shadow 不算。給了就整組取代預設值。",
+                },
+                doorPrefix: { type: "string", default: "D", description: "門的前綴。" },
+                windowPrefix: { type: "string", default: "W", description: "窗的前綴。" },
+                doorWindowPrefix: { type: "string", default: "DW", description: "門連窗的前綴。" },
+                startNumber: { type: "integer", minimum: 1, default: 1, description: "每個前綴的起始號。" },
+                dryRun: { type: "boolean", default: true, description: "true 只預覽；false 才寫入類型標記。" },
+            },
+        },
+    },
 ];

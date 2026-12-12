@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RevitMCP.Tests.TextReplace</AssemblyName>
+    <RootNamespace>RevitMCP.Tests.TextReplace</RootNamespace>
+  </PropertyGroup>
+</Project>
