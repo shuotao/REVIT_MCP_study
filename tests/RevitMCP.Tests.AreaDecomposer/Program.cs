@@ -33,6 +33,7 @@ namespace RevitMCP.Tests.Decomposer
             CutLines();
             Numbers();
             Arcs();
+            Dimensions();
             Console.WriteLine($"[harness] {_checks - _failures}/{_checks} checks passed");
             return _failures == 0 ? 0 : 1;
         }
@@ -721,6 +722,156 @@ namespace RevitMCP.Tests.Decomposer
             Check("segment label sits between chord and arc", true, request[1].Result.LeaderTo == null && request[1].Result.Center[1] > 3000 && request[1].Result.Center[1] < 4000);
             Check("fingerprint tells added from subtracted", false, AreaPieceLayout.Fingerprint(new[] { notch[1] }, 1, new[] { "(A)" })
                 == AreaPieceLayout.Fingerprint(new[] { new Piece { Shape = "segment", Vertices = notch[1].Vertices, DimensionsMm = notch[1].DimensionsMm } }, 1, new[] { "(A)" }));
+        }
+
+        // ---- Dimension plan and coverage audit (AreaDimensionPlan). Pure geometry: nothing here touches Revit. ----
+
+        private static double[] Foot(double[] p, double[] a, double[] b)
+        {
+            double dx = b[0] - a[0], dy = b[1] - a[1], t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy);
+            return new[] { a[0] + t * dx, a[1] + t * dy };
+        }
+
+        /// <summary>What a careful draftsperson would place: one dimension per planned span, endpoints exactly on the piece.</summary>
+        private static List<AreaDimensionPlan.Measured> Ideal(AreaDimensionPlan.PlanResult plan) =>
+            plan.Items.Select(r =>
+            {
+                if (r.IsRadius) return new AreaDimensionPlan.Measured { Kind = "radial", ValueMm = r.ValueMm, PointA = r.A1, PointB = r.B1, Id = r.Role };
+                return new AreaDimensionPlan.Measured
+                {
+                    ValueMm = r.ValueMm, PointA = r.A1, Id = r.Role,
+                    PointB = r.Kind == "height" ? Foot(r.A1, r.B1, r.B2) : r.B1
+                };
+            }).ToList();
+
+        /// <summary>The planned numbers must be exactly the numbers the printed formula contains, and a perfect set of dimensions must cover them all.</summary>
+        private static AreaDimensionPlan.PlanResult Planned(string name, List<AreaDecomposer.Piece> pieces)
+        {
+            var plan = AreaDimensionPlan.Plan(pieces, 3);
+            Check(name + ": plan has no errors", "", string.Join("; ", plan.Errors));
+            var parsed = AreaDecomposer.ParseFormula(AreaDecomposer.BuildFormula(pieces, 3, 2).Text, 3, 2);
+            Check(name + ": number count equals formula", parsed.LengthsM.Count, plan.NumberCount);
+            var planned = plan.Items.SelectMany(i => i.PieceIndexes.Select(_ => i.ValueM)).OrderBy(v => v).ToList();
+            Check(name + ": numbers equal formula numbers", string.Join(",", parsed.LengthsM.OrderBy(v => v).Select(v => v.ToString("0.######"))), string.Join(",", planned.Select(v => v.ToString("0.######"))));
+            var audit = AreaDimensionPlan.Audit(plan, Ideal(plan), 3);
+            Check(name + ": ideal dimensions cover everything", 0, audit.Missing.Count);
+            Check(name + ": every number covered", plan.NumberCount, audit.CoveredNumbers);
+            return plan;
+        }
+
+        private static List<double[]> Turn(List<double[]> outline, double deg)
+        {
+            double a = deg * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a);
+            return outline.Select(p => new[] { p[0] * c - p[1] * s, p[0] * s + p[1] * c }).ToList();
+        }
+
+        private static void Dimensions()
+        {
+            // Counts per shape: rectangle 2, triangle 2, trapezoid 3, segment 3 (half circle 1)
+            Check("rectangle: 2 numbers", 2, Planned("rectangle", Split(Loops(L(0, 0, 4315, 0, 4315, 3200, 0, 3200)), 1, "horizontal").Pieces).NumberCount);
+            Check("trapezoid: 3 numbers", 3, Planned("trapezoid", Split(Loops(L(0, 0, 6000, 0, 4000, 3000, 0, 3000)), 1, "trapezoid").Pieces).NumberCount);
+            Check("right triangle: 2 numbers", 2, Planned("triangle", Split(Loops(L(0, 0, 6000, 0, 0, 3000)), 1, "trapezoid").Pieces).NumberCount);
+            Check("L shape: 4 numbers", 4, Planned("L shape", Split(Loops(LShape), 1, "horizontal").Pieces).NumberCount);
+            Planned("L shape, trapezoid style", Split(Loops(LShape), 1, "trapezoid").Pieces);
+            Planned("chamfer, trapezoid style", Split(Loops(Chamfered), 1, "trapezoid").Pieces);
+            Planned("chamfer, horizontal style", Split(Loops(Chamfered), 1, "horizontal").Pieces);
+            Planned("chamfer, fewest style", Split(Loops(Chamfered), 1, "fewest").Pieces);
+            foreach (string style in new[] { "horizontal", "vertical", "fewest", "trapezoid" })
+            {
+                Planned("parallelogram " + style, Split(Loops(L(0, 0, 5000, 0, 6500, 3000, 1500, 3000)), 0, style).Pieces);
+                Planned("both sides sloped " + style, Split(Loops(L(0, 0, 6000, 0, 5000, 3000, 1500, 3000)), 0, style).Pieces);
+                Planned("skewed wing " + style, Split(Loops(L(0, 0, 8000, 0, 8000, 4000, 6000, 4000, 4700, 6500, 2300, 5200, 3000, 4000, 0, 4000)), 0, style).Pieces);
+                Planned("irregular quad " + style, Split(Loops(L(0, 0, 5000, 400, 4600, 3900, -300, 3000)), 0, style).Pieces);
+            }
+
+            // Many random shapes, upright and turned: every decomposition must be dimensionable
+            var r = new Random(20261213);
+            int errors = 0, mismatched = 0, uncovered = 0;
+            foreach (string style in new[] { "horizontal", "trapezoid", "fewest" })
+                for (int n = 0; n < 120; n++)
+                {
+                    var outline = RandomOutline(r, 1 + r.Next(6));
+                    if (n % 2 == 0)
+                    {
+                        double right = outline.Max(p => p[0]);
+                        int corner = outline.FindIndex(p => p[0] == right && p[1] >= 5000);
+                        if (corner >= 0)
+                        {
+                            double top = outline[corner][1], c = 50 + r.Next(0, 200);
+                            outline.RemoveAt(corner);
+                            outline.InsertRange(corner, new[] { new[] { right, top - c }, new[] { right - c, top } });
+                        }
+                    }
+                    var loops = Loops(n % 3 == 1 ? Turn(outline, 11 + n % 70) : outline);
+                    var d = Split(loops, 1, style);
+                    if (d.Error != null) continue;
+                    var plan = AreaDimensionPlan.Plan(d.Pieces, 3);
+                    var parsed = AreaDecomposer.ParseFormula(AreaDecomposer.BuildFormula(d.Pieces, 3, 2).Text, 3, 2);
+                    errors += plan.Errors.Count;
+                    if (plan.NumberCount != parsed.LengthsM.Count) mismatched++;
+                    if (!AreaDimensionPlan.Audit(plan, Ideal(plan), 3).Ok) uncovered++;
+                }
+            Check("random shapes: plan errors", 0, errors);
+            Check("random shapes: planned numbers differ from formula", 0, mismatched);
+            Check("random shapes: ideal dimensions miss something", 0, uncovered);
+
+            // Arcs: radius, chord and rise; a half circle needs only the radius
+            const double bow = 73.73979529168804;
+            var bulge = AreaDecomposer.Decompose(B(Path(0, 0, 0, 6000, 0, 0, 6000, 4000, bow, 0, 4000, 0)), 1).Pieces;
+            Check("bulge: 2 + 3 numbers", 5, Planned("bulge", bulge).NumberCount);
+            Planned("notch", AreaDecomposer.Decompose(B(Path(0, 0, 0, 6000, 0, 0, 6000, 4000, -bow, 0, 4000, 0)), 1).Pieces);
+            Check("half round end: 2 + 1 numbers", 3, Planned("half round end", AreaDecomposer.Decompose(B(Path(0, 0, 0, 6000, 0, 180, 6000, 4000, 0, 0, 4000, 0)), 1).Pieces).NumberCount);
+            var circle = Planned("circle", AreaDecomposer.Decompose(B(Path(0, 0, 180, 4000, 0, 180)), 1).Pieces);
+            Check("circle: one radius dimension serves both halves", "1 dimension, 2 numbers", $"{circle.Items.Count} dimension, {circle.NumberCount} numbers");
+            Planned("round hole", AreaDecomposer.Decompose(B(Path(-5000, -5000, 0, 5000, -5000, 0, 5000, 5000, 0, -5000, 5000, 0), Path(0, 0, -180, 2000, 0, -180)), 1).Pieces);
+            Planned("large radius", AreaDecomposer.Decompose(B(Path(0, 0, 0, 30000, 0, 0, 30000, 4000, 8, 0, 4000, 0)), 1).Pieces);
+            Func<double, double, double, double, List<AreaDecomposer.Edge>> band = (radius, width, from, to) =>
+            {
+                Func<double, double, double[]> at = (rad, deg) => new[] { rad * Math.Cos(deg * Math.PI / 180), rad * Math.Sin(deg * Math.PI / 180) };
+                double[] a = at(radius, from), b = at(radius, to), c = at(radius - width, to), d = at(radius - width, from);
+                return Path(a[0], a[1], to - from, b[0], b[1], 0, c[0], c[1], from - to, d[0], d[1], 0);
+            };
+            Planned("curved balcony", AreaDecomposer.Decompose(B(band(10000, 1500, 45, 135)), 1).Pieces);
+
+            // Audit: what counts and what does not. Rectangle 4.315 × 3.2.
+            var box = Split(Loops(L(0, 0, 4315, 0, 4315, 3200, 0, 3200)), 1, "horizontal").Pieces;
+            var plan2 = AreaDimensionPlan.Plan(box, 3);
+            var ideal = Ideal(plan2);
+            Func<List<AreaDimensionPlan.Measured>, int> missing = m => AreaDimensionPlan.Audit(plan2, m, 3).Missing.Count;
+            Check("audit: nothing placed", 2, missing(new List<AreaDimensionPlan.Measured>()));
+            Check("audit: one of two placed", 1, missing(ideal.Take(1).ToList()));
+            Check("audit: endpoints given in the other order", 0, missing(ideal.Select(m => new AreaDimensionPlan.Measured { ValueMm = m.ValueMm, PointA = m.PointB, PointB = m.PointA }).ToList()));
+            var plan2Items = plan2.Items;
+            Check("audit: the opposite edge of a rectangle is just as good", 0, missing(plan2Items.Select(i => new AreaDimensionPlan.Measured { ValueMm = i.ValueMm, PointA = i.AltA, PointB = i.AltB }).ToList()));
+            Check("audit: only the two parallel edges, not the other pair", 2, missing(new[] { new AreaDimensionPlan.Measured { ValueMm = plan2Items[0].ValueMm, PointA = plan2Items[0].A1, PointB = plan2Items[1].B1 } }.Concat(new[] { new AreaDimensionPlan.Measured { ValueMm = plan2Items[1].ValueMm, PointA = plan2Items[1].A1, PointB = plan2Items[0].B1 } }).ToList()));
+            Check("audit: 0.4 mm off still shows the same number", 0, missing(ideal.Select(m => new AreaDimensionPlan.Measured { ValueMm = m.ValueMm + 0.4, PointA = m.PointA, PointB = m.PointB }).ToList()));
+            Check("audit: 0.6 mm off shows another number", 2, missing(ideal.Select(m => new AreaDimensionPlan.Measured { ValueMm = m.ValueMm + 0.6, PointA = m.PointA, PointB = m.PointB }).ToList()));
+            Check("audit: right number in the wrong place does not count", 2,
+                missing(ideal.Select(m => new AreaDimensionPlan.Measured { ValueMm = m.ValueMm, PointA = new[] { m.PointA[0] + 50, m.PointA[1] + 50 }, PointB = new[] { m.PointB[0] + 50, m.PointB[1] + 50 } }).ToList()));
+            Check("audit: 3 mm off at one end does not count", 1,
+                missing(new[] { ideal[0], new AreaDimensionPlan.Measured { ValueMm = ideal[1].ValueMm, PointA = ideal[1].PointA, PointB = new[] { ideal[1].PointB[0] + 3, ideal[1].PointB[1] } } }.ToList()));
+            Check("audit: a radial dimension is not a linear one", 2, missing(ideal.Select(m => new AreaDimensionPlan.Measured { Kind = "radial", ValueMm = m.ValueMm, PointA = m.PointA, PointB = m.PointB }).ToList()));
+            var extra = ideal.Concat(new[] { new AreaDimensionPlan.Measured { ValueMm = 1234, PointA = new[] { 0.0, 0 }, PointB = new[] { 1234.0, 0 } } }).ToList();
+            var extraAudit = AreaDimensionPlan.Audit(plan2, extra, 3);
+            Check("audit: an extra dimension is only reported", "True,1", $"{extraAudit.Ok},{extraAudit.Unused.Count}");
+
+            // A shared span is dimensioned once; the dimension serves both pieces
+            var two = Split(Loops(L(0, 0, 4000, 0, 4000, 5000, 0, 5000)), 1, "horizontal");
+            var shared = AreaDimensionPlan.Plan(new List<AreaDecomposer.Piece>
+            {
+                new Piece { Shape = "rectangle", DimensionsMm = new[] { 4000.0, 2000 }, Vertices = L(0, 0, 4000, 0, 4000, 2000, 0, 2000) },
+                new Piece { Shape = "rectangle", DimensionsMm = new[] { 4000.0, 3000 }, Vertices = L(0, 2000, 4000, 2000, 4000, 5000, 0, 5000) }
+            }, 3);
+            Check("shared edge is one dimension for two numbers", "3 dimensions, 4 numbers", $"{shared.Items.Count} dimensions, {shared.NumberCount} numbers");
+            Check("whole 4 × 5 rectangle", 2, two.Pieces.Count == 1 ? 2 : -1);
+
+            // A piece that does not agree with its own dimensions is reported, never silently accepted
+            var broken = AreaDimensionPlan.Plan(new List<AreaDecomposer.Piece>
+            {
+                new Piece { Shape = "rectangle", DimensionsMm = new[] { 4000.0, 2100 }, Vertices = L(0, 0, 4000, 0, 4000, 2000, 0, 2000) },
+                new Piece { Shape = "hexagon", DimensionsMm = new[] { 1.0 }, Vertices = L(0, 0, 1, 0, 1, 1) }
+            }, 3);
+            Check("inconsistent pieces are errors", 2, broken.Errors.Count);
         }
 
         private static void Parsing()

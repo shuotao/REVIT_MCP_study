@@ -20,6 +20,7 @@
     <Compile Include="..\..\MCP\Core\AreaDecomposer.cs" Link="AreaDecomposer.cs" />
     <Compile Include="..\..\MCP\Core\AreaFormulaPlan.cs" Link="AreaFormulaPlan.cs" />
     <Compile Include="..\..\MCP\Core\AreaPieceLayout.cs" Link="AreaPieceLayout.cs" />
+    <Compile Include="..\..\MCP\Core\AreaDimensionPlan.cs" Link="AreaDimensionPlan.cs" />
   </ItemGroup>
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
