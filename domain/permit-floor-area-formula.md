@@ -353,7 +353,7 @@ Area 已有存放計算式的文字參數時，用 `formulaParameter` 指定名�
 
 #### 10.9.3 位數與單位
 
-算式用公尺、邊長三位（4.315），Revit 的尺寸預設可能顯示 mm（4315）。標註要用專用的尺寸類型，單位設為公尺、精度 0.001。API 為 `DimensionType.SetUnitsFormatOptions`：`FormatOptions` 要 `UseDefault=false`、設單位，且捨入方式必須是 `Nearest`，否則拋 `ArgumentException`。這是依 Autodesk 2026 版 API 文件的說明（擷取 2026-12-12），2025 版是否一致、顯示結果是否真是 `4.315`，要實機確認（10.9.6）。
+算式用公尺、邊長三位（4.315），Revit 的尺寸預設可能顯示 mm（4315）。標註要用專用的尺寸類型，單位設為公尺、精度 0.001。API 為 `DimensionType.SetUnitsFormatOptions`：`FormatOptions` 要 `UseDefault=false`、設單位，且捨入方式必須是 `Nearest`，否則拋 `ArgumentException`。這是依 Autodesk 2026 版 API 文件的說明（擷取 2026-12-12），2025 版是否一致、顯示結果是否真是 `4.315`，要實機確認（10.9.6）。 2026-12-12 Revit 2025 實測：`DimensionType.SetUnitsFormatOptions(FormatOptions)` 與 `GetUnitsFormatOptions()` 存在；複製尺寸類型後設公尺、精度 0.001、`Nearest` 通過，讀回一致；預設尺寸類型顯示 `1645`（專案單位為公分）。套到尺寸上的顯示值（是否為 `4.315`）尚未驗到：要複製「尺寸自己的類型」再指派，複製別的線性類型會被拒（`Dimension type is not valid for this dimension`）。
 
 尺寸量的是實際幾何，算式的數字是 snap（最多 1 mm）與取位後的值。實際幾何 4315.4 mm 顯示 4.315，4315.6 mm 顯示 4.316，所以稽核比的是「取位後的顯示值」，不是原始 mm。
 
