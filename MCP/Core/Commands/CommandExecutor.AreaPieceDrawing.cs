@@ -72,6 +72,10 @@ namespace RevitMCP.Core
             bool updateFormulas = parameters["updateFormulas"]?.Value<bool?>() ?? false;
             bool redrawAll = parameters["redrawAll"]?.Value<bool?>() ?? false;
             bool dimensions = parameters["dimensions"]?.Value<bool?>() ?? false;
+            // 數字怎麼標：text＝純數字文字貼在邊旁（預設，畫面最乾淨）；dimension＝Revit 尺寸（值跟著模型、可讀回稽核）
+            string dimensionStyle = (parameters["dimensionStyle"]?.Value<string>() ?? "text").Trim().ToLowerInvariant();
+            if (dimensionStyle != "text" && dimensionStyle != "dimension") throw new Exception("dimensionStyle 只能是 text 或 dimension。");
+            bool textNumbers = dimensions && dimensionStyle == "text";
             string expectedPlanId = parameters["planId"]?.Value<string>()?.Trim();
             if (string.IsNullOrWhiteSpace(parameters["formulaParameter"]?.Value<string>()))
                 throw new Exception("必須指定 formulaParameter（存放計算式的 Area 文字參數）：圖上的編號要對應它的第幾項。");
@@ -177,7 +181,8 @@ namespace RevitMCP.Core
                             Names = names,
                             Pieces = pieces,
                             Labels = new AreaPieceLayout.Label[pieces.Count],
-                            Fingerprint = AreaPieceLayout.Fingerprint(pieces, number, names) + (dimensions ? "+dim" : ""),
+                            Fingerprint = AreaPieceLayout.Fingerprint(pieces, number, names) + (dimensions ? (textNumbers ? "+txt" : "+dim") : ""),
+                            TextNumbers = textNumbers,
                             Lines = AreaPieceLayout.CutLines(ReadAreaBoundary(area, request.BoundaryOptions, new List<string>()), pieces, tolerance)
                                 .Where(l => !sharedChords.Any(c => AreaPieceLayout.SameLine(l, c, tolerance))).ToList()
                         };
@@ -186,7 +191,7 @@ namespace RevitMCP.Core
                         planLines.AddRange(drawing.Lines);
                         // 尺寸要先規劃：輔助線是「這份」的一部分，比對圖上是否已畫成時要算進去
                         var planNotes = new List<string>();
-                        if (dimensions) drawing.Dimensions = PlanAreaDimensions(pieces, request.LengthDecimals, view.Scale, AreaDisplayName(area), planNotes);
+                        if (dimensions) drawing.Dimensions = PlanAreaDimensions(pieces, request.LengthDecimals, view.Scale, AreaDisplayName(area), planNotes, textNumbers);
                         if (redrawAll || !drawing.IsDrawn(drawn[area.UniqueId].ToList()))
                         {
                             dimensionNotes.AddRange(planNotes);
@@ -275,7 +280,7 @@ namespace RevitMCP.Core
             writes = formulaWrites.Concat(writes).ToList();
             string planId = AreaFormulaPlan.Id(
                 new[] { view.UniqueId, lineStyleName, textTypeName, numberParameter, textHeightMm.ToString("F1", CultureInfo.InvariantCulture) }
-                .Concat(dimensions ? new[] { "dim" + view.Scale } : new string[0])
+                .Concat(dimensions ? new[] { (textNumbers ? "txt" : "dim") + view.Scale } : new string[0])
                 .Concat(redraw.SelectMany(d => new[] { d.Area.UniqueId, d.Fingerprint }
                     .Concat(d.Labels.Where(l => l != null).SelectMany(l => l.Center).Select(v => Math.Round(v).ToString("F0", CultureInfo.InvariantCulture)))))
                 .Concat(remove.Select(r => r.Element.UniqueId).OrderBy(s => s, StringComparer.Ordinal))
@@ -314,7 +319,7 @@ namespace RevitMCP.Core
                 if (dryRun)
                 {
                     List<double[]> boundaryEndpoints = BoundaryEndpointsMm(doc, view);
-                    foreach (AreaPieceDrawing d in redraw) CountUnreferenceable(d, boundaryEndpoints, tolerance, dimensionNotes, AreaDisplayName(d.Area));
+                    foreach (AreaPieceDrawing d in redraw.Where(x => !x.TextNumbers)) CountUnreferenceable(d, boundaryEndpoints, tolerance, dimensionNotes, AreaDisplayName(d.Area));
                 }
                 else dimensionNotes.AddRange(drawResult.DimensionNotes);
                 if (dimensionNotes.Count > 0)
@@ -401,6 +406,8 @@ namespace RevitMCP.Core
             public AreaPieceLayout.Label[] Labels;
             /// <summary>要建的尺寸；沒有要求尺寸時為空。</summary>
             public List<AreaDimensionPlan.Placement> Dimensions = new List<AreaDimensionPlan.Placement>();
+            /// <summary>true＝數字用文字註記，不建 Revit 尺寸。</summary>
+            public bool TextNumbers;
 
             /// <summary>圖上是否就是這份：依同樣的切塊畫成，切線與編號一個不多、一個不少。編號被手動移動過仍算相符。</summary>
             public bool IsDrawn(List<AreaPieceElement> elements)
@@ -413,7 +420,8 @@ namespace RevitMCP.Core
                 // 高的虛線輔助線也是本工具畫的，帶同樣的標記，算在「這份」裡
                 var expected = Lines.Concat(Dimensions.Where(d => d.Helper != null).Select(d => new AreaPieceLayout.Segment { Start = d.Helper[0], End = d.Helper[1] })).ToList();
                 return AreaPieceLayout.SameLines(expected, lines, 1.0)
-                       && texts.SequenceEqual(Names.Where(n => n != null).OrderBy(t => t, StringComparer.Ordinal));
+                       && texts.SequenceEqual(Names.Where(n => n != null).Concat(TextNumbers ? Dimensions.Select(AreaNumberText) : new string[0])
+                           .OrderBy(t => t, StringComparer.Ordinal));
             }
 
             private static double[] ToMm(XYZ p) => new[] { p.X * FeetToMm, p.Y * FeetToMm };
@@ -519,6 +527,7 @@ namespace RevitMCP.Core
                     List<CurveElement> boundary = drawings.Any(d => d.Dimensions.Count > 0) ? AreaBoundaryCurveElements(doc, view) : new List<CurveElement>();
                     DimensionType areaType = null;
                     GraphicsStyle helperStyle = null;
+                    TextNoteType numberType = null;
                     var drawnCurves = new List<KeyValuePair<AreaPieceDrawing, List<DetailCurve>>>();
                     foreach (AreaPieceDrawing drawing in drawings)
                     {
@@ -563,7 +572,8 @@ namespace RevitMCP.Core
                             entity.Set("Fingerprint", drawing.Fingerprint);
                             element.SetEntity(entity);
                         }
-                        if (drawing.Dimensions.Count > 0) drawnCurves.Add(new KeyValuePair<AreaPieceDrawing, List<DetailCurve>>(drawing, curves));
+                        if (drawing.TextNumbers) CreateAreaNumberNotes(doc, view, drawing, z, ref numberType, schema);
+                        else if (drawing.Dimensions.Count > 0) drawnCurves.Add(new KeyValuePair<AreaPieceDrawing, List<DetailCurve>>(drawing, curves));
                     }
                     // 尺寸要等全部切線都畫完再建：共用的弧，弦線是旁邊那個 Area 畫的
                     if (drawnCurves.Count > 0)

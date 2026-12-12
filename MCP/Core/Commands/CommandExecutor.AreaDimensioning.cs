@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
@@ -36,6 +37,44 @@ namespace RevitMCP.Core
         }
 
         private const string AreaHelperLineStyle = "面積高度線";
+        private const string AreaNumberTextTypeName = "面積尺寸數字";
+        private const double AreaNumberTextMm = 2.0;
+
+        /// <summary>圖上寫的數字：與算式印出的一樣（去掉尾端的 0），半徑前面加 R。</summary>
+        private static string AreaNumberText(AreaDimensionPlan.Placement p) =>
+            (p.Item.IsRadius ? "R" : "") + p.Item.ValueM.ToString("0.######", CultureInfo.InvariantCulture);
+
+        /// <summary>純文字模式：每個數字一個文字註記，沿邊旋轉，帶與切線相同的標記，重畫時一起刪除重建。</summary>
+        private static void CreateAreaNumberNotes(Document doc, ViewPlan view, AreaPieceDrawing drawing, double z, ref TextNoteType numberType, Schema schema)
+        {
+            if (numberType == null)
+            {
+                numberType = new FilteredElementCollector(doc).OfClass(typeof(TextNoteType)).Cast<TextNoteType>().FirstOrDefault(t => t.Name == AreaNumberTextTypeName);
+                if (numberType == null)
+                {
+                    TextNoteType source = doc.GetElement(doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType)) as TextNoteType ?? ResolveTextNoteType(doc, null);
+                    numberType = (TextNoteType)source.Duplicate(AreaNumberTextTypeName);
+                    numberType.get_Parameter(BuiltInParameter.TEXT_SIZE).Set(AreaNumberTextMm / FeetToMm);
+                    numberType.get_Parameter(BuiltInParameter.TEXT_BACKGROUND).Set(1); // 透明，不蓋住底下的線
+                }
+            }
+            foreach (AreaDimensionPlan.Placement p in drawing.Dimensions)
+            {
+                if (p.TextAt == null) continue;
+                double angle = p.LineStart == null ? 0 : Math.Atan2(p.LineEnd[1] - p.LineStart[1], p.LineEnd[0] - p.LineStart[0]); // 沿著數字所在的線
+                if (angle > Math.PI / 2 + 1e-9) angle -= Math.PI;
+                else if (angle <= -Math.PI / 2 + 1e-9) angle += Math.PI;
+                var options = new TextNoteOptions
+                {
+                    TypeId = numberType.Id, HorizontalAlignment = HorizontalTextAlignment.Center, VerticalAlignment = VerticalTextAlignment.Middle, Rotation = angle
+                };
+                TextNote note = TextNote.Create(doc, view.Id, new XYZ(p.TextAt[0] / FeetToMm, p.TextAt[1] / FeetToMm, z), AreaNumberText(p), options);
+                var entity = new Entity(schema);
+                entity.Set("AreaUniqueId", drawing.Area.UniqueId);
+                entity.Set("Fingerprint", drawing.Fingerprint);
+                note.SetEntity(entity);
+            }
+        }
 
         /// <summary>高的虛線輔助線線型：沒有就建立（藍色、細線、虛線圖樣）；找不到虛線圖樣就用實線並說明。</summary>
         private static GraphicsStyle EnsureHelperLineStyle(Document doc, List<string> notes)
@@ -74,6 +113,15 @@ namespace RevitMCP.Core
             return applied;
         }
 
+        /// <summary>尺寸線改淺灰、最細線寬，降低對底圖的干擾。設不到的略過。</summary>
+        private static void LightenDimensionType(DimensionType type)
+        {
+            foreach (var (bip, value) in new[] { (BuiltInParameter.LINE_COLOR, 128 + 128 * 256 + 128 * 65536), (BuiltInParameter.LINE_PEN, 1) })
+            {
+                try { Parameter prm = type.get_Parameter(bip); if (prm != null && !prm.IsReadOnly) prm.Set(value); } catch (Exception) { }
+            }
+        }
+
         private sealed class PendingDimension
         {
             public Dimension Dim;
@@ -103,13 +151,15 @@ namespace RevitMCP.Core
 
         /// <summary>規劃一個 Area 的尺寸：要標哪些、尺寸線在哪（無 Revit 呼叫）。無法規劃的原因放進 notes。</summary>
         private static List<AreaDimensionPlan.Placement> PlanAreaDimensions(
-            List<AreaDecomposer.Piece> pieces, int lengthDecimals, double viewScale, string areaName, List<string> notes)
+            List<AreaDecomposer.Piece> pieces, int lengthDecimals, double viewScale, string areaName, List<string> notes, bool textNumbers)
         {
             AreaDimensionPlan.PlanResult plan = AreaDimensionPlan.Plan(pieces, lengthDecimals);
             foreach (string error in plan.Errors) notes.Add($"{areaName}：{error}，不標尺寸。");
             if (plan.Errors.Count > 0) return new List<AreaDimensionPlan.Placement>();
             double scale = Math.Max(viewScale, 1);
-            return AreaDimensionPlan.Layout(plan, pieces, AreaDimensionOffsetPaperMm * scale, AreaDimensionStepPaperMm * scale);
+            // 文字：文字中心離線約半個字高加一點空隙；尺寸：尺寸線離邊 1.2 mm，文字寫在尺寸線上方
+            double offsetPaper = textNumbers ? AreaNumberTextMm * 0.7 + 0.3 : AreaDimensionOffsetPaperMm;
+            return AreaDimensionPlan.Layout(plan, pieces, offsetPaper * scale, AreaDimensionStepPaperMm * scale);
         }
 
         /// <summary>尺寸文字的概略範圍，編號擺位時要避開。</summary>
@@ -315,8 +365,16 @@ namespace RevitMCP.Core
                 if (existing == null)
                 {
                     existing = (DimensionType)dim.DimensionType.Duplicate(typeName);
+                    // 數字不帶單位符號，畫面比較乾淨；單位（公尺）請在圖說註明
                     var format = new FormatOptions(UnitTypeId.Meters, SymbolTypeId.Meter) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest };
                     existing.SetUnitsFormatOptions(format);
+                    try
+                    {
+                        var plain = new FormatOptions(UnitTypeId.Meters, new ForgeTypeId()) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest };
+                        existing.SetUnitsFormatOptions(plain);
+                    }
+                    catch (Exception) { /* 拿不掉符號就保留 m，數字照樣正確 */ }
+                    LightenDimensionType(existing);
                     if (typeName == AreaDimensionTypeName) TightenDimensionType(existing);
                 }
                 dim.DimensionType = existing;

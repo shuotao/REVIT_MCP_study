@@ -242,6 +242,12 @@ export const areaFormulaTools: Tool[] = [
                     description: "true＝一併在每一塊旁建立尺寸，讓計算式的每個數字（邊長、底、高、半徑）在圖上找得到。尺寸帶本工具的標記，重畫時跟著切線一起刪除重建；手標的尺寸不動。預設 false（不建尺寸，維持原行為）。某個尺寸找不到可參照的端點、或建立後量到的值與算式不符時，只略過那一個並列在 Warnings，切線與編號照畫。弓形的半徑與矢高依賴實機行為，建不出來時請手動標註。第一次建立時會試著建立「面積尺寸」類型（公尺、三位小數）；失敗則用預設尺寸類型。",
                     default: false,
                 },
+                dimensionStyle: {
+                    type: "string",
+                    enum: ["text", "dimension"],
+                    description: "dimensions=true 時數字怎麼標。text（預設）＝純數字文字貼在邊旁、沿邊旋轉，沒有尺寸線與記號，畫面最乾淨，但數字不會跟著模型更新、也無法讀回稽核（改圖後重跑本工具即同步）；dimension＝Revit 線性／徑向尺寸（公尺三位、淺灰細線、不帶單位符號），值跟著模型。高沒有現成的邊可標時，兩種都會先畫一條虛線輔助線。",
+                    default: "text",
+                },
                 formulaScopeParameters: {
                     type: "array",
                     items: { type: "string" },
