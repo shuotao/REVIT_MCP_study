@@ -232,6 +232,8 @@ namespace RevitMCP.Core
             /// 高沒有現成的邊可以標時，要先畫的虛線輔助線（兩個端點，mm）；尺寸標在這條線上。其他尺寸為 null。
             /// </summary>
             public double[][] Helper;
+            /// <summary>線在該塊的哪一側：指向該塊外側的單位向量（與線垂直）。沒有「外側」概念（矢高、半徑）時為 null。</summary>
+            public double[] Outward;
         }
 
         /// <summary>
@@ -313,7 +315,7 @@ namespace RevitMCP.Core
             double[] u = Unit(b[0] - a[0], b[1] - a[1]);
             double[] n = { -u[1], u[0] };
             if (n[0] * ((a[0] + b[0]) / 2 - centroid[0]) + n[1] * ((a[1] + b[1]) / 2 - centroid[1]) < 0) n = new[] { -n[0], -n[1] };
-            place.PointA = a; place.PointB = b; place.Direction = u;
+            place.PointA = a; place.PointB = b; place.Direction = u; place.Outward = n;
             place.LineStart = new[] { a[0] + n[0] * off, a[1] + n[1] * off };
             place.LineEnd = new[] { b[0] + n[0] * off, b[1] + n[1] * off };
         }

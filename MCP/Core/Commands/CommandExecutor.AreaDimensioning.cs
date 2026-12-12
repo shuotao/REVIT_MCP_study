@@ -81,7 +81,9 @@ namespace RevitMCP.Core
                     if (e[0] < s[0] - 1e-6 || (Math.Abs(e[0] - s[0]) <= 1e-6 && e[1] < s[1])) { s = p.LineEnd; e = p.LineStart; }
                     double dx = e[0] - s[0], dy = e[1] - s[1];
                     // 數字放在線的外側（遠離這一塊）：外側＝線的中點相對於所標邊的中點
-                    double ox = (s[0] + e[0]) / 2 - (p.Item.A1[0] + p.Item.B1[0]) / 2, oy = (s[1] + e[1]) / 2 - (p.Item.A1[1] + p.Item.B1[1]) / 2;
+                    double ox, oy;
+                    if (p.Outward != null) { ox = p.Outward[0]; oy = p.Outward[1]; }
+                    else { ox = (s[0] + e[0]) / 2 - (p.Item.A1[0] + p.Item.B1[0]) / 2; oy = (s[1] + e[1]) / 2 - (p.Item.A1[1] + p.Item.B1[1]) / 2; }
                     bool above = (-dy) * ox + dx * oy >= 0;
                     FamilySymbol symbol = above ? drawing.ComponentAbove : drawing.ComponentBelow;
                     if (!symbol.IsActive) { symbol.Activate(); doc.Regenerate(); }
@@ -191,8 +193,8 @@ namespace RevitMCP.Core
             if (plan.Errors.Count > 0) return new List<AreaDimensionPlan.Placement>();
             double scale = Math.Max(viewScale, 1);
             // 文字：文字中心離線約半個字高加一點空隙；尺寸：尺寸線離邊 1.2 mm，文字寫在尺寸線上方
-            // component：線直接疊在邊上（0.02 mm 只是讓「哪一側是外側」仍算得出來，肉眼看不出）
-            double offsetPaper = style == "text" ? AreaNumberTextMm * 0.7 + 0.3 : style == "component" ? 0.02 : AreaDimensionOffsetPaperMm;
+            // component：線端點就在邊的精確座標上（偏移 0）；哪一側是外側由 Placement.Outward 決定
+            double offsetPaper = style == "text" ? AreaNumberTextMm * 0.7 + 0.3 : style == "component" ? 0 : AreaDimensionOffsetPaperMm;
             return AreaDimensionPlan.Layout(plan, pieces, offsetPaper * scale, AreaDimensionStepPaperMm * scale);
         }
 
