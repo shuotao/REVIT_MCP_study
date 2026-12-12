@@ -371,8 +371,8 @@ Area 已有存放計算式的文字參數時，用 `formulaParameter` 指定名�
 
 下列都需要 Revit，離線無法確認，回到有 Revit 的環境時一起測：
 
-1. 在面積平面視圖，用 `NewDimension` 參照切線（`DetailCurve.GeometryCurve.Reference`）能否建立、可見、重開保留。
-2. **尺寸能否參照面積邊界線。** 查不到任何文件說明。若不行，退路是工具自畫「尺寸基準」詳圖線，但會增加圖面雜訊，要看實際效果。
+1. 在面積平面視圖，用 `NewDimension` 參照切線（`DetailCurve.GeometryCurve.Reference`）能否建立、可見、重開保留。（✅ 建立：2026-12-12 Revit 2025 兩條「面積切塊線」詳圖線建立成功、值 2900.0 mm；可見與重開保留未驗。）
+2. **尺寸能否參照面積邊界線。** ✅ 2026-12-12 Revit 2025 實測可以：`GeometryCurve.Reference`、`Reference(Element)`、`get_Geometry` 的 Reference 三種都建立成功，值與預期相符（一對相距 16450 mm 的邊界線）。只測一對線；邊界線移動後尺寸是否跟著、重開保留、目視可讀，仍待驗。不需要自畫「尺寸基準」線。
 3. 專用尺寸類型顯示 `4.315` 這種公尺三位；`Nearest` 捨入是否通過；2025 版 API 是否與 2026 文件一致。
 4. 弧：`RadialDimension.Create`（專案文件用這個，`NewRadialDimension` 只限族群文件）能否標在面積邊界的弧上；矢高的做法（弦中點到弧中點的短輔助線再標其端點，是推想，無出處）。
 5. 重畫切線時尺寸的刪除與同交易重建；切塊沒變時尺寸是否保留。
