@@ -38,6 +38,20 @@ namespace RevitMCP.Core
 
         private const string AreaHelperLineStyle = "面積高度線";
         private const string AreaNumberTextTypeName = "面積尺寸數字";
+        private const string AreaComponentFamily = "ANN_步行距離";
+        private const string AreaComponentTypeAbove = "建照面積";
+        private const string AreaComponentTypeBelow = "建照面積_下";
+
+        private static FamilySymbol FindDetailComponentSymbol(Document doc, string familyName, string typeName)
+        {
+            FamilySymbol symbol = new FilteredElementCollector(doc).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
+                .FirstOrDefault(s => s.FamilyName == familyName && s.Name == typeName);
+            if (symbol == null)
+                throw new Exception($"專案裡找不到詳圖元件「{familyName}」的類型「{typeName}」。請先載入該族群，或用 componentFamily／componentType／componentTypeBelow 指定。");
+            if (symbol.Family.FamilyPlacementType != FamilyPlacementType.CurveBasedDetail)
+                throw new Exception($"「{familyName}」不是沿線放置的詳圖元件（CurveBasedDetail），無法用來標註。");
+            return symbol;
+        }
         private const double AreaNumberTextMm = 2.0;
 
         /// <summary>圖上寫的數字：與算式印出的一樣（去掉尾端的 0），半徑前面加 R。</summary>
@@ -60,6 +74,25 @@ namespace RevitMCP.Core
             }
             foreach (AreaDimensionPlan.Placement p in drawing.Dimensions)
             {
+                if (drawing.ByComponent(p))
+                {
+                    // 線方向統一成由左往右（垂直時由下往上），文字才會正著讀；「上」是線的左側
+                    double[] s = p.LineStart, e = p.LineEnd;
+                    if (e[0] < s[0] - 1e-6 || (Math.Abs(e[0] - s[0]) <= 1e-6 && e[1] < s[1])) { s = p.LineEnd; e = p.LineStart; }
+                    double dx = e[0] - s[0], dy = e[1] - s[1];
+                    // 數字放在線的外側（遠離這一塊）：外側＝線的中點相對於所標邊的中點
+                    double ox = (s[0] + e[0]) / 2 - (p.Item.A1[0] + p.Item.B1[0]) / 2, oy = (s[1] + e[1]) / 2 - (p.Item.A1[1] + p.Item.B1[1]) / 2;
+                    bool above = (-dy) * ox + dx * oy >= 0;
+                    FamilySymbol symbol = above ? drawing.ComponentAbove : drawing.ComponentBelow;
+                    if (!symbol.IsActive) { symbol.Activate(); doc.Regenerate(); }
+                    FamilyInstance instance = doc.Create.NewFamilyInstance(
+                        Line.CreateBound(new XYZ(s[0] / FeetToMm, s[1] / FeetToMm, z), new XYZ(e[0] / FeetToMm, e[1] / FeetToMm, z)), symbol, view);
+                    var cEntity = new Entity(schema);
+                    cEntity.Set("AreaUniqueId", drawing.Area.UniqueId);
+                    cEntity.Set("Fingerprint", drawing.Fingerprint);
+                    instance.SetEntity(cEntity);
+                    continue;
+                }
                 if (p.TextAt == null) continue;
                 double angle = p.LineStart == null ? 0 : Math.Atan2(p.LineEnd[1] - p.LineStart[1], p.LineEnd[0] - p.LineStart[0]); // 沿著數字所在的線
                 if (angle > Math.PI / 2 + 1e-9) angle -= Math.PI;

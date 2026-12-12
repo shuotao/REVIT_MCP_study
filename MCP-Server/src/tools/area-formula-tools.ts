@@ -244,10 +244,13 @@ export const areaFormulaTools: Tool[] = [
                 },
                 dimensionStyle: {
                     type: "string",
-                    enum: ["text", "dimension"],
-                    description: "dimensions=true 時數字怎麼標。text（預設）＝純數字文字貼在邊旁、沿邊旋轉，沒有尺寸線與記號，畫面最乾淨，但數字不會跟著模型更新、也無法讀回稽核（改圖後重跑本工具即同步）；dimension＝Revit 線性／徑向尺寸（公尺三位、淺灰細線、不帶單位符號），值跟著模型。高沒有現成的邊可標時，兩種都會先畫一條虛線輔助線。",
+                    enum: ["text", "dimension", "component"],
+                    description: "dimensions=true 時數字怎麼標。component＝放置沿線詳圖元件（預設族群 ANN_步行距離 的「建照面積」與「建照面積_下」類型，可用 componentFamily／componentType／componentTypeBelow 改）：一個元件同時是線與數字，數字取自元件自己的長度，邊長的線放在邊旁、像尺寸線；半徑沒有線，仍用文字。族群必須已載入專案。text（預設）＝純數字文字貼在邊旁、沿邊旋轉，沒有尺寸線與記號，畫面最乾淨，但數字不會跟著模型更新、也無法讀回稽核（改圖後重跑本工具即同步）；dimension＝Revit 線性／徑向尺寸（公尺三位、淺灰細線、不帶單位符號），值跟著模型。高沒有現成的邊可標時，兩種都會先畫一條虛線輔助線。",
                     default: "text",
                 },
+                componentFamily: { type: "string", description: "dimensionStyle=component 用的沿線詳圖元件族群名，預設 ANN_步行距離。" },
+                componentType: { type: "string", description: "數字在線的上側（線方向由左往右時的左側）用的類型，預設「建照面積」。" },
+                componentTypeBelow: { type: "string", description: "數字在線的下側用的類型，預設「建照面積_下」。" },
                 formulaScopeParameters: {
                     type: "array",
                     items: { type: "string" },

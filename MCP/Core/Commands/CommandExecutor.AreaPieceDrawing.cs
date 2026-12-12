@@ -74,8 +74,9 @@ namespace RevitMCP.Core
             bool dimensions = parameters["dimensions"]?.Value<bool?>() ?? false;
             // 數字怎麼標：text＝純數字文字貼在邊旁（預設，畫面最乾淨）；dimension＝Revit 尺寸（值跟著模型、可讀回稽核）
             string dimensionStyle = (parameters["dimensionStyle"]?.Value<string>() ?? "text").Trim().ToLowerInvariant();
-            if (dimensionStyle != "text" && dimensionStyle != "dimension") throw new Exception("dimensionStyle 只能是 text 或 dimension。");
-            bool textNumbers = dimensions && dimensionStyle == "text";
+            if (dimensionStyle != "text" && dimensionStyle != "dimension" && dimensionStyle != "component") throw new Exception("dimensionStyle 只能是 text、dimension 或 component。");
+            bool textNumbers = dimensions && dimensionStyle != "dimension"; // 不建 Revit 尺寸，數字用文字或族群元件
+            bool componentNumbers = dimensions && dimensionStyle == "component";
             string expectedPlanId = parameters["planId"]?.Value<string>()?.Trim();
             if (string.IsNullOrWhiteSpace(parameters["formulaParameter"]?.Value<string>()))
                 throw new Exception("必須指定 formulaParameter（存放計算式的 Area 文字參數）：圖上的編號要對應它的第幾項。");
@@ -109,6 +110,14 @@ namespace RevitMCP.Core
             if (customLine && lineStyle == null)
                 throw new Exception($"找不到線型「{lineStyleName}」。省略 lineStyleName 會自動建立「{AreaPieceLineStyle}」。");
             TextNoteType textType = customText ? ResolveTextNoteType(doc, textTypeName) : FindTextNoteType(doc, textTypeName);
+            FamilySymbol componentAbove = null, componentBelow = null;
+            if (componentNumbers)
+            {
+                string cFamily = parameters["componentFamily"]?.Value<string>()?.Trim(), cAbove = parameters["componentType"]?.Value<string>()?.Trim(),
+                       cBelow = parameters["componentTypeBelow"]?.Value<string>()?.Trim();
+                componentAbove = FindDetailComponentSymbol(doc, string.IsNullOrEmpty(cFamily) ? AreaComponentFamily : cFamily, string.IsNullOrEmpty(cAbove) ? AreaComponentTypeAbove : cAbove);
+                componentBelow = FindDetailComponentSymbol(doc, string.IsNullOrEmpty(cFamily) ? AreaComponentFamily : cFamily, string.IsNullOrEmpty(cBelow) ? AreaComponentTypeBelow : cBelow);
+            }
 
             // 1. 圖上現有的：從整個文件找，不用視圖收集器。類別被隱藏時視圖收集器會漏掉，接著就重複畫一份
             ILookup<string, AreaPieceElement> drawn = ReadDrawnAreaPieces(doc, view.Id);
@@ -181,8 +190,8 @@ namespace RevitMCP.Core
                             Names = names,
                             Pieces = pieces,
                             Labels = new AreaPieceLayout.Label[pieces.Count],
-                            Fingerprint = AreaPieceLayout.Fingerprint(pieces, number, names) + (dimensions ? (textNumbers ? "+txt" : "+dim") : ""),
-                            TextNumbers = textNumbers,
+                            Fingerprint = AreaPieceLayout.Fingerprint(pieces, number, names) + (dimensions ? (componentNumbers ? "+cmp" : textNumbers ? "+txt" : "+dim") : ""),
+                            TextNumbers = textNumbers, ComponentAbove = componentAbove, ComponentBelow = componentBelow,
                             Lines = AreaPieceLayout.CutLines(ReadAreaBoundary(area, request.BoundaryOptions, new List<string>()), pieces, tolerance)
                                 .Where(l => !sharedChords.Any(c => AreaPieceLayout.SameLine(l, c, tolerance))).ToList()
                         };
@@ -191,7 +200,7 @@ namespace RevitMCP.Core
                         planLines.AddRange(drawing.Lines);
                         // 尺寸要先規劃：輔助線是「這份」的一部分，比對圖上是否已畫成時要算進去
                         var planNotes = new List<string>();
-                        if (dimensions) drawing.Dimensions = PlanAreaDimensions(pieces, request.LengthDecimals, view.Scale, AreaDisplayName(area), planNotes, textNumbers);
+                        if (dimensions) drawing.Dimensions = PlanAreaDimensions(pieces, request.LengthDecimals, view.Scale, AreaDisplayName(area), planNotes, dimensionStyle == "text");
                         if (redrawAll || !drawing.IsDrawn(drawn[area.UniqueId].ToList()))
                         {
                             dimensionNotes.AddRange(planNotes);
@@ -280,7 +289,7 @@ namespace RevitMCP.Core
             writes = formulaWrites.Concat(writes).ToList();
             string planId = AreaFormulaPlan.Id(
                 new[] { view.UniqueId, lineStyleName, textTypeName, numberParameter, textHeightMm.ToString("F1", CultureInfo.InvariantCulture) }
-                .Concat(dimensions ? new[] { (textNumbers ? "txt" : "dim") + view.Scale } : new string[0])
+                .Concat(dimensions ? new[] { (componentNumbers ? "cmp" : textNumbers ? "txt" : "dim") + view.Scale } : new string[0])
                 .Concat(redraw.SelectMany(d => new[] { d.Area.UniqueId, d.Fingerprint }
                     .Concat(d.Labels.Where(l => l != null).SelectMany(l => l.Center).Select(v => Math.Round(v).ToString("F0", CultureInfo.InvariantCulture)))))
                 .Concat(remove.Select(r => r.Element.UniqueId).OrderBy(s => s, StringComparer.Ordinal))
@@ -408,6 +417,9 @@ namespace RevitMCP.Core
             public List<AreaDimensionPlan.Placement> Dimensions = new List<AreaDimensionPlan.Placement>();
             /// <summary>true＝數字用文字註記，不建 Revit 尺寸。</summary>
             public bool TextNumbers;
+            /// <summary>非 null＝有線的數字用這個沿線詳圖元件（上／下兩個類型，對應數字在線的哪一側）。</summary>
+            public FamilySymbol ComponentAbove, ComponentBelow;
+            public bool ByComponent(AreaDimensionPlan.Placement p) => ComponentAbove != null && p.LineStart != null;
 
             /// <summary>圖上是否就是這份：依同樣的切塊畫成，切線與編號一個不多、一個不少。編號被手動移動過仍算相符。</summary>
             public bool IsDrawn(List<AreaPieceElement> elements)
@@ -415,12 +427,14 @@ namespace RevitMCP.Core
                 if (elements.Any(e => e.Fingerprint != Fingerprint)) return false;
                 var lines = elements.Select(e => (e.Element as DetailCurve)?.GeometryCurve as Line).Where(l => l != null)
                     .Select(l => new AreaPieceLayout.Segment { Start = ToMm(l.GetEndPoint(0)), End = ToMm(l.GetEndPoint(1)) }).ToList();
+                int components = elements.Count(e => e.Element is FamilyInstance);
+                if (components != (ComponentAbove == null ? 0 : Dimensions.Count(ByComponent))) return false;
                 List<string> texts = elements.Select(e => e.Element as TextNote).Where(t => t != null)
                     .Select(t => t.Text.Trim()).OrderBy(t => t, StringComparer.Ordinal).ToList();
                 // 高的虛線輔助線也是本工具畫的，帶同樣的標記，算在「這份」裡
                 var expected = Lines.Concat(Dimensions.Where(d => d.Helper != null).Select(d => new AreaPieceLayout.Segment { Start = d.Helper[0], End = d.Helper[1] })).ToList();
                 return AreaPieceLayout.SameLines(expected, lines, 1.0)
-                       && texts.SequenceEqual(Names.Where(n => n != null).Concat(TextNumbers ? Dimensions.Select(AreaNumberText) : new string[0])
+                       && texts.SequenceEqual(Names.Where(n => n != null).Concat(TextNumbers ? Dimensions.Where(p => !ByComponent(p)).Select(AreaNumberText) : new string[0])
                            .OrderBy(t => t, StringComparer.Ordinal));
             }
 
