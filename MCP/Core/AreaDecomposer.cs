@@ -479,14 +479,17 @@ namespace RevitMCP.Core
             // 平手時取最接近 0 的方向，結果不隨邊界起點改變
             int bestBin = bins.OrderByDescending(kv => Math.Round(kv.Value, 3))
                 .ThenBy(kv => Math.Abs(kv.Key)).ThenBy(kv => kv.Key).First().Key;
-            double weight = 0, total = 0;
-            foreach (double[] e in edges)
+            // 區間內取「依邊長加權的中位數」，不取平均：一條離群的長邊（例如整面牆偏 0.1°）
+            // 會把平均拉偏，切塊就跟著轉一個小角度，乾淨的矩形被切成幾 mm 的細塊（2026-12-12 真案）。
+            // 排序鍵含邊長，同一組邊不論從哪裡起算結果相同。
+            List<double[]> window = edges.Where(e => Math.Abs(e[0] - bestBin * binDeg) <= binDeg)
+                .OrderBy(e => e[0]).ThenBy(e => e[1]).ToList();
+            double half = window.Sum(e => e[1]) / 2, run = 0, result = 0;
+            foreach (double[] e in window)
             {
-                if (Math.Abs(e[0] - bestBin * binDeg) > binDeg) continue;
-                weight += e[1];
-                total += e[0] * e[1];
+                run += e[1];
+                if (run >= half) { result = e[0]; break; }
             }
-            double result = weight > 0 ? total / weight : 0;
             return Math.Abs(result) < 0.01 ? 0 : result * Math.PI / 180.0;
         }
 

@@ -980,6 +980,16 @@ namespace RevitMCP.Tests.Decomposer
             Check("lines: an angle that appears 3 times is intended", "", skewIds(repeated(3), null));
             Check("lines: an angle that appears twice is still reported", "W0,W1", skewIds(repeated(2), null));
 
+            // Slab direction: one long wall 0.096 deg off must not rotate the cuts (it used to give 3-13 mm slivers)
+            var offWall = new List<List<double[]>> { L(0, 0, 20000, 0, 20000, 30000, 15000, 30000, 15000, 64000, -107.2, 64000) };
+            Check("decompose: direction ignores one long off wall", "0.000", $"{AreaDecomposer.DominantAngle(offWall) * 180 / Math.PI:F3}");
+            var offCut = AreaDecomposer.Decompose(offWall, 1.0, "trapezoid");
+            Check("decompose: off wall gives two clean pieces", "null,0.0000,2", $"{offCut.Error ?? "null"},{offCut.RotationDeg:F4},{offCut.Pieces.Count}");
+            Check("decompose: no sliver pieces", true, offCut.Pieces.All(p => p.NarrowMm > 1000));
+            // Noise on every wall (a few hundredths of a degree) is still followed
+            var turnedPlan = new List<List<double[]>> { Turn(L(0, 0, 10000, 0, 10000, 6000, 0, 6000), 0.05) };
+            Check("decompose: a uniformly turned plan keeps its angle", "0.050", $"{AreaDecomposer.DominantAngle(turnedPlan) * 180 / Math.PI:F3}");
+
             // Kinks and corners, away from the dominant direction (a chain that is not square to the building)
             var frame = Ring("R", box);
             Func<double, double, double, List<AreaLineCheck.Segment>> chain = (a1, a2, len) =>
