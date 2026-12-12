@@ -128,8 +128,8 @@ export const areaFormulaTools: Tool[] = [
                 },
                 cutStyle: {
                     type: "string",
-                    enum: ["horizontal", "vertical", "fewest"],
-                    description: "切法。horizontal＝水平條（預設，整張圖同方向，便於連續標註尺寸）；vertical＝垂直條；fewest＝塊數最少。",
+                    enum: ["horizontal", "vertical", "fewest", "trapezoid"],
+                    description: "切法。horizontal＝水平條（預設，整張圖同方向，便於連續標註尺寸）；vertical＝垂直條；fewest＝塊數最少；trapezoid＝兩邊平行的條帶整塊保留，寫成 ((上底+下底)×高÷2)（pyRevit 按鈕用這個）。",
                     default: "horizontal",
                 },
                 lengthDecimals: { type: "number", description: "邊長小數位數（公尺）。", default: 3 },
@@ -197,7 +197,7 @@ export const areaFormulaTools: Tool[] = [
                 },
                 cutStyle: {
                     type: "string",
-                    enum: ["horizontal", "vertical", "fewest"],
+                    enum: ["horizontal", "vertical", "fewest", "trapezoid"],
                     description: "切法，同 check_area_calculation。",
                     default: "horizontal",
                 },
@@ -265,7 +265,7 @@ export const areaFormulaTools: Tool[] = [
                 includeGeometry: { type: "boolean", description: "是否回傳每條切線與每個編號的座標（mm）。資料量大。", default: false },
                 cutStyle: {
                     type: "string",
-                    enum: ["horizontal", "vertical", "fewest"],
+                    enum: ["horizontal", "vertical", "fewest", "trapezoid"],
                     description: "切法，必須與 update_area_formulas 相同。",
                     default: "horizontal",
                 },
