@@ -51,6 +51,13 @@ namespace RevitMCP.Core
             public double KinkMaxDeg = 2.0;
             /// <summary>小於這個度數的偏差視為沒有偏差（浮點誤差）。</summary>
             public double AngleEpsDeg = 0.02;
+            /// <summary>
+            /// 視圖內 Grid 的方向角（度，任意象限，沒有方向性）。與 Grid 同方向的線視為本來就是這個角度，不算歪。
+            /// 沒有 Grid 或讀不到時為 null，只靠下面的「多數線」與「重複出現」判斷。
+            /// </summary>
+            public IList<double> GridAnglesDeg;
+            /// <summary>同一個角度（差不到 AngleEpsDeg）出現幾條線以上，就視為真的有這個角度、不算歪。</summary>
+            public int RepeatMin = 3;
         }
 
         internal sealed class Issue
@@ -74,6 +81,8 @@ namespace RevitMCP.Core
         internal sealed class Report
         {
             public int SegmentCount;
+            /// <summary>歪斜檢查用的基準方向（度，折到 (-45, 45]，直線的方向角）；沒有直線時為 null。</summary>
+            public double? SkewReferenceDeg;
             public List<Issue> Issues = new List<Issue>();
             public int StopCount => Issues.Count(i => i.Severity == "stop");
             public int NoteCount => Issues.Count(i => i.Severity == "note");
@@ -275,25 +284,45 @@ namespace RevitMCP.Core
         #region 角度：歪斜、折角、直角
 
         /// <summary>
-        /// 與主方向差一點點的線：差 AngleEpsDeg 以上、SkewMaxDeg 以內，且橫向偏移超過 TouchMm。
-        /// 切塊會把這種線切成細長的三角形（牆歪一點，不再切出細三角形，但梯形的腰會偏移）。
-        /// 主方向取全部直線以長度加權的結果；一棟建築有兩個以上方向時，只看得出離主方向很近的線。
+        /// 與基準方向差一點點的線：差 AngleEpsDeg 以上、SkewMaxDeg 以內，且橫向偏移超過 TouchMm。
+        /// 基準不是平均，是「近乎同向的線」依長度加權的中位數：一條離群的長線不會把其他正常的線拉成「歪」。
+        /// 下列三種都視為本來就是這個角度，不報：與中位數同向、與 Grid 同向、同一個角度重複出現 RepeatMin 條以上。
+        /// 一棟建築有兩個以上方向時，只看得出離主方向很近的線；其他方向靠 kink、corner 與切塊後的窄塊警告。
         /// </summary>
         private static void CheckSkew(IList<Segment> segments, Options o, Report report, HashSet<int> skewed)
         {
             var lines = segments.Where(s => !s.IsArc && s.Length > Eps).ToList();
             if (lines.Count == 0) return;
-            double dominant = AreaDecomposer.DominantAngle(lines.Select(s => new List<double[]> { s.Start, s.End }).ToList()) * 180 / Math.PI;
-            foreach (Segment s in lines)
+            // d0 只用來決定「哪一組是主軸」與折角時的起點，不當成基準
+            double d0 = AreaDecomposer.DominantAngle(lines.Select(s => new List<double[]> { s.Start, s.End }).ToList()) * 180 / Math.PI;
+            var near = lines.Select(s => new { Seg = s, Delta = Fold(Angle(s) - d0) })
+                .Where(x => Math.Abs(x.Delta) <= o.SkewMaxDeg).OrderBy(x => x.Delta).ThenBy(x => x.Seg.Id, StringComparer.Ordinal).ToList();
+            if (near.Count == 0) return;
+
+            double half = near.Sum(x => x.Seg.Length) / 2, run = 0, median = near[0].Delta;
+            foreach (var x in near)
             {
-                double delta = Fold(Angle(s) - dominant);
-                double drift = s.Length * Math.Sin(Math.Abs(delta) * Math.PI / 180);
-                if (Math.Abs(delta) < o.AngleEpsDeg || Math.Abs(delta) > o.SkewMaxDeg || drift <= o.TouchMm) continue;
-                skewed.Add(segments.IndexOf(s));
+                run += x.Seg.Length;
+                if (run >= half) { median = x.Delta; break; }
+            }
+            report.SkewReferenceDeg = Fold(d0 + median);
+
+            var references = new List<double> { median };
+            if (o.GridAnglesDeg != null)
+                references.AddRange(o.GridAnglesDeg.Select(g => Fold(g - d0)));
+
+            foreach (var x in near)
+            {
+                double off = references.Min(r => Math.Abs(x.Delta - r));
+                if (off < o.AngleEpsDeg || off > o.SkewMaxDeg) continue;
+                if (near.Count(y => Math.Abs(y.Delta - x.Delta) < o.AngleEpsDeg) >= o.RepeatMin) continue;
+                double drift = x.Seg.Length * Math.Sin(off * Math.PI / 180);
+                if (drift <= o.TouchMm) continue;
+                skewed.Add(segments.IndexOf(x.Seg));
                 report.Issues.Add(new Issue
                 {
-                    Code = "skew", Severity = "note", Ids = { s.Id }, At = Mid(s), Measure = Math.Abs(delta), DriftMm = drift,
-                    Message = $"{s.Id} 與主方向差 {F(Math.Abs(delta), 3)}°，兩端橫向差 {F(drift)} mm：看起來該是正交的線，但歪了一點。"
+                    Code = "skew", Severity = "note", Ids = { x.Seg.Id }, At = Mid(x.Seg), Measure = off, DriftMm = drift,
+                    Message = $"{x.Seg.Id} 與同方向的多數線（或 Grid）差 {F(off, 3)}°，兩端橫向差 {F(drift)} mm：看起來該是正交的線，但歪了一點。"
                 });
             }
         }

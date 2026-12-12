@@ -941,6 +941,45 @@ namespace RevitMCP.Tests.Decomposer
             Check("lines: a turned building is clean", "", LineCodes(Ring("R", Turn(box, 33))));
             Check("lines: a real diagonal wall is not a skew", "", LineCodes(Ring("C", Chamfered)));
 
+            // One long outlier must not drag the reference: a 64 m line 0.096 deg off, among ~150 m of mutually parallel lines.
+            // (Real case: 13 of 21 lines were reported "0.029 deg off" while only the long line was off.)
+            Func<List<AreaLineCheck.Segment>> outlierSet = () =>
+            {
+                var set = new List<AreaLineCheck.Segment>();
+                for (int i = 0; i < 7; i++) set.Add(Seg("H" + i, 0, i * 5000, 20000, i * 5000));
+                for (int i = 0; i < 6; i++) set.Add(Seg("V" + i, 30000 + i * 3000, 0, 30000 + i * 3000, 2000));
+                set.Add(Seg("LONG", -5000, 0, -5000 - 107.2, 64000));
+                return set;
+            };
+            Func<List<AreaLineCheck.Segment>, AreaLineCheck.Options, string> skewIds = (set, opt) =>
+                string.Join(",", AreaLineCheck.Check(set, opt).Issues.Where(i => i.Code == "skew").SelectMany(i => i.Ids));
+            Check("lines: only the long outlier is a skew", "LONG", skewIds(outlierSet(), null));
+            var outlier = AreaLineCheck.Check(outlierSet()).Issues.First(i => i.Code == "skew");
+            Check("lines: outlier is measured against the others, not the mean", "0.096,107.2", $"{outlier.Measure:F3},{outlier.DriftMm:F1}");
+            Check("lines: reference direction is reported", "0.000", $"{AreaLineCheck.Check(outlierSet()).SkewReferenceDeg:F3}");
+
+            // A line tilted 0.1 deg: skew by itself, but not when a Grid runs the same way
+            Func<List<AreaLineCheck.Segment>> tilted = () => new List<AreaLineCheck.Segment>
+            {
+                Seg("A", 0, 0, 20000, 0), Seg("B", 0, 5000, 20000, 5000), Seg("C", 0, 10000, 20000, 10000),
+                Seg("T", 0, 15000, 20000, 15000 + 20000 * Math.Tan(0.1 * Math.PI / 180))
+            };
+            Check("lines: a tilted line is a skew without a Grid", "T", skewIds(tilted(), null));
+            Check("lines: a Grid at the same angle makes it intended", "", skewIds(tilted(), new AreaLineCheck.Options { GridAnglesDeg = new[] { 0.1 } }));
+            Check("lines: a Grid at the same angle, given as the cross axis", "", skewIds(tilted(), new AreaLineCheck.Options { GridAnglesDeg = new[] { 90.1 } }));
+            Check("lines: an unrelated Grid changes nothing", "T", skewIds(tilted(), new AreaLineCheck.Options { GridAnglesDeg = new[] { 0.0 } }));
+
+            // The same off angle repeated is a real angle: 3 lines are intended, 2 are still reported
+            Func<int, List<AreaLineCheck.Segment>> repeated = n =>
+            {
+                var set = new List<AreaLineCheck.Segment>();
+                for (int i = 0; i < 8; i++) set.Add(Seg("A" + i, 0, i * 5000, 20000, i * 5000));
+                for (int i = 0; i < n; i++) set.Add(Seg("W" + i, 30000, i * 5000, 50000, i * 5000 + 20000 * Math.Tan(0.1 * Math.PI / 180)));
+                return set;
+            };
+            Check("lines: an angle that appears 3 times is intended", "", skewIds(repeated(3), null));
+            Check("lines: an angle that appears twice is still reported", "W0,W1", skewIds(repeated(2), null));
+
             // Kinks and corners, away from the dominant direction (a chain that is not square to the building)
             var frame = Ring("R", box);
             Func<double, double, double, List<AreaLineCheck.Segment>> chain = (a1, a2, len) =>
