@@ -25,6 +25,11 @@
   <ItemGroup>
     <Resource Include="Resources\icon-32-on.png" />
     <Resource Include="Resources\icon-32-off.png" />
+    <Resource Include="Resources\icon-32-log.png" />
+    <Resource Include="Resources\icon-32-settings.png" />
+    <Resource Include="Resources\icon-32-switch.png" />
+    <Resource Include="Resources\icon-32-camera.png" />
+    <Resource Include="Resources\icon-32-agent.png" />
   </ItemGroup>
 
 </Project>

@@ -17,6 +17,12 @@ namespace RevitMCP
         private static SocketService _socketService;
         private static UIApplication _uiApp;
         private static CameraManagerPanelControl _cameraManagerPanel;
+        private static AgentPanelControl _agentPanel;
+        private static bool _agentDocSyncPending = true;
+        private static string _agentSavingAsOldKey;
+        private static string _agentPendingSavedAsOldKey;
+        private static string _agentPendingSavedAsNewKey;
+        private static string _agentPendingSavedAsNewName;
 
         // ── 相機管理面板：2026-09-24 崩潰修復（見 docs/camera-manager/adr.zh-TW.md D-008、spec.zh-TW.md §3.1）。
         // DocumentChanged／ViewActivated 本身只負責「判斷這次變更跟相機管理有沒有關係」＋
@@ -38,6 +44,7 @@ namespace RevitMCP
         public static SocketService SocketService => _socketService;
         public static UIApplication UIApp => _uiApp;
         public static PushButton ToggleButton { get; private set; }
+        internal static AgentPanelControl AgentPanel => _agentPanel;
 
         // ── ribbon 圖示狀態同步（PR #133 @laytonluo／嘉祥；2026-10-12 收編時補強競態）。
         // StartMCPService() 是 StartAsync() 的 fire-and-forget 呼叫，按鈕按下去的那一瞬間
@@ -100,6 +107,7 @@ namespace RevitMCP
                     assemblyPath,
                     "RevitMCP.Commands.OpenLogCommand");
                 logButtonData.ToolTip = "開啟 MCP 執行日誌";
+                logButtonData.LargeImage = TryLoadRibbonIcon("icon-32-log.png");
                 panel.AddItem(logButtonData);
 
                 // 3. 設定按鈕
@@ -109,6 +117,7 @@ namespace RevitMCP
                     assemblyPath,
                     "RevitMCP.Commands.SettingsCommand");
                 settingsButtonData.ToolTip = "開啟 MCP 設定視窗";
+                settingsButtonData.LargeImage = TryLoadRibbonIcon("icon-32-settings.png");
                 panel.AddItem(settingsButtonData);
 
                 // 4. 切換/釋放連線按鈕
@@ -118,6 +127,7 @@ namespace RevitMCP
                     assemblyPath,
                     "RevitMCP.Commands.SwitchConnectionCommand");
                 switchButtonData.ToolTip = "關閉目前連線，讓下一個重新連線的 MCP 客戶端取得連線（無法指定特定客戶端）";
+                switchButtonData.LargeImage = TryLoadRibbonIcon("icon-32-switch.png");
                 panel.AddItem(switchButtonData);
 
                 // 5. 相機管理按鈕（開啟／顯示停靠面板，取代舊版無模式浮動視窗）
@@ -127,7 +137,18 @@ namespace RevitMCP
                     assemblyPath,
                     "RevitMCP.Commands.CameraManagerCommand");
                 cameraManagerButtonData.ToolTip = "顯示相機管理停靠面板：檢視所有透視相機的離樓板高度、在平面上的位置，並可編輯、複製、匯出";
+                cameraManagerButtonData.LargeImage = TryLoadRibbonIcon("icon-32-camera.png");
                 panel.AddItem(cameraManagerButtonData);
+
+                // 6. 內建 AI 助手停靠面板按鈕
+                PushButtonData agentButtonData = new PushButtonData(
+                    "BuiltInAgent",
+                    "AI\n助手",
+                    assemblyPath,
+                    "RevitMCP.Commands.AgentCommand");
+                agentButtonData.ToolTip = "顯示內建 AI 助手停靠面板：透過 OpenAI 相容端點直接呼叫本專案所有 MCP 工具（隨需載入）";
+                agentButtonData.LargeImage = TryLoadRibbonIcon("icon-32-agent.png");
+                panel.AddItem(agentButtonData);
 
                 // 初始化 ExternalEventManager (必須在 UI 執行緒建立)
                 _ = ExternalEventManager.Instance;
@@ -143,6 +164,13 @@ namespace RevitMCP
                     CameraManagerPaneProvider.PaneId,
                     "相機管理",
                     new CameraManagerPaneProvider(_cameraManagerPanel));
+
+                // 註冊內建 AI 助手停靠面板（固定 GUID，見 AgentPaneProvider）
+                _agentPanel = new AgentPanelControl();
+                application.RegisterDockablePane(
+                    AgentPaneProvider.PaneId,
+                    "AI 助手",
+                    new AgentPaneProvider(_agentPanel));
 
                 // 4.4 雙向連動：DocumentChanged／ViewActivated 都是 Revit 自己在 API context
                 // 內觸發的事件，面板可以直接讀 Document，不需要再經 ExternalEventManager。
@@ -165,6 +193,14 @@ namespace RevitMCP
                 // 導覽監看、標記計時器、DocumentClosing 全部靜默失效。另存前記舊鍵、另存後改成新鍵。
                 application.ControlledApplication.DocumentSavingAs += OnCameraManagerDocumentSavingAs;
                 application.ControlledApplication.DocumentSavedAs += OnCameraManagerDocumentSavedAs;
+
+                // 內建 AI 助手：透過 dirty flag -> Idling 追蹤目前作用中檔案，確保對話跟著檔案切換（不在事件內直接動 WPF）
+                application.ViewActivated += OnAgentViewActivated;
+                application.ControlledApplication.DocumentOpened += OnAgentDocumentOpened;
+                application.ControlledApplication.DocumentClosed += OnAgentDocumentClosed;
+                application.ControlledApplication.DocumentSavingAs += OnAgentDocumentSavingAs;
+                application.ControlledApplication.DocumentSavedAs += OnAgentDocumentSavedAs;
+                application.Idling += OnAgentIdling;
 
                 // 註冊 Process 退出事件 — Revit crash 時 OnShutdown 不會被呼叫，
                 // 但 ProcessExit 仍有機會觸發，確保 HttpListener 被釋放，
@@ -203,6 +239,12 @@ namespace RevitMCP
                     application.ControlledApplication.DocumentOpened -= OnCameraManagerDocumentOpened;
                     application.ControlledApplication.DocumentSavingAs -= OnCameraManagerDocumentSavingAs;
                     application.ControlledApplication.DocumentSavedAs -= OnCameraManagerDocumentSavedAs;
+                    application.ViewActivated -= OnAgentViewActivated;
+                    application.ControlledApplication.DocumentOpened -= OnAgentDocumentOpened;
+                    application.ControlledApplication.DocumentClosed -= OnAgentDocumentClosed;
+                    application.ControlledApplication.DocumentSavingAs -= OnAgentDocumentSavingAs;
+                    application.ControlledApplication.DocumentSavedAs -= OnAgentDocumentSavedAs;
+                    application.Idling -= OnAgentIdling;
                 }
                 catch (Exception ex)
                 {
@@ -217,6 +259,16 @@ namespace RevitMCP
                 catch (Exception ex)
                 {
                     Logger.Error($"OnShutdown 關閉相機預覽視窗失敗: {ex.Message}");
+                }
+
+                // 關閉內建 AI 助手的 MCP Server 子行程，避免殘留孤兒 node.exe
+                try
+                {
+                    _agentPanel?.Shutdown();
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error($"OnShutdown 關閉 AI 助手失敗: {ex.Message}");
                 }
 
                 EmergencyStopSocket();
@@ -593,6 +645,19 @@ namespace RevitMCP
         /// 寫成 `RevitMCP;component` 就不依賴那個預設值。載入失敗回 null（按鈕沒圖示，
         /// 但不讓 ribbon 建立整個失敗）。
         /// </summary>
+        private static BitmapImage TryLoadRibbonIcon(string fileName)
+        {
+            try
+            {
+                return LoadFrozenIcon(fileName);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"載入功能區圖示失敗（{fileName}）: {ex.Message}");
+                return null;
+            }
+        }
+
         private static BitmapImage GetToggleIcon(bool running)
         {
             try
@@ -916,6 +981,103 @@ namespace RevitMCP
             }
         }
 
+        private static (string key, string name) GetAgentDocumentIdentity(Document doc)
+        {
+            if (doc == null) return ("", "");
+            try
+            {
+                string path = doc.PathName ?? "";
+                string title = doc.Title ?? "";
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    string fileName = System.IO.Path.GetFileName(path);
+                    return (path, string.IsNullOrWhiteSpace(fileName) ? title : fileName);
+                }
+                return (title, title);
+            }
+            catch
+            {
+                return ("", "");
+            }
+        }
+
+        private static void OnAgentViewActivated(object sender, ViewActivatedEventArgs e)
+        {
+            _agentDocSyncPending = true;
+        }
+
+        private static void OnAgentDocumentOpened(object sender, DocumentOpenedEventArgs e)
+        {
+            _agentDocSyncPending = true;
+        }
+
+        private static void OnAgentDocumentClosed(object sender, DocumentClosedEventArgs e)
+        {
+            _agentDocSyncPending = true;
+        }
+
+        private static void OnAgentDocumentSavingAs(object sender, DocumentSavingAsEventArgs e)
+        {
+            try
+            {
+                _agentSavingAsOldKey = GetAgentDocumentIdentity(e.Document).key;
+            }
+            catch
+            {
+                _agentSavingAsOldKey = null;
+            }
+        }
+
+        private static void OnAgentDocumentSavedAs(object sender, DocumentSavedAsEventArgs e)
+        {
+            try
+            {
+                if (e.Status != RevitAPIEventStatus.Succeeded) return;
+                var (newKey, newName) = GetAgentDocumentIdentity(e.Document);
+                if (!string.IsNullOrEmpty(newKey))
+                {
+                    _agentPendingSavedAsOldKey = _agentSavingAsOldKey ?? "";
+                    _agentPendingSavedAsNewKey = newKey;
+                    _agentPendingSavedAsNewName = newName;
+                    _agentDocSyncPending = true;
+                }
+            }
+            catch { }
+            finally
+            {
+                _agentSavingAsOldKey = null;
+            }
+        }
+
+        private static void OnAgentIdling(object sender, IdlingEventArgs e)
+        {
+            if (!_agentDocSyncPending || _agentPanel == null) return;
+            _agentDocSyncPending = false;
+
+            try
+            {
+                if (!string.IsNullOrEmpty(_agentPendingSavedAsNewKey))
+                {
+                    string oldKey = _agentPendingSavedAsOldKey;
+                    string newKey = _agentPendingSavedAsNewKey;
+                    string newName = _agentPendingSavedAsNewName;
+                    _agentPendingSavedAsOldKey = null;
+                    _agentPendingSavedAsNewKey = null;
+                    _agentPendingSavedAsNewName = null;
+                    _agentPanel.OnActiveDocumentSavedAs(oldKey, newKey, newName);
+                }
+
+                UIApplication uiApp = sender as UIApplication ?? _uiApp ?? _cameraManagerIdlingUiApp;
+                Document activeDoc = uiApp?.ActiveUIDocument?.Document;
+                var (docKey, docName) = GetAgentDocumentIdentity(activeDoc);
+                _agentPanel.OnActiveDocumentChanged(docKey, docName);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"AI 助手同步作用中文件失敗: {ex.Message}");
+            }
+        }
+
         /// <summary>
         /// 緊急釋放 Socket 服務。同時被 OnShutdown 和 ProcessExit 呼叫，
         /// 內部有 null check 防止重複執行。
@@ -933,6 +1095,41 @@ namespace RevitMCP
             catch (Exception ex)
             {
                 Logger.Error($"EmergencyStopSocket failed: {ex.Message}");
+            }
+        }
+
+        public static void SetUiApp(UIApplication uiApp)
+        {
+            if (uiApp != null)
+                _uiApp = uiApp;
+        }
+
+        /// <summary>
+        /// 供內建 AI 助手呼叫：若 MCP WebSocket 服務尚未啟動且已取得 UIApplication，則靜默啟動服務。
+        /// </summary>
+        public static bool EnsureMcpServiceStartedSilent()
+        {
+            if (_socketService != null && _socketService.IsRunning)
+                return true;
+
+            if (_uiApp == null)
+                _uiApp = _cameraManagerIdlingUiApp;
+
+            try
+            {
+                var settings = ConfigManager.Instance.Settings;
+                _socketService = new SocketService(settings);
+                _socketService.CommandReceived += OnCommandReceived;
+                _socketService.StartAsync().ConfigureAwait(false);
+                settings.IsEnabled = true;
+                ConfigManager.Instance.SaveSettings();
+                RequestToggleButtonIconRefresh();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"靜默啟動 MCP 服務失敗: {ex.Message}");
+                return false;
             }
         }
 

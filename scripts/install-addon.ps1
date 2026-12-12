@@ -455,6 +455,26 @@ if (Test-Path $sourceWorker) {
     Write-Host ""
 }
 
+# 共用資源：登記 MCP-Server 路徑供內建 AI 助手自動連線（免手動填寫）
+$mcpServerEntry = Join-Path $projectRoot "MCP-Server\build\index.js"
+if (Test-Path $mcpServerEntry) {
+    $runtimeDir = Join-Path $appDataPath "RevitMCP"
+    try {
+        if (-not (Test-Path $runtimeDir)) { New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null }
+        $runtimeJson = @{
+            mcpServerPath = $mcpServerEntry
+            projectRoot   = $projectRoot
+        } | ConvertTo-Json -Compress
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllText((Join-Path $runtimeDir "mcp-runtime.json"), $runtimeJson, $utf8NoBom)
+        Write-Host "已登記 MCP Server 路徑（供內建 AI 助手自動使用）：$mcpServerEntry" -ForegroundColor Green
+    }
+    catch {
+        Write-Host "[警告] 無法寫入 mcp-runtime.json（內建 AI 助手仍可於設定中手動指定）" -ForegroundColor Yellow
+    }
+    Write-Host ""
+}
+
 # ============================================================================
 # 摘要
 # ============================================================================
