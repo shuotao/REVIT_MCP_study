@@ -817,6 +817,39 @@ namespace RevitMCP.Tests.Decomposer
             Check("random shapes: planned numbers differ from formula", 0, mismatched);
             Check("random shapes: ideal dimensions miss something", 0, uncovered);
 
+            // Revit measures the real distance between the two referenced points, not their projection on the dimension line.
+            // So a placement made of two points must have those points lined up along its direction, or the drawn value is the slanted length.
+            int slanted = 0, lineRefs = 0, totalHeights = 0, wrongValue = 0;
+            var rr = new Random(20261214);
+            foreach (string style in new[] { "horizontal", "trapezoid", "fewest" })
+                for (int n = 0; n < 120; n++)
+                {
+                    var outline = RandomOutline(rr, 1 + rr.Next(6));
+                    var d = Split(Loops(n % 3 == 1 ? Turn(outline, 11 + n % 70) : outline), 1, style);
+                    if (d.Error != null) continue;
+                    var plan = AreaDimensionPlan.Plan(d.Pieces, 3);
+                    foreach (var pl in AreaDimensionPlan.Layout(plan, d.Pieces, 2000, 1500))
+                    {
+                        if (pl.Item.IsRadius || pl.Item.Role == "矢高") continue;
+                        if (pl.Item.Kind == "height") totalHeights++;
+                        if (pl.UseLineReferences) { lineRefs++; continue; }
+                        double dx = pl.PointB[0] - pl.PointA[0], dy = pl.PointB[1] - pl.PointA[1];
+                        double along = dx * pl.Direction[0] + dy * pl.Direction[1], across = dx * -pl.Direction[1] + dy * pl.Direction[0];
+                        if (Math.Abs(across) > 1.0) slanted++;
+                        if (Math.Abs(Math.Abs(along) - pl.Item.ValueMm) > 1.0) wrongValue++;
+                    }
+                }
+            Check("refs: two-point dimensions lie along their direction", 0, slanted);
+            Check("refs: two-point dimensions measure the planned value", 0, wrongValue);
+                        var rightTri = Split(Loops(L(0, 0, 6000, 0, 0, 3000)), 1, "trapezoid").Pieces;
+            Check("refs: right triangle height uses two points", 0, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(rightTri, 3), rightTri, 2000, 1500).Count(x => x.UseLineReferences));
+            var isosceles = Split(Loops(L(0, 0, 6000, 0, 2000, 3000)), 1, "trapezoid").Pieces;
+            Check("refs: oblique triangle height needs the base line", 1, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(isosceles, 3), isosceles, 2000, 1500).Count(x => x.UseLineReferences));
+            var rightTrapezoid = Split(Loops(L(0, 0, 6000, 0, 4000, 3000, 0, 3000)), 1, "trapezoid").Pieces;
+            Check("refs: right trapezoid height uses two points", 0, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(rightTrapezoid, 3), rightTrapezoid, 2000, 1500).Count(x => x.UseLineReferences));
+            var skewTrapezoid = Split(Loops(L(0, 0, 6000, 0, 5000, 3000, 1500, 3000)), 0, "trapezoid").Pieces;
+            Check("refs: both-sloped trapezoid height needs the lines", 1, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(skewTrapezoid, 3), skewTrapezoid, 2000, 1500).Count(x => x.UseLineReferences));
+
             // Arcs: radius, chord and rise; a half circle needs only the radius
             const double bow = 73.73979529168804;
             var bulge = AreaDecomposer.Decompose(B(Path(0, 0, 0, 6000, 0, 0, 6000, 4000, bow, 0, 4000, 0)), 1).Pieces;

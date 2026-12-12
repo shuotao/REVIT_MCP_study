@@ -553,6 +553,7 @@ namespace RevitMCP.Core
                             CreateAreaDimensions(doc, view, drawing, curves, boundary, z, toleranceMm, schema, ref areaType, result);
                         }
                     }
+                    VerifyAreaDimensions(doc, result);
                     foreach (AreaParameterWrite write in writes)
                         if (!write.Apply())
                             throw new Exception($"Area {write.Area.Id.GetIdValue()} 的「{write.Parameter}」拒絕寫入。");

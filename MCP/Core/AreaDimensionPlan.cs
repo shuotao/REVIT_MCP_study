@@ -228,6 +228,11 @@ namespace RevitMCP.Core
             public double[] LineStart, LineEnd, Direction;
             /// <summary>尺寸文字的概略位置，供編號避讓用。</summary>
             public double[] TextAt;
+            /// <summary>
+            /// 高才會用到。Revit 量的是兩個參照點的實際距離，不是投影到尺寸線方向，所以兩個端點沿尺寸方向沒有對齊時量出來是斜線長度。
+            /// 找不到對齊的端點對（非直角三角形、斜梯形）時為 true：改參照 Item 的 A 側（點或線）與 B 側的線本身，由 Revit 量垂直距離。
+            /// </summary>
+            public bool UseLineReferences;
         }
 
         /// <summary>
@@ -270,6 +275,22 @@ namespace RevitMCP.Core
                     double[] top = item.A1, foot = item.B1;
                     double[] along = Unit(item.B2[0] - item.B1[0], item.B2[1] - item.B1[1]);
                     double[] w = { -along[1], along[0] };
+                    // Revit 量兩個參照點的實際距離：兩點連線必須垂直於底邊，量出來才是高。
+                    // 在兩側的端點裡找一對連線垂直於底邊的；找不到就改參照線本身（見 UseLineReferences）
+                    bool alignedPair = false;
+                    foreach (double[] a in new[] { item.A1, item.A2 })
+                        foreach (double[] b in new[] { item.B1, item.B2 })
+                        {
+                            if (alignedPair || Math.Abs((a[0] - b[0]) * along[0] + (a[1] - b[1]) * along[1]) > AlignMm) continue;
+                            top = a; foot = b; alignedPair = true;
+                        }
+                    if (!alignedPair)
+                    {
+                        place.UseLineReferences = true;
+                        // 沒有對齊的端點，尺寸線的起點用頂點在底邊上的垂足
+                        double s0 = (item.A1[0] - item.B1[0]) * along[0] + (item.A1[1] - item.B1[1]) * along[1];
+                        foot = new[] { item.B1[0] + along[0] * s0, item.B1[1] + along[1] * s0 };
+                    }
                     double rise = (top[0] - foot[0]) * w[0] + (top[1] - foot[1]) * w[1];
                     if (rise < 0) { w = new[] { -w[0], -w[1] }; rise = -rise; }
                     // 沿底邊方向，把尺寸線放在該塊範圍之外、離頂點較近的那一側
@@ -287,6 +308,9 @@ namespace RevitMCP.Core
             }
             return placements;
         }
+
+        /// <summary>高的兩個端點沿底邊方向的偏差在這個量（mm）內，視為連線垂直於底邊。</summary>
+        private const double AlignMm = 1.0;
 
         private static double[] Unit(double x, double y)
         {

@@ -14,6 +14,8 @@ namespace RevitMCP.Core
     public partial class CommandExecutor
     {
         private const string AreaDimensionTypeName = "面積尺寸";
+        /// <summary>徑向尺寸是另一個類型家族，不能用線性尺寸的類型，要另外複製一份（同樣設成公尺三位）。</summary>
+        private const string AreaRadialDimensionTypeName = "面積尺寸（徑向）";
         /// <summary>第一條尺寸線離該塊的紙面距離，與同一塊每多一個尺寸多出來的距離（mm，紙面）。</summary>
         private const double AreaDimensionOffsetPaperMm = 8.0;
         private const double AreaDimensionStepPaperMm = 6.0;
@@ -29,6 +31,35 @@ namespace RevitMCP.Core
             /// <summary>專用尺寸類型只試一次，不管成不成功。</summary>
             public bool TypeTried;
             public List<string> DimensionNotes = new List<string>();
+            /// <summary>已建立、等重新生成後再驗值的尺寸。建立當下讀到的 Value 是暫時值，Revit 重新生成後才量實際距離。</summary>
+            public List<PendingDimension> Pending = new List<PendingDimension>();
+        }
+
+        private sealed class PendingDimension
+        {
+            public Dimension Dim;
+            public double ExpectedMm;
+            public string Label;
+        }
+
+        /// <summary>
+        /// 在外層交易內重新生成後，逐一核對尺寸的值；與預期不符的（參照到不對的點，或 Revit 量的不是預期的距離）刪除並列入說明。
+        /// 刪除的是本工具剛建立的尺寸。Regenerate 放在外層交易，不在 SubTransaction 內（見 domain/revit-regenerate-in-subtransaction.md）。
+        /// </summary>
+        private static void VerifyAreaDimensions(Document doc, AreaDrawResult result)
+        {
+            if (result.Pending.Count == 0) return;
+            doc.Regenerate();
+            foreach (PendingDimension pending in result.Pending)
+            {
+                double measured = double.NaN;
+                if (pending.Dim.IsValidObject) measured = (pending.Dim.Value ?? double.NaN) * FeetToMm;
+                if (!double.IsNaN(measured) && Math.Abs(measured - pending.ExpectedMm) <= AreaDimensionValueToleranceMm) continue;
+                if (pending.Dim.IsValidObject) doc.Delete(pending.Dim.Id);
+                result.DimensionsCreated--;
+                result.DimensionNotes.Add($"{pending.Label}：重新生成後量到 {measured:F1} mm，與預期 {pending.ExpectedMm:F1} mm 不符，已移除，請手動標註");
+            }
+            result.Pending.Clear();
         }
 
         /// <summary>規劃一個 Area 的尺寸：要標哪些、尺寸線在哪（無 Revit 呼叫）。無法規劃的原因放進 notes。</summary>
@@ -82,7 +113,7 @@ namespace RevitMCP.Core
             int bad = 0;
             foreach (AreaDimensionPlan.Placement p in drawing.Dimensions)
             {
-                if (p.Item.IsRadius || p.Item.Role == "矢高") continue; // 弧上的尺寸要看實際的弧，預覽判斷不了
+                if (p.Item.IsRadius || p.Item.Role == "矢高" || p.UseLineReferences) continue; // 弧上的尺寸、參照線本身的高，預覽判斷不了
                 if (HasEndpointNear(endpoints, p.PointA, toleranceMm) && HasEndpointNear(endpoints, p.PointB, toleranceMm)) continue;
                 bad++;
                 notes.Add($"{areaName} 的{p.Item.Role} {p.Item.ValueM} m：找不到端點可以參照");
@@ -143,11 +174,13 @@ namespace RevitMCP.Core
                     dim.SetEntity(entity);
                     sub.Commit();
                     result.DimensionsCreated++;
+                    result.Pending.Add(new PendingDimension { Dim = dim, ExpectedMm = p.Item.ValueMm, Label = label });
                     // 專用類型在第一個成功的尺寸之後、自己的 SubTransaction 內建立，不會跟著某個失敗的尺寸一起還原
-                    if (areaType == null && !result.TypeTried)
+                    if (p.Item.IsRadius) TryApplyAreaDimensionType(doc, dim, AreaRadialDimensionTypeName);
+                    else if (areaType == null && !result.TypeTried)
                     {
                         result.TypeTried = true;
-                        areaType = TryApplyAreaDimensionType(doc, dim);
+                        areaType = TryApplyAreaDimensionType(doc, dim, AreaDimensionTypeName);
                     }
                 }
                 catch (Exception ex)
@@ -183,6 +216,28 @@ namespace RevitMCP.Core
                 a = chord;
                 if (a == null || b == null) { skip = "矢高：找不到弦線或弧可參照，請手動標註"; return null; }
             }
+            else if (p.UseLineReferences)
+            {
+                // 沒有沿尺寸方向對齊的端點，改參照頂點（或平行邊）與底邊本身，讓 Revit 量垂直距離。未經實機驗證，量錯的會在建立後被移除
+                Func<double[], double[], Reference> lineRef = (q1, q2) =>
+                {
+                    foreach (Curve c in curves.OfType<Line>())
+                    {
+                        XYZ s = c.GetEndPoint(0), e = c.GetEndPoint(1);
+                        Func<double[], XYZ, bool> near = (q, x) => Math.Abs(x.X - q[0] / FeetToMm) <= tol && Math.Abs(x.Y - q[1] / FeetToMm) <= tol;
+                        if ((near(q1, s) && near(q2, e)) || (near(q1, e) && near(q2, s))) return c.Reference;
+                    }
+                    return null;
+                };
+                bool apexIsPoint = Math.Abs(p.Item.A1[0] - p.Item.A2[0]) < 1e-6 && Math.Abs(p.Item.A1[1] - p.Item.A2[1]) < 1e-6;
+                a = apexIsPoint ? endpoint(p.Item.A1) : lineRef(p.Item.A1, p.Item.A2);
+                b = lineRef(p.Item.B1, p.Item.B2);
+                if (a == null || b == null)
+                {
+                    skip = $"高：找不到{(a == null ? (apexIsPoint ? "頂點的端點" : "平行邊") : "底邊")}可參照，請手動標註";
+                    return null;
+                }
+            }
             else
             {
                 b = endpoint(p.PointB);
@@ -213,14 +268,14 @@ namespace RevitMCP.Core
         /// 取得專用尺寸類型：已存在就沿用（不更新它）；否則複製這個尺寸自己的類型（複製別的類型會被拒），設成公尺、三位小數、四捨五入並顯示單位。
         /// 任何一步失敗都只回傳 null 並保留預設類型：尺寸照建，只是顯示用專案單位。
         /// </summary>
-        private static DimensionType TryApplyAreaDimensionType(Document doc, Dimension dim)
+        private static DimensionType TryApplyAreaDimensionType(Document doc, Dimension dim, string typeName)
         {
             using (var sub = new SubTransaction(doc))
             {
                 try
                 {
                     sub.Start();
-                    DimensionType type = EnsureAreaDimensionType(doc, dim);
+                    DimensionType type = EnsureAreaDimensionType(doc, dim, typeName);
                     if (type == null) { sub.RollBack(); return null; }
                     sub.Commit();
                     return type;
@@ -233,15 +288,15 @@ namespace RevitMCP.Core
             }
         }
 
-        private static DimensionType EnsureAreaDimensionType(Document doc, Dimension dim)
+        private static DimensionType EnsureAreaDimensionType(Document doc, Dimension dim, string typeName)
         {
             DimensionType existing = new FilteredElementCollector(doc).OfClass(typeof(DimensionType)).Cast<DimensionType>()
-                .FirstOrDefault(t => t.Name == AreaDimensionTypeName);
+                .FirstOrDefault(t => t.Name == typeName && t.FamilyName == dim.DimensionType.FamilyName);
             try
             {
                 if (existing == null)
                 {
-                    existing = (DimensionType)dim.DimensionType.Duplicate(AreaDimensionTypeName);
+                    existing = (DimensionType)dim.DimensionType.Duplicate(typeName);
                     var format = new FormatOptions(UnitTypeId.Meters, SymbolTypeId.Meter) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest };
                     existing.SetUnitsFormatOptions(format);
                 }
