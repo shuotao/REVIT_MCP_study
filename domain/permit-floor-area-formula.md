@@ -391,9 +391,9 @@ Area 已有存放計算式的文字參數時，用 `formulaParameter` 指定名�
 | 項目 | 狀態 |
 |---|---|
 | 判定規則與回報內容 | 已實作並離線測試：`AreaLineCheck.Check` |
-| 從視圖收集面積邊界線、轉成 `Segment` | **未做**，需實機驗證（10.10.5） |
+| 從視圖收集面積邊界線、轉成 `Segment` | 已寫在 `TESTING/tools/area_calc_dll/LineCheck.cs`（pyRevit DLL 入口 `AreaCalc.CheckLines`），兩個年份編譯通過，**未實機驗證**（10.10.5）；結果一律附 `Diagnostics`（視圖內各類別與曲線種類的數量），收不到線時回報「沒有檢查任何東西」，不回報沒有問題 |
 | 預覽報告、在圖上標出問題位置 | **未做**，也需先決定呈現方式 |
-| 接進 pyRevit 按鈕 | **未做**。`build.ps1` 的 `$files` 清單要加入 `AreaLineCheck`，並更換 `$Commit` |
+| pyRevit 按鈕 | **未做**。DLL 入口已有（`build.ps1` 已加入 `AreaLineCheck` 並改用含它的 commit），但按鈕資料夾裡的 DLL **尚未重編**，仍不含此入口 |
 
 #### 10.10.1 檢查項目
 
