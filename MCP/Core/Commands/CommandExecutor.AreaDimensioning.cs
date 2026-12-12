@@ -391,27 +391,32 @@ namespace RevitMCP.Core
             }
         }
 
+        /// <summary>公尺三位小數、不帶單位符號、淺灰最細線；線性尺寸另把延伸線的延伸與間隙設為 0。設不到的項目略過。</summary>
+        private static void ConfigureAreaDimensionType(DimensionType type, string typeName)
+        {
+            try
+            {
+                var plain = new FormatOptions(UnitTypeId.Meters, new ForgeTypeId()) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest };
+                type.SetUnitsFormatOptions(plain);
+            }
+            catch (Exception)
+            {
+                try { type.SetUnitsFormatOptions(new FormatOptions(UnitTypeId.Meters, SymbolTypeId.Meter) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest }); }
+                catch (Exception) { }
+            }
+            LightenDimensionType(type);
+            if (typeName == AreaDimensionTypeName) TightenDimensionType(type);
+        }
+
         private static DimensionType EnsureAreaDimensionType(Document doc, Dimension dim, string typeName)
         {
             DimensionType existing = new FilteredElementCollector(doc).OfClass(typeof(DimensionType)).Cast<DimensionType>()
                 .FirstOrDefault(t => t.Name == typeName && t.FamilyName == dim.DimensionType.FamilyName);
             try
             {
-                if (existing == null)
-                {
-                    existing = (DimensionType)dim.DimensionType.Duplicate(typeName);
-                    // 數字不帶單位符號，畫面比較乾淨；單位（公尺）請在圖說註明
-                    var format = new FormatOptions(UnitTypeId.Meters, SymbolTypeId.Meter) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest };
-                    existing.SetUnitsFormatOptions(format);
-                    try
-                    {
-                        var plain = new FormatOptions(UnitTypeId.Meters, new ForgeTypeId()) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest };
-                        existing.SetUnitsFormatOptions(plain);
-                    }
-                    catch (Exception) { /* 拿不掉符號就保留 m，數字照樣正確 */ }
-                    LightenDimensionType(existing);
-                    if (typeName == AreaDimensionTypeName) TightenDimensionType(existing);
-                }
+                if (existing == null) existing = (DimensionType)dim.DimensionType.Duplicate(typeName);
+                // 每次都套用：這個類型由本工具管理（要自訂樣式請另建類型），舊版建出來的也會跟著更新
+                ConfigureAreaDimensionType(existing, typeName);
                 dim.DimensionType = existing;
                 return existing;
             }
