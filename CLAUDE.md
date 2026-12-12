@@ -37,7 +37,7 @@ These counts must be derived from source, not copied by memory.
 
 | Item | Current Count | Source of Truth |
 |---|---:|---|
-| Runtime MCP tools | 272 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
+| Runtime MCP tools | 275 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
 | Domain SOP files | 123 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
 | Claude skills | 70 | `.claude/skills/*/SKILL.md` |
 
@@ -369,7 +369,7 @@ Read the matching file before applying a workflow or calculation.
 | 步行距離, 避難步行距離, 逃生距離, 第93條, walking egress, audit_room_egress, generate_egress_sheet_note | `domain/walking-egress-review.md` |
 | 自動排版, 自動出圖, 圖紙排版, 視埠自動放置, 裝箱, bin packing, set_layout_boundary, auto_layout_sheets | `domain/auto-sheet-layout.md` |
 | 視圖樣板, 篩選器, filter override, 圖形覆寫, 樣板一致化, get_template_filter_overrides, copy_template_filter_overrides | `domain/view-template-filter-override-sync.md` |
-| 送照面積計算式, 樓板面積算式, 面積計算式, floor area formula, create_floor_area_formula | `domain/permit-floor-area-formula.md` |
+| 送照面積計算式, 樓板面積算式, 面積計算式, floor area formula, create_floor_area_formula, 面積計算檢核, 面積自動切塊, 計算列式過期, check_area_calculation, 更新計算列式, 寫回計算式, update_area_formulas, 切線, 切塊編號, update_area_cut_lines | `domain/permit-floor-area-formula.md` |
 | 順序編號, 編號插入, 圖面編號, 跳4, sequence numbering, create_sequence_numbers | `domain/sequence-numbering.md` |
 | 停車格重新編號, renumber_parking_spaces | `domain/parking-auto-numbering.md` |
 | 梁下淨高, 樑下淨高, 淨高檢討, 天花內管線空間, clear height, check_beam_clear_height | `domain/beam-clear-height-check.md` |
