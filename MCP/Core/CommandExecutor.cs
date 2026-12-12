@@ -546,6 +546,10 @@ namespace RevitMCP.Core
                         result = UnjoinElementJoins(parameters);
                         break;
 
+                    case "join_element_geometry":
+                        result = JoinElementGeometry(parameters);
+                        break;
+
                     case "check_exterior_wall_openings":
                         result = CheckExteriorWallOpenings(parameters);
                         break;

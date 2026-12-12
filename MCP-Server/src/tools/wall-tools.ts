@@ -146,6 +146,30 @@ export const wallTools: Tool[] = [
         },
     },
     {
+        name: "join_element_geometry",
+        description: "接合實體重疊的元素（柱切牆、牆與樓板等）。以指定來源類別為中心，與「實體真的相交」的 target 類別元素做幾何接合（JoinGeometry）。只接合實體重疊者（ElementIntersectsElementFilter），不會把只是靠近的元素硬接起來；已接合的配對略過。sourceCuts=true（預設）時確保來源元素切割目標元素（例如柱切牆）。預設 target 為 Walls、Floors、StructuralFraming。常見用法：柱切牆 ＝ sourceCategories: [StructuralColumns, Columns]、targetCategories: [Walls]。dryRun=true（預設）只列出會接合的配對，不改模型。反向操作為 unjoin_element_joins。",
+        inputSchema: {
+            type: "object",
+            properties: {
+                sourceCategory: { type: "string", description: "來源類別名稱（不含 OST_ 前綴，例如 StructuralColumns、Walls）。與 sourceCategories 擇一" },
+                sourceCategories: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "多個來源類別（例如 [\"StructuralColumns\", \"Columns\"]）。與 sourceCategory 擇一",
+                },
+                targetCategories: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "目標類別名稱陣列（選填，預設 Walls、Floors、StructuralFraming）",
+                },
+                elementIds: { type: "array", items: { type: "number" }, description: "要處理的來源 Element ID 列表（選填，預設為來源類別全部）" },
+                viewId: { type: "number", description: "視圖 ID（選填，未給 elementIds 時用來限縮範圍）" },
+                sourceCuts: { type: "boolean", description: "接合後確保來源元素切割目標元素（預設 true）" },
+                dryRun: { type: "boolean", description: "true（預設）只列出會接合的配對；false 才寫入模型" },
+            },
+        },
+    },
+    {
         name: "join_wall_tops",
         description: "將指定樓層的牆，其頂部與上方的樓板、天花板、結構樑做幾何接合 (JoinGeometry)。回傳成功接合/已接合跳過/失敗的統計與各樓層明細。常用於樓層牆體建模後的批次頂接合。",
         inputSchema: {

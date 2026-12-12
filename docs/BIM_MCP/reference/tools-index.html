@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>try{if(localStorage.getItem("bim-theme")==="light")document.documentElement.setAttribute("data-theme","light")}catch(e){}</script>
-<title>Tools 索引（272 個）· BIM_MCP</title>
-<meta property="og:title" content="RevitMCP Tools 索引：272 個執行層工具">
-<meta property="og:description" content="272 個 MCP 工具 × 唯讀/寫入標註 × 來源模組。Tool 是執行層，方法在 Domain、編排在 Skill。">
+<title>Tools 索引（273 個）· BIM_MCP</title>
+<meta property="og:title" content="RevitMCP Tools 索引：273 個執行層工具">
+<meta property="og:description" content="273 個 MCP 工具 × 唯讀/寫入標註 × 來源模組。Tool 是執行層，方法在 Domain、編排在 Skill。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@300;400;600;700;800&display=swap">
@@ -88,9 +88,9 @@
 </nav>
 
 <header class="bim-hero">
-  <div class="bim-hero-eyebrow">TOOLS INDEX <span class="accent">272 個</span></div>
+  <div class="bim-hero-eyebrow">TOOLS INDEX <span class="accent">273 個</span></div>
   <h1 class="bim-hero-title">Tools · <span class="accent">執行層</span><br>模型上真正被動到的那一下</h1>
-  <p class="bim-hero-sub">Tool 是<strong>執行</strong>。它不決定方法，也不決定順序——方法在 <a href="domain-index.html">Domain</a>，順序在 <a href="skills-index.html">Skill</a>。這一頁把 272 個工具攤開，讓你看得到「有什麼」以及「哪些會動到模型」。</p>
+  <p class="bim-hero-sub">Tool 是<strong>執行</strong>。它不決定方法，也不決定順序——方法在 <a href="domain-index.html">Domain</a>，順序在 <a href="skills-index.html">Skill</a>。這一頁把 273 個工具攤開，讓你看得到「有什麼」以及「哪些會動到模型」。</p>
 </header>
 
 <section class="bim-section">
@@ -98,7 +98,7 @@
   <p>每張卡右上角的標記來自 <code>annotations.ts</code> 集中產生的 <code>annotations</code>，不是這一頁另外標的。</p>
   <ul>
     <li><strong>唯讀</strong>（104 個）——設計上不寫入 Revit 模型（<code>export_*</code>、<code>capture_view_image</code> 與 <code>audit_dwg_import</code> 會另外寫出外部或暫存檔案）。</li>
-    <li><strong>會寫入</strong>（162 個）——會在 Transaction 裡改模型，但不刪除既有內容。可以 Undo，但會進 Revit 的復原堆疊。</li>
+    <li><strong>會寫入</strong>（163 個）——會在 Transaction 裡改模型，但不刪除既有內容。可以 Undo，但會進 Revit 的復原堆疊。</li>
     <li><strong>破壞性</strong>（6 個）——刪除或不可逆地取代既有內容：<code>audit_room_egress · curate_mep_sizes · dedup_detail_elements_in_view · delete_element · generate_egress_sheet_note · import_excel_to_drafting_views</code>。這份名單是白名單，程式碼裡多一個就會被閘門擋下。</li>
   </ul>
   <p style="color:var(--text-muted);font-size:13px;">「唯讀」是工具作者的宣告，不是執行時的沙箱。它告訴你這支工具<em>設計上</em>不寫入，不是保證它<em>不可能</em>寫入。</p>
@@ -112,7 +112,7 @@
     </thead>
     <tbody>
         <tr><td><strong><a href="#cat-A">A</a></strong></td><td>基礎與查詢</td><td class="num">36</td><td>讀模型、找元素、問參數、請使用者在 Revit 點選，也含少數寫入前置（載入共用參數）。</td></tr>
-        <tr><td><strong><a href="#cat-B">B</a></strong></td><td>建模與構件</td><td class="num">67</td><td>產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步；另含唯讀的 DWG 翻模稽核與尺寸表匯出。</td></tr>
+        <tr><td><strong><a href="#cat-B">B</a></strong></td><td>建模與構件</td><td class="num">68</td><td>產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步；另含唯讀的 DWG 翻模稽核與尺寸表匯出。</td></tr>
         <tr><td><strong><a href="#cat-C">C</a></strong></td><td>房間與空間</td><td class="num">20</td><td>房間邊界、編號、面積、走廊、施工架周長。</td></tr>
         <tr><td><strong><a href="#cat-D">D</a></strong></td><td>MEP 與碰撞</td><td class="num">25</td><td>風管系統、空間代表點、套管開孔、CSA 干涉、梁下淨高與管線淨距檢討。</td></tr>
         <tr><td><strong><a href="#cat-E">E</a></strong></td><td>法規檢核</td><td class="num">15</td><td>排煙、偵煙、樓梯——有法源、有判準的檢查。</td></tr>
@@ -121,11 +121,11 @@
         <tr><td><strong><a href="#cat-H">H</a></strong></td><td>視覺化</td><td class="num">33</td><td>上色、覆寫、隱藏顯示，也含材質與 Type 建構。</td></tr>
     </tbody>
   </table>
-  <p style="color:var(--text-muted);font-size:13px;">分類是 61 個來源模組的一個分割——每個模組恰好屬於一類，八類加總等於 272。這一頁由 <code>scripts/gen-tools-index.py</code> 從 <code>registerRevitTools()</code> 產生，不是手寫的。</p>
+  <p style="color:var(--text-muted);font-size:13px;">分類是 61 個來源模組的一個分割——每個模組恰好屬於一類，八類加總等於 273。這一頁由 <code>scripts/gen-tools-index.py</code> 從 <code>registerRevitTools()</code> 產生，不是手寫的。</p>
 </section>
 
 <section class="bim-section" data-search-root>
-  <h2 class="bim-section-title">272 個工具 · 依用途分組</h2>
+  <h2 class="bim-section-title">273 個工具 · 依用途分組</h2>
   <div class="bim-search">
     <label for="tool-search">搜尋工具名稱或描述</label>
     <input type="search" id="tool-search" data-search-input placeholder="例如：採光、牆、sheet">
@@ -503,7 +503,7 @@
       </div>
     </div>
     <div data-search-group="B">
-    <h3 id="cat-B" class="cat-header">B · 建模與構件（67 個）</h3>
+    <h3 id="cat-B" class="cat-header">B · 建模與構件（68 個）</h3>
     <p class="cat-blurb">產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步。DWG 翻模稽核（audit_dwg_import）與結構尺寸表匯出（export_dwg_size_table）是唯讀的，放在這裡是因為它們服務的正是這一類工具：前者檢查建出來的構件，後者產出翻模要用的尺寸表 CSV。</p>
     </div>
     <div class="tool-card" id="adjust_wall_tops_to_structure" data-tool="adjust_wall_tops_to_structure" data-search-item data-effect="write" data-search-in="B">
@@ -932,6 +932,16 @@
       </div>
       <div>
         <div class="tool-desc">依指定樓板底面的水平投影範圍整平 Toposolid；本次僅支援 footprint_only 模式。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="join_element_geometry" data-tool="join_element_geometry" data-search-item data-effect="write" data-search-in="B">
+      <div>
+        <div class="tool-name">join_element_geometry</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span></div>
+        <div class="tool-module">wall-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">接合實體重疊的元素（柱切牆、牆與樓板等）。以指定來源類別為中心，與「實體真的相交」的 target 類別元素做幾何接合（JoinGeometry）。只接合實體重疊者（ElementIntersectsElementFilter），不會把只是靠近的元素硬接起來；已接合的配對略過。sourceCuts=true（預設）時確保來源元素切割目標元素（例如柱切牆）。預設 target 為 Walls、Floors、StructuralFraming。常見用法：柱切牆 ＝ sourceCategories: [StructuralColumns, Columns]、targetCategories: [Walls]。dryRun=true（預設）只列出會接合的配對，不改模型。反向操作為 unjoin_element_joins。</div>
       </div>
     </div>
     <div class="tool-card" id="join_wall_tops" data-tool="join_wall_tops" data-search-item data-effect="write" data-search-in="B">
@@ -2912,7 +2922,7 @@
     <a href="../index.html" class="bim-footer-btn">回 BIM_MCP 首頁</a>
   </div>
   <p>BIM_MCP · reference / tools-index</p>
-  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">272 個 MCP 工具完整索引，由 scripts/gen-tools-index.py 從 registerRevitTools() 產生；唯讀/寫入標註由 annotations.ts 集中產生。</p>
+  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">273 個 MCP 工具完整索引，由 scripts/gen-tools-index.py 從 registerRevitTools() 產生；唯讀/寫入標註由 annotations.ts 集中產生。</p>
 </footer>
 
 <script src="../shared.js"></script>
