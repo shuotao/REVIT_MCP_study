@@ -184,14 +184,15 @@ namespace RevitMCP.Core
 
         /// <summary>規劃一個 Area 的尺寸：要標哪些、尺寸線在哪（無 Revit 呼叫）。無法規劃的原因放進 notes。</summary>
         private static List<AreaDimensionPlan.Placement> PlanAreaDimensions(
-            List<AreaDecomposer.Piece> pieces, int lengthDecimals, double viewScale, string areaName, List<string> notes, bool textNumbers)
+            List<AreaDecomposer.Piece> pieces, int lengthDecimals, double viewScale, string areaName, List<string> notes, string style)
         {
             AreaDimensionPlan.PlanResult plan = AreaDimensionPlan.Plan(pieces, lengthDecimals);
             foreach (string error in plan.Errors) notes.Add($"{areaName}：{error}，不標尺寸。");
             if (plan.Errors.Count > 0) return new List<AreaDimensionPlan.Placement>();
             double scale = Math.Max(viewScale, 1);
             // 文字：文字中心離線約半個字高加一點空隙；尺寸：尺寸線離邊 1.2 mm，文字寫在尺寸線上方
-            double offsetPaper = textNumbers ? AreaNumberTextMm * 0.7 + 0.3 : AreaDimensionOffsetPaperMm;
+            // component：線直接疊在邊上（0.02 mm 只是讓「哪一側是外側」仍算得出來，肉眼看不出）
+            double offsetPaper = style == "text" ? AreaNumberTextMm * 0.7 + 0.3 : style == "component" ? 0.02 : AreaDimensionOffsetPaperMm;
             return AreaDimensionPlan.Layout(plan, pieces, offsetPaper * scale, AreaDimensionStepPaperMm * scale);
         }
 

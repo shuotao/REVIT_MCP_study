@@ -200,7 +200,7 @@ namespace RevitMCP.Core
                         planLines.AddRange(drawing.Lines);
                         // 尺寸要先規劃：輔助線是「這份」的一部分，比對圖上是否已畫成時要算進去
                         var planNotes = new List<string>();
-                        if (dimensions) drawing.Dimensions = PlanAreaDimensions(pieces, request.LengthDecimals, view.Scale, AreaDisplayName(area), planNotes, dimensionStyle == "text");
+                        if (dimensions) drawing.Dimensions = PlanAreaDimensions(pieces, request.LengthDecimals, view.Scale, AreaDisplayName(area), planNotes, dimensionStyle);
                         if (redrawAll || !drawing.IsDrawn(drawn[area.UniqueId].ToList()))
                         {
                             dimensionNotes.AddRange(planNotes);
@@ -432,7 +432,7 @@ namespace RevitMCP.Core
                 List<string> texts = elements.Select(e => e.Element as TextNote).Where(t => t != null)
                     .Select(t => t.Text.Trim()).OrderBy(t => t, StringComparer.Ordinal).ToList();
                 // 高的虛線輔助線也是本工具畫的，帶同樣的標記，算在「這份」裡
-                var expected = Lines.Concat(Dimensions.Where(d => d.Helper != null).Select(d => new AreaPieceLayout.Segment { Start = d.Helper[0], End = d.Helper[1] })).ToList();
+                var expected = Lines.Concat(Dimensions.Where(d => d.Helper != null && ComponentAbove == null).Select(d => new AreaPieceLayout.Segment { Start = d.Helper[0], End = d.Helper[1] })).ToList();
                 return AreaPieceLayout.SameLines(expected, lines, 1.0)
                        && texts.SequenceEqual(Names.Where(n => n != null).Concat(TextNumbers ? Dimensions.Where(p => !ByComponent(p)).Select(AreaNumberText) : new string[0])
                            .OrderBy(t => t, StringComparer.Ordinal));
@@ -555,7 +555,8 @@ namespace RevitMCP.Core
                             curves.Add(curve);
                         }
                         // 高沒有現成的邊可標時，先畫虛線輔助線（尺寸標在它旁邊）；帶同樣的標記，重畫時一起刪除
-                        foreach (AreaDimensionPlan.Placement helper in drawing.Dimensions.Where(d => d.Helper != null))
+                        // 用沿線元件時，元件本身就是那條線，不再另畫輔助虛線
+                        foreach (AreaDimensionPlan.Placement helper in drawing.Dimensions.Where(d => d.Helper != null && drawing.ComponentAbove == null))
                         {
                             if (helperStyle == null) helperStyle = EnsureHelperLineStyle(doc, result.DimensionNotes);
                             DetailCurve curve = doc.Create.NewDetailCurve(view, Line.CreateBound(at(helper.Helper[0]), at(helper.Helper[1])));
