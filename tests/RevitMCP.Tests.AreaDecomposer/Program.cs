@@ -35,6 +35,7 @@ namespace RevitMCP.Tests.Decomposer
             Arcs();
             Dimensions();
             LineChecks();
+            LineFixes();
             Console.WriteLine($"[harness] {_checks - _failures}/{_checks} checks passed");
             return _failures == 0 ? 0 : 1;
         }
@@ -995,6 +996,110 @@ namespace RevitMCP.Tests.Decomposer
                 if (!report.HasStop || report.Count("gap") != 1) missed++;
             }
             Check("lines: a pulled-back end is always one gap", 0, missed);
+        }
+
+        private static AreaLineFix.Plan Fixed(List<AreaLineCheck.Segment> s, double maxMove = 50) => AreaLineFix.Build(s, null, maxMove);
+
+        private static void LineFixes()
+        {
+            // Rectangle 0..1000 x 0..600, one corner pulled apart
+            Func<List<AreaLineCheck.Segment>> rect = () => new List<AreaLineCheck.Segment>
+            {
+                Seg("B", 0, 0, 1000, 0), Seg("R", 1000, 0, 1000, 600), Seg("T", 1000, 600, 0, 600), Seg("L", 0, 600, 0, 0)
+            };
+
+            Check("fix: clean outline needs nothing", 0, Fixed(rect()).Fixes.Count);
+            Check("fix: clean outline, no plan id change", Fixed(rect()).PlanId, Fixed(rect()).PlanId);
+
+            // Corner gap: the bottom line stops 12 mm short of the right wall and the right wall starts 9 mm above the corner
+            var corner = rect();
+            corner[0].End = new[] { 988.0, 0.0 };
+            corner[1].Start = new[] { 1000.0, 9.0 };
+            var cornerPlan = Fixed(corner);
+            Check("fix: corner gap moves both ends", 2, cornerPlan.Fixes.Count);
+            Check("fix: corner gap, nothing left", 0, cornerPlan.After.Issues.Count);
+            var cornerAfter = AreaLineFix.Apply(corner, cornerPlan.Fixes);
+            Check("fix: corner gap lands on the corner (bottom)", true, Dist(cornerAfter[0].End, new[] { 1000.0, 0.0 }) < 1e-6);
+            Check("fix: corner gap lands on the corner (right)", true, Dist(cornerAfter[1].Start, new[] { 1000.0, 0.0 }) < 1e-6);
+            Check("fix: apply leaves the input alone", 988.0, corner[0].End[0]);
+            Check("fix: lines keep their direction", true, Math.Abs(cornerAfter[0].End[1]) < 1e-6 && Math.Abs(cornerAfter[1].Start[0] - 1000) < 1e-6);
+
+            // T-junction gap: a partition stops 20 mm before a wall that runs past it
+            var tee = new List<AreaLineCheck.Segment> { Seg("W", 0, 0, 1000, 0), Seg("P", 500, 300, 500, 20), Seg("X", 0, 300, 500, 300) };
+            tee[0].Start = new[] { 0.0, 0.0 };
+            var teePlan = Fixed(tee);
+            var gapFix = teePlan.Fixes.Where(f => f.Id == "P").ToList();
+            Check("fix: T gap extends the partition", 1, gapFix.Count);
+            Check("fix: T gap lands on the wall", true, gapFix.Count == 1 && Dist(gapFix[0].To, new[] { 500.0, 0.0 }) < 1e-6);
+            Check("fix: T gap, move size", 20.0, Math.Round(gapFix.Count == 1 ? gapFix[0].MoveMm : -1, 6));
+
+            // Stub: the right wall runs 20 mm past the top line
+            var stub = rect();
+            stub[1].End = new[] { 1000.0, 620.0 };
+            var stubPlan = Fixed(stub);
+            Check("fix: stub is trimmed", "stub", stubPlan.Fixes.Count == 1 ? stubPlan.Fixes[0].Kind : "none");
+            Check("fix: stub is trimmed to the crossing", true, stubPlan.Fixes.Count == 1 && Dist(stubPlan.Fixes[0].To, new[] { 1000.0, 600.0 }) < 1e-6);
+            Check("fix: stub, nothing left", 0, stubPlan.After.Issues.Count);
+
+            // Collinear hole: two lines on the same wall with a 20 mm hole
+            var hole = new List<AreaLineCheck.Segment> { Seg("A", 0, 0, 480, 0), Seg("B", 500, 0, 1000, 0), Seg("R", 1000, 0, 1000, 600), Seg("T", 1000, 600, 0, 600), Seg("L", 0, 600, 0, 0) };
+            var holePlan = Fixed(hole);
+            Check("fix: collinear hole closes with one move", 1, holePlan.Fixes.Count);
+            Check("fix: collinear hole, nothing left", 0, holePlan.After.Issues.Count);
+
+            // Not fixed, and said why
+            var far = rect();
+            far[0].End = new[] { 700.0, 0.0 };
+            var farPlan = Fixed(far);
+            Check("fix: dangling end is only listed", 0, farPlan.Fixes.Count);
+            Check("fix: dangling end is listed as skipped", true, farPlan.Skipped.Any(k => k.Code == "dangling" && !string.IsNullOrEmpty(k.Reason)));
+
+            var wide = rect();
+            wide[0].End = new[] { 920.0, 0.0 };
+            Check("fix: 80 mm gap is over the 50 mm limit", 0, Fixed(wide, 50).Fixes.Count);
+            Check("fix: 80 mm gap is skipped with the reason", true, Fixed(wide, 50).Skipped.Any(k => k.Code == "gap" && k.Reason.Contains("超過上限")));
+            Check("fix: 80 mm gap is fixed when the limit is raised", 1, Fixed(wide, 100).Fixes.Count);
+
+            var offset = new List<AreaLineCheck.Segment> { Seg("A", 0, 0, 480, 0), Seg("B", 500, 6, 1000, 6) };
+            var offsetPlan = Fixed(offset);
+            Check("fix: misaligned collinear lines are not joined", 0, offsetPlan.Fixes.Count);
+            Check("fix: misaligned collinear lines say so", true, offsetPlan.Skipped.Any(k => k.Reason.Contains("沒有對齊")));
+
+            // The facing end already joins a third line: do not break that join
+            var busy = new List<AreaLineCheck.Segment> { Seg("S", 0, 0, 480, 0), Seg("T", 500, 20, 500, 400), Seg("U", 500, 20, 800, 20) };
+            var busyPlan = Fixed(busy);
+            Check("fix: an end that already joins another line is left alone", false, busyPlan.Fixes.Any(f => f.Id == "T"));
+
+            // Arcs are never moved
+            var arc = rect();
+            arc.Add(new AreaLineCheck.Segment { Id = "C", Start = new[] { 1000.0, 600.0 }, End = new[] { 1200.0, 600.0 }, Center = new[] { 1100.0, 600.0 }, Sweep = -Math.PI });
+            arc[1].End = new[] { 1000.0, 590.0 };
+            Check("fix: lines touching arcs are not moved toward them", false, Fixed(arc).Fixes.Any(f => f.TargetId == "C"));
+
+            // Plan id follows the fixes
+            Check("fix: plan id changes with the fix", true, cornerPlan.PlanId != stubPlan.PlanId);
+            Check("fix: same input gives the same plan id", Fixed(corner).PlanId, cornerPlan.PlanId);
+
+            // Random pulled-back ends (5..45 mm) are restored exactly and leave nothing
+            var r = new Random(20261213);
+            int notRestored = 0, notClean = 0;
+            for (int n = 0; n < 200; n++)
+            {
+                var ring = Ring("R", RandomOutline(r, 2 + r.Next(5)));
+                var original = ring.Select(s => new { s.Id, Start = (double[])s.Start.Clone(), End = (double[])s.End.Clone() }).ToList();
+                int k = r.Next(ring.Count);
+                double cut = 5 + r.Next(0, 41);
+                double[] a = ring[k].Start, b = ring[k].End;
+                double len = Dist(a, b);
+                ring[k].End = new[] { b[0] + (a[0] - b[0]) * cut / len, b[1] + (a[1] - b[1]) * cut / len };
+                var plan = Fixed(ring);
+                if (plan.After.Issues.Count > 0) notClean++;
+                var fixedRing = AreaLineFix.Apply(ring, plan.Fixes);
+                for (int i = 0; i < fixedRing.Count; i++)
+                    if (Dist(fixedRing[i].Start, original[i].Start) > 0.01 || Dist(fixedRing[i].End, original[i].End) > 0.01) { notRestored++; break; }
+            }
+            Check("fix: random pulled-back ends leave no issue", 0, notClean);
+            Check("fix: random pulled-back ends are restored exactly", 0, notRestored);
         }
 
         private static void Parsing()

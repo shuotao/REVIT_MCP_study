@@ -172,7 +172,7 @@ namespace RevitMCP.Core
         }
 
         /// <summary>這個端點是否碰到別條線（端點對端點，或落在別條線中間，如 T 形接合）。</summary>
-        private static bool Touches(IList<Segment> segments, int self, double[] p, double touchMm)
+        internal static bool Touches(IList<Segment> segments, int self, double[] p, double touchMm)
         {
             for (int j = 0; j < segments.Count; j++)
                 if (j != self && Nearest(segments[j], p, out _) <= touchMm) return true;
@@ -209,7 +209,7 @@ namespace RevitMCP.Core
         }
 
         /// <summary>線段 a→b（可超出 b）與線段 c→d 的交點；交點要落在 c→d 上（兩端各容許 tol），且落在 a→b 之內。</summary>
-        private static bool Intersect(double[] a, double[] b, double[] c, double[] d, double tol, out double[] x)
+        internal static bool Intersect(double[] a, double[] b, double[] c, double[] d, double tol, out double[] x)
         {
             x = null;
             double rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1];
@@ -348,7 +348,7 @@ namespace RevitMCP.Core
 
         #region 幾何
 
-        private static double Dist(double[] a, double[] b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
+        internal static double Dist(double[] a, double[] b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
 
         private static double[] Mid(Segment s) => s.IsArc
             ? PointOnArc(s, 0.5)
@@ -397,7 +397,7 @@ namespace RevitMCP.Core
         }
 
         /// <summary>點到線或弧的距離，並回傳線上最近的一點。</summary>
-        private static double Nearest(Segment s, double[] p, out double[] nearest)
+        internal static double Nearest(Segment s, double[] p, out double[] nearest)
         {
             if (!s.IsArc)
             {

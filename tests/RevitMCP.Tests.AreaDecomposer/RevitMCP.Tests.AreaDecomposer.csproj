@@ -22,6 +22,7 @@
     <Compile Include="..\..\MCP\Core\AreaPieceLayout.cs" Link="AreaPieceLayout.cs" />
     <Compile Include="..\..\MCP\Core\AreaDimensionPlan.cs" Link="AreaDimensionPlan.cs" />
     <Compile Include="..\..\MCP\Core\AreaLineCheck.cs" Link="AreaLineCheck.cs" />
+    <Compile Include="..\..\MCP\Core\AreaLineFix.cs" Link="AreaLineFix.cs" />
   </ItemGroup>
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
