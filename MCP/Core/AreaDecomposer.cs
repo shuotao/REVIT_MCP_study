@@ -452,7 +452,7 @@ namespace RevitMCP.Core
         };
 
         /// <summary>以邊長加權找主方向（對 90° 取模），回傳 (-45°, 45°] 的弧度；接近 0 一律回 0，避免無謂旋轉。</summary>
-        private static double DominantAngle(List<List<double[]>> loops)
+        internal static double DominantAngle(List<List<double[]>> loops)
         {
             const double binDeg = 0.1;
             var edges = new List<double[]>(); // [angleDeg, length]

@@ -34,6 +34,7 @@ namespace RevitMCP.Tests.Decomposer
             Numbers();
             Arcs();
             Dimensions();
+            LineChecks();
             Console.WriteLine($"[harness] {_checks - _failures}/{_checks} checks passed");
             return _failures == 0 ? 0 : 1;
         }
@@ -872,6 +873,128 @@ namespace RevitMCP.Tests.Decomposer
                 new Piece { Shape = "hexagon", DimensionsMm = new[] { 1.0 }, Vertices = L(0, 0, 1, 0, 1, 1) }
             }, 3);
             Check("inconsistent pieces are errors", 2, broken.Errors.Count);
+        }
+
+        // ---- Area line check (AreaLineCheck): gaps, dangling ends, stubs, overlaps, slight skews. Pure geometry. ----
+
+        private static AreaLineCheck.Segment Seg(string id, double x0, double y0, double x1, double y1) =>
+            new AreaLineCheck.Segment { Id = id, Start = new[] { x0, y0 }, End = new[] { x1, y1 } };
+
+        private static List<AreaLineCheck.Segment> Ring(string prefix, List<double[]> points)
+        {
+            var pts = new List<double[]>();
+            foreach (var p in points) if (pts.Count == 0 || Dist(pts[pts.Count - 1], p) > 1e-9) pts.Add(p);
+            if (pts.Count > 1 && Dist(pts[0], pts[pts.Count - 1]) <= 1e-9) pts.RemoveAt(pts.Count - 1);
+            return Enumerable.Range(0, pts.Count).Select(i => new AreaLineCheck.Segment { Id = prefix + (i + 1), Start = pts[i], End = pts[(i + 1) % pts.Count] }).ToList();
+        }
+
+        private static string LineCodes(List<AreaLineCheck.Segment> s) =>
+            string.Join(",", AreaLineCheck.Check(s).Issues.GroupBy(i => i.Code).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}:{g.Count()}"));
+
+        private static void LineChecks()
+        {
+            var box = L(0, 0, 10000, 0, 10000, 6000, 0, 6000);
+            Check("lines: a closed rectangle is clean", "", LineCodes(Ring("R", box)));
+            Check("lines: an L shape is clean", "", LineCodes(Ring("L", LShape)));
+
+            // Gaps: two facing ends are one problem, not two
+            Func<double, List<AreaLineCheck.Segment>> gapped = g => new List<AreaLineCheck.Segment>
+            {
+                Seg("R1", 0, 0, 10000, 0), Seg("R2", 10000, g, 10000, 6000), Seg("R3", 10000, 6000, 0, 6000), Seg("R4", 0, 6000, 0, 0)
+            };
+            var gap = AreaLineCheck.Check(gapped(12));
+            Check("lines: 12 mm gap is one stop", "gap:1,True", $"{LineCodes(gapped(12))},{gap.HasStop}");
+            Check("lines: gap size", "12.0", $"{gap.Issues[0].Measure:F1}");
+            Check("lines: 150 mm is dangling, once per end", "dangling:2", LineCodes(gapped(150)));
+            Check("lines: 0.5 mm counts as touching", "", LineCodes(gapped(0.5)));
+            Check("lines: a T junction is connected", "", LineCodes(new List<AreaLineCheck.Segment>(Ring("R", box)) { Seg("P", 5000, 0, 5000, 6000) }));
+
+            // Stubs: the line runs past the crossing
+            Func<double, List<AreaLineCheck.Segment>> overshoot = e => new List<AreaLineCheck.Segment>
+            {
+                Seg("R1", 0, 0, 10000, 0), Seg("R2", 10000, 0, 10000, 6000), Seg("R3", 10000 + e, 6000, 0, 6000), Seg("R4", 0, 6000, 0, 0)
+            };
+            var stub = AreaLineCheck.Check(overshoot(20));
+            Check("lines: 20 mm past the corner is a stub, not a stop", "stub:1,False,20.0", $"{LineCodes(overshoot(20))},{stub.HasStop},{stub.Issues[0].Measure:F1}");
+            Check("lines: 150 mm past the corner is dangling", "dangling:1", LineCodes(overshoot(150)));
+
+            // Overlaps and near-parallel lines
+            var dup = new List<AreaLineCheck.Segment>(Ring("R", box)) { Seg("D", 0, 0, 10000, 0) };
+            Check("lines: duplicate line", "overlap:1,10000.0", $"{LineCodes(dup)},{AreaLineCheck.Check(dup).Issues[0].Measure:F1}");
+            var partial = new List<AreaLineCheck.Segment>(Ring("R", box)) { Seg("P", 8000, 0, 12000, 0) };
+            Check("lines: partly overlapping line", "dangling:1,overlap:1", LineCodes(partial));
+            Func<double, int> near = d => AreaLineCheck.Check(new List<AreaLineCheck.Segment> { Seg("A", 0, 0, 5000, 0), Seg("B", 0, d, 5000, d) }).Count("near-parallel");
+            Check("lines: 30 mm apart is too close", 1, near(30));
+            Check("lines: 60 mm apart is fine", 0, near(60));
+            Check("lines: collinear and touching is not an overlap", "0,0",
+                $"{AreaLineCheck.Check(new List<AreaLineCheck.Segment> { Seg("A", 0, 0, 5000, 0), Seg("B", 5000, 0, 9000, 0) }).Count("overlap")},{AreaLineCheck.Check(new List<AreaLineCheck.Segment> { Seg("A", 0, 0, 5000, 0), Seg("B", 5000, 0, 9000, 0) }).Count("gap")}");
+            Check("lines: collinear with a 20 mm hole", 1, AreaLineCheck.Check(new List<AreaLineCheck.Segment> { Seg("A", 0, 0, 5000, 0), Seg("B", 5020, 0, 9000, 0) }).Count("gap"));
+
+            // Slight skews: only a visible drift counts
+            Func<double, List<AreaLineCheck.Segment>> skewed = lift => Ring("R", L(0, 0, 10000, 0, 10000, 6000 + lift, 0, 6000));
+            var skew = AreaLineCheck.Check(skewed(40));
+            Check("lines: a corner lifted 40 mm skews one wall", "skew:1", LineCodes(skewed(40)));
+            Check("lines: skew size", "0.229,40.0", $"{skew.Issues[0].Measure:F3},{skew.Issues[0].DriftMm:F1}");
+            Check("lines: 0.8 mm is inside the snap tolerance", "", LineCodes(skewed(0.8)));
+            Check("lines: 45 mm lift on a turned building is still found", "skew:1", LineCodes(Ring("R", Turn(L(0, 0, 10000, 0, 10000, 6045, 0, 6000), 33))));
+            Check("lines: a turned building is clean", "", LineCodes(Ring("R", Turn(box, 33))));
+            Check("lines: a real diagonal wall is not a skew", "", LineCodes(Ring("C", Chamfered)));
+
+            // Kinks and corners, away from the dominant direction (a chain that is not square to the building)
+            var frame = Ring("R", box);
+            Func<double, double, double, List<AreaLineCheck.Segment>> chain = (a1, a2, len) =>
+            {
+                double[] j = { 30000 + len * Math.Cos(a1 * Math.PI / 180), len * Math.Sin(a1 * Math.PI / 180) };
+                var s = new List<AreaLineCheck.Segment>(frame) { Seg("P", 30000, 0, j[0], j[1]), Seg("Q", j[0], j[1], j[0] + len * Math.Cos(a2 * Math.PI / 180), j[1] + len * Math.Sin(a2 * Math.PI / 180)) };
+                return s;
+            };
+            Check("lines: 0.8 degree bend in a diagonal run", 1, AreaLineCheck.Check(chain(30, 30.8, 6000)).Count("kink"));
+            Check("lines: a straight diagonal run has no kink", 0, AreaLineCheck.Check(chain(30, 30, 6000)).Count("kink"));
+            Check("lines: 2.5 degree bend is a real bend", 0, AreaLineCheck.Check(chain(30, 32.5, 6000)).Count("kink"));
+            Check("lines: corner 0.4 degree off square", 1, AreaLineCheck.Check(chain(15, 105.4, 6000)).Count("corner"));
+            Check("lines: an exact corner is fine", 0, AreaLineCheck.Check(chain(15, 105, 6000)).Count("corner"));
+
+            // Short lines
+            Check("lines: short and zero length", 2, AreaLineCheck.Check(new List<AreaLineCheck.Segment> { Seg("S", 0, 0, 20, 0), Seg("Z", 100, 100, 100, 100) }).Count("short"));
+
+            // Arcs take part in connections
+            AreaLineCheck.Segment half = new AreaLineCheck.Segment { Id = "A", Start = new[] { 4000.0, 0 }, End = new[] { 0.0, 0 }, Center = new[] { 2000.0, 0 }, Sweep = Math.PI };
+            Check("lines: half round end is closed", "", LineCodes(new List<AreaLineCheck.Segment> { half, Seg("L", 0, 0, 4000, 0) }));
+            Check("lines: gap at an arc end", "gap:1", LineCodes(new List<AreaLineCheck.Segment> { half, Seg("L", 0, 0, 3990, 0) }));
+            Check("lines: a lone line is dangling at both ends", "dangling:2,null", $"{LineCodes(new List<AreaLineCheck.Segment> { Seg("X", 0, 0, 1000, 0) })},{(AreaLineCheck.Check(new List<AreaLineCheck.Segment> { Seg("X", 0, 0, 1000, 0) }).Issues[0].Measure == null ? "null" : "value")}");
+
+            // Random closed outlines, upright, turned and with 0.15 mm jitter: no false alarms
+            var r = new Random(20261214);
+            int noisy = 0;
+            for (int n = 0; n < 200; n++)
+            {
+                var outline = RandomOutline(r, 1 + r.Next(6));
+                if (n % 2 == 1) outline = Turn(outline, 7 + n % 80);
+                var ring = Ring("R", outline);
+                if (n % 3 == 0)
+                    foreach (var s in ring)
+                    {
+                        s.Start = new[] { s.Start[0] + (r.NextDouble() - 0.5) * 0.3, s.Start[1] + (r.NextDouble() - 0.5) * 0.3 };
+                        s.End = new[] { s.End[0] + (r.NextDouble() - 0.5) * 0.3, s.End[1] + (r.NextDouble() - 0.5) * 0.3 };
+                    }
+                if (AreaLineCheck.Check(ring).Issues.Count > 0) noisy++;
+            }
+            Check("lines: random clean outlines raise nothing", 0, noisy);
+
+            // Random single defects are always found
+            int missed = 0;
+            for (int n = 0; n < 200; n++)
+            {
+                var ring = Ring("R", RandomOutline(r, 2 + r.Next(5)));
+                int k = r.Next(ring.Count);
+                double cut = 5 + r.Next(0, 90); // 5..95 mm: a gap, never a dangling end
+                double[] a = ring[k].Start, b = ring[k].End;
+                double len = Dist(a, b);
+                ring[k].End = new[] { b[0] + (a[0] - b[0]) * cut / len, b[1] + (a[1] - b[1]) * cut / len }; // pull the end back
+                var report = AreaLineCheck.Check(ring);
+                if (!report.HasStop || report.Count("gap") != 1) missed++;
+            }
+            Check("lines: a pulled-back end is always one gap", 0, missed);
         }
 
         private static void Parsing()
