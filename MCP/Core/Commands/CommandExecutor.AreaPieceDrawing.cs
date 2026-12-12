@@ -586,7 +586,11 @@ namespace RevitMCP.Core
                             entity.Set("Fingerprint", drawing.Fingerprint);
                             element.SetEntity(entity);
                         }
-                        if (drawing.TextNumbers) CreateAreaNumberNotes(doc, view, drawing, z, ref numberType, schema);
+                        if (drawing.TextNumbers)
+                        {
+                            CreateAreaNumberNotes(doc, view, drawing, z, ref numberType, schema);
+                            result.DimensionsCreated += drawing.Dimensions.Count(p => drawing.ByComponent(p) || p.TextAt != null);
+                        }
                         else if (drawing.Dimensions.Count > 0) drawnCurves.Add(new KeyValuePair<AreaPieceDrawing, List<DetailCurve>>(drawing, curves));
                     }
                     // 尺寸要等全部切線都畫完再建：共用的弧，弦線是旁邊那個 Area 畫的
