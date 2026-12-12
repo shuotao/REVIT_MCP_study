@@ -874,6 +874,71 @@ namespace RevitMCP.Tests.Decomposer
                 new Piece { Shape = "hexagon", DimensionsMm = new[] { 1.0 }, Vertices = L(0, 0, 1, 0, 1, 1) }
             }, 3);
             Check("inconsistent pieces are errors", 2, broken.Errors.Count);
+            DimensionLayout();
+        }
+
+        /// <summary>
+        /// Where each dimension goes: what Revit measures is the projection of PointA→PointB on Direction, so that projection must equal
+        /// the planned value, and the dimension line must be as long as the value.
+        /// </summary>
+        private static void DimensionLayout()
+        {
+            var r = new Random(20261214);
+            int wrongValue = 0, wrongLine = 0, wrongCount = 0, onPiece = 0, total = 0, missingText = 0;
+            foreach (string style in new[] { "horizontal", "trapezoid", "fewest" })
+                for (int n = 0; n < 100; n++)
+                {
+                    var outline = RandomOutline(r, 1 + r.Next(6));
+                    var d = Split(Loops(n % 3 == 1 ? Turn(outline, 11 + n % 70) : outline), 1, style);
+                    if (d.Error != null) continue;
+                    var plan = AreaDimensionPlan.Plan(d.Pieces, 3);
+                    var placed = AreaDimensionPlan.Layout(plan, d.Pieces, 5000, 2000);
+                    if (placed.Count != plan.Items.Count) wrongCount++;
+                    foreach (var p in placed)
+                    {
+                        total++;
+                        if (p.TextAt == null) missingText++;
+                        if (p.Item.IsRadius) continue;
+                        double projected = Math.Abs((p.PointB[0] - p.PointA[0]) * p.Direction[0] + (p.PointB[1] - p.PointA[1]) * p.Direction[1]);
+                        if (Math.Abs(projected - p.Item.ValueMm) > 0.01) wrongValue++;
+                        double lineLen = Math.Sqrt(Math.Pow(p.LineEnd[0] - p.LineStart[0], 2) + Math.Pow(p.LineEnd[1] - p.LineStart[1], 2));
+                        if (Math.Abs(lineLen - p.Item.ValueMm) > 0.01) wrongLine++;
+                        if (p.Item.Kind == "edge" && PointInPolygon(p.TextAt, d.Pieces[p.Item.PieceIndexes[0]].Vertices)) onPiece++;
+                    }
+                }
+            Check("layout: some dimensions were placed", true, total > 500);
+            Check("layout: one placement per planned dimension", 0, wrongCount);
+            Check("layout: measured projection equals the planned value", 0, wrongValue);
+            Check("layout: dimension line is as long as its value", 0, wrongLine);
+            Check("layout: every dimension has a text position", 0, missingText);
+            Check("layout: an edge dimension's text never sits on its own piece", 0, onPiece);
+
+            // Arcs: the rise is measured from a point on the arc to the chord, the radius gets no dimension line
+            const double bow = 73.73979529168804;
+            var arcPieces = AreaDecomposer.Decompose(B(Path(0, 0, 0, 6000, 0, 0, 6000, 4000, bow, 0, 4000, 0)), 1).Pieces;
+            var arcPlaced = AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(arcPieces, 3), arcPieces, 5000, 2000);
+            Check("layout arc: 5 numbers, the chord is shared with the rectangle so 4 dimensions", 4, arcPlaced.Count);
+            Check("layout arc: radius has no dimension line", true, arcPlaced.Where(p => p.Item.IsRadius).All(p => p.LineStart == null && p.TextAt != null));
+            Check("layout arc: linear ones project to their value", 0,
+                arcPlaced.Count(p => !p.Item.IsRadius && Math.Abs(Math.Abs((p.PointB[0] - p.PointA[0]) * p.Direction[0] + (p.PointB[1] - p.PointA[1]) * p.Direction[1]) - p.Item.ValueMm) > 0.01));
+
+            // 4315 x 3200 rectangle with a 2000 mm offset: both dimension lines lie outside, the second one further out
+            var rect = Split(Loops(L(0, 0, 4315, 0, 4315, 3200, 0, 3200)), 1, "horizontal").Pieces;
+            var rp = AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(rect, 3), rect, 2000, 1000);
+            Check("layout rectangle: two dimensions", 2, rp.Count);
+            foreach (var p in rp)
+                Check("layout rectangle: line lies outside the rectangle", true,
+                    p.LineStart[0] < 0 || p.LineStart[0] > 4315 || p.LineStart[1] < 0 || p.LineStart[1] > 3200);
+        }
+
+        private static bool PointInPolygon(double[] pt, List<double[]> poly)
+        {
+            bool inside = false;
+            for (int i = 0, j = poly.Count - 1; i < poly.Count; j = i++)
+                if ((poly[i][1] > pt[1]) != (poly[j][1] > pt[1])
+                    && pt[0] < (poly[j][0] - poly[i][0]) * (pt[1] - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0])
+                    inside = !inside;
+            return inside;
         }
 
         // ---- Area line check (AreaLineCheck): gaps, dangling ends, stubs, overlaps, slight skews. Pure geometry. ----

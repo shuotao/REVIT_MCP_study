@@ -7,7 +7,7 @@ namespace RevitMCP.Core
     /// <summary>
     /// 計算式每個數字在圖上該有的尺寸，以及圖上實際有的尺寸能不能涵蓋它們（無 Revit 依賴，可離線測試）。
     /// 方法定義於 domain/permit-floor-area-formula.md 第 10.9 節。座標單位 mm，點為 [x, y]。
-    /// 目前只有規劃與稽核；尚未接到 Revit（建立尺寸、讀回尺寸的部分要實機驗證後再做）。
+    /// 規劃（Plan）、擺放（Layout）與稽核（Audit）。建立尺寸在 Commands/CommandExecutor.AreaDimensioning.cs（未實機驗證）；讀回圖上尺寸做稽核尚未接。
     /// </summary>
     internal static class AreaDimensionPlan
     {
@@ -212,6 +212,86 @@ namespace RevitMCP.Core
                 return "弧上取樣點量到的矢高與算式的矢高差太多";
             items.Add(Height(apex, apex, first, last, rise, decimals, "矢高"));
             return null;
+        }
+
+        #endregion
+
+        #region 擺放
+
+        /// <summary>一個尺寸要怎麼建：參照哪兩個點、尺寸線畫在哪裡。半徑沒有尺寸線，由 Revit 決定位置。</summary>
+        internal sealed class Placement
+        {
+            public Required Item;
+            /// <summary>要參照的兩個點。邊長：邊的兩端；高：頂點與底邊上的一個端點；半徑：圓心與弧上一點。</summary>
+            public double[] PointA, PointB;
+            /// <summary>尺寸線（mm）。尺寸量的是 PointA→PointB 在 Direction 上的投影，所以 Direction 垂直於底邊時就是高。半徑為 null。</summary>
+            public double[] LineStart, LineEnd, Direction;
+            /// <summary>尺寸文字的概略位置，供編號避讓用。</summary>
+            public double[] TextAt;
+        }
+
+        /// <summary>
+        /// 決定每個尺寸的尺寸線位置。邊長的尺寸線平行於邊，往該塊的外側偏移；高的尺寸線垂直於底邊，畫在該塊底邊方向的外緣。
+        /// 同一塊的多個尺寸用 stepMm 逐個加大偏移，避免疊在一起。offsetMm、stepMm 是模型座標（紙面距離乘上視圖比例）。
+        /// </summary>
+        internal static List<Placement> Layout(PlanResult plan, IList<AreaDecomposer.Piece> pieces, double offsetMm, double stepMm)
+        {
+            var placements = new List<Placement>();
+            var used = new Dictionary<int, int>();
+            foreach (Required item in plan.Items)
+            {
+                int owner = item.PieceIndexes[0];
+                List<double[]> v = pieces[owner].Vertices;
+                double[] centroid = { v.Average(p => p[0]), v.Average(p => p[1]) };
+                int k;
+                used.TryGetValue(owner, out k);
+                used[owner] = k + 1;
+                double off = offsetMm + k * stepMm;
+                var place = new Placement { Item = item };
+
+                if (item.IsRadius)
+                {
+                    place.PointA = item.A1; place.PointB = item.B1;
+                    place.TextAt = new[] { (item.A1[0] + item.B1[0]) / 2, (item.A1[1] + item.B1[1]) / 2 };
+                }
+                else if (item.Kind == "edge")
+                {
+                    double[] a = item.A1, b = item.B1;
+                    double[] u = Unit(b[0] - a[0], b[1] - a[1]);
+                    double[] n = { -u[1], u[0] };
+                    if (n[0] * ((a[0] + b[0]) / 2 - centroid[0]) + n[1] * ((a[1] + b[1]) / 2 - centroid[1]) < 0) n = new[] { -n[0], -n[1] };
+                    place.PointA = a; place.PointB = b; place.Direction = u;
+                    place.LineStart = new[] { a[0] + n[0] * off, a[1] + n[1] * off };
+                    place.LineEnd = new[] { b[0] + n[0] * off, b[1] + n[1] * off };
+                }
+                else
+                {
+                    // 高：A 側是頂點（或平行邊的一端），B 側是底邊（直線 B1–B2）上的點
+                    double[] top = item.A1, foot = item.B1;
+                    double[] along = Unit(item.B2[0] - item.B1[0], item.B2[1] - item.B1[1]);
+                    double[] w = { -along[1], along[0] };
+                    double rise = (top[0] - foot[0]) * w[0] + (top[1] - foot[1]) * w[1];
+                    if (rise < 0) { w = new[] { -w[0], -w[1] }; rise = -rise; }
+                    // 沿底邊方向，把尺寸線放在該塊範圍之外、離頂點較近的那一側
+                    double[] t = v.Select(q => (q[0] - foot[0]) * along[0] + (q[1] - foot[1]) * along[1]).ToArray();
+                    double apexT = (top[0] - foot[0]) * along[0] + (top[1] - foot[1]) * along[1];
+                    double outT = Math.Abs(t.Max() - apexT) <= Math.Abs(apexT - t.Min()) ? t.Max() + off : t.Min() - off;
+                    double[] start = { foot[0] + along[0] * outT, foot[1] + along[1] * outT };
+                    place.PointA = foot; place.PointB = top; place.Direction = w;
+                    place.LineStart = start;
+                    place.LineEnd = new[] { start[0] + w[0] * rise, start[1] + w[1] * rise };
+                }
+                if (place.LineStart != null)
+                    place.TextAt = new[] { (place.LineStart[0] + place.LineEnd[0]) / 2, (place.LineStart[1] + place.LineEnd[1]) / 2 };
+                placements.Add(place);
+            }
+            return placements;
+        }
+
+        private static double[] Unit(double x, double y)
+        {
+            double len = Math.Sqrt(x * x + y * y);
+            return len < 1e-9 ? new[] { 1.0, 0.0 } : new[] { x / len, y / len };
         }
 
         #endregion

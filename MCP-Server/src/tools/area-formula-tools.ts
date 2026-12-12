@@ -237,6 +237,11 @@ export const areaFormulaTools: Tool[] = [
                     description: "true＝切塊沒變的 Area 也重畫，重新安排所有編號的位置。手動移動過的編號會被重排，請先告知使用者。",
                     default: false,
                 },
+                dimensions: {
+                    type: "boolean",
+                    description: "true＝一併在每一塊旁建立尺寸，讓計算式的每個數字（邊長、底、高、半徑）在圖上找得到。尺寸帶本工具的標記，重畫時跟著切線一起刪除重建；手標的尺寸不動。預設 false（不建尺寸，維持原行為）。某個尺寸找不到可參照的端點、或建立後量到的值與算式不符時，只略過那一個並列在 Warnings，切線與編號照畫。弓形的半徑與矢高依賴實機行為，建不出來時請手動標註。第一次建立時會試著建立「面積尺寸」類型（公尺、三位小數）；失敗則用預設尺寸類型。",
+                    default: false,
+                },
                 formulaScopeParameters: {
                     type: "array",
                     items: { type: "string" },

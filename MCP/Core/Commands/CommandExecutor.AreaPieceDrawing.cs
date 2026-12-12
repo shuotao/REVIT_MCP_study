@@ -71,6 +71,7 @@ namespace RevitMCP.Core
             bool overwriteUnrecognized = parameters["overwriteUnrecognized"]?.Value<bool?>() ?? false;
             bool updateFormulas = parameters["updateFormulas"]?.Value<bool?>() ?? false;
             bool redrawAll = parameters["redrawAll"]?.Value<bool?>() ?? false;
+            bool dimensions = parameters["dimensions"]?.Value<bool?>() ?? false;
             string expectedPlanId = parameters["planId"]?.Value<string>()?.Trim();
             if (string.IsNullOrWhiteSpace(parameters["formulaParameter"]?.Value<string>()))
                 throw new Exception("必須指定 formulaParameter（存放計算式的 Area 文字參數）：圖上的編號要對應它的第幾項。");
@@ -119,6 +120,7 @@ namespace RevitMCP.Core
             // 字母依整張視圖編，與這次處理哪些 Area 無關；共用的弓形由第一個處理到的 Area 標，另一個只在算式裡引用
             Dictionary<AreaDecomposer.Piece, string> letters = AreaPieceLayout.SegmentLetters(request.InView.SelectMany(a => request.Check(a).Pieces), request.LengthDecimals);
             var labelled = new HashSet<string>();
+            var dimensionNotes = new List<string>();
             foreach (AreaFormulaDecision decision in DecideAreaFormulas(request, totalParameter, overwriteUnrecognized, true))
             {
                 ExistingFormulaCheck formula = decision.Formula;
@@ -175,7 +177,7 @@ namespace RevitMCP.Core
                             Names = names,
                             Pieces = pieces,
                             Labels = new AreaPieceLayout.Label[pieces.Count],
-                            Fingerprint = AreaPieceLayout.Fingerprint(pieces, number, names),
+                            Fingerprint = AreaPieceLayout.Fingerprint(pieces, number, names) + (dimensions ? "+dim" : ""),
                             Lines = AreaPieceLayout.CutLines(ReadAreaBoundary(area, request.BoundaryOptions, new List<string>()), pieces, tolerance)
                                 .Where(l => !sharedChords.Any(c => AreaPieceLayout.SameLine(l, c, tolerance))).ToList()
                         };
@@ -184,6 +186,7 @@ namespace RevitMCP.Core
                         planLines.AddRange(drawing.Lines);
                         if (redrawAll || !drawing.IsDrawn(drawn[area.UniqueId].ToList()))
                         {
+                            if (dimensions) drawing.Dimensions = PlanAreaDimensions(pieces, request.LengthDecimals, view.Scale, AreaDisplayName(area), dimensionNotes);
                             redraw.Add(drawing);
                             changed = true;
                         }
@@ -253,9 +256,14 @@ namespace RevitMCP.Core
                     Request = new AreaPieceLayout.LabelRequest { Owner = d.Area.UniqueId, Text = text, Piece = d.Pieces[i], Width = textHeightMm * (0.65 * text.Length + 0.3), Height = textHeightMm * 1.4, Shoulder = shoulderMm }
                 };
             })).ToList();
+            // 這次要建的尺寸：文字與尺寸線也要讓編號避開
+            var newDimensions = redraw.SelectMany(d => d.Dimensions).ToList();
+            double dimTextMm = ((doc.GetElement(doc.GetDefaultElementTypeId(ElementTypeGroup.LinearDimensionType)) as DimensionType)
+                                    ?.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() * FeetToMm ?? AreaDimensionDefaultTextMm) * Math.Max(view.Scale, 1);
+            planLines.AddRange(newDimensions.Where(p => p.LineStart != null).Select(p => new AreaPieceLayout.Segment { Start = p.LineStart, End = p.LineEnd }));
             AreaPieceLayout.PlaceAll(slots.Select(s => s.Request).ToList(),
                 boxes(new FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_AreaTags).WhereElementIsNotElementType().ToElements())
-                    .Concat(DimensionTextBoxes(doc, view)).ToList(),
+                    .Concat(DimensionTextBoxes(doc, view)).Concat(DimensionTextBoxes(newDimensions, dimTextMm)).ToList(),
                 boxes(new FilteredElementCollector(doc, view.Id).OfClass(typeof(TextNote)).ToElements()), planLines, zones);
             foreach (var slot in slots) slot.Drawing.Labels[slot.Index] = slot.Request.Result;
 
@@ -264,6 +272,7 @@ namespace RevitMCP.Core
             writes = formulaWrites.Concat(writes).ToList();
             string planId = AreaFormulaPlan.Id(
                 new[] { view.UniqueId, lineStyleName, textTypeName, numberParameter, textHeightMm.ToString("F1", CultureInfo.InvariantCulture) }
+                .Concat(dimensions ? new[] { "dim" + view.Scale } : new string[0])
                 .Concat(redraw.SelectMany(d => new[] { d.Area.UniqueId, d.Fingerprint }
                     .Concat(d.Labels.Where(l => l != null).SelectMany(l => l.Center).Select(v => Math.Round(v).ToString("F0", CultureInfo.InvariantCulture)))))
                 .Concat(remove.Select(r => r.Element.UniqueId).OrderBy(s => s, StringComparer.Ordinal))
@@ -271,7 +280,7 @@ namespace RevitMCP.Core
 
             bool nothing = redraw.Count == 0 && remove.Count == 0 && writes.Count == 0;
             bool written = false;
-            int deletedDimensions = 0;
+            AreaDrawResult drawResult = new AreaDrawResult();
             var unverified = new List<IdType>();
             if (!dryRun)
             {
@@ -279,8 +288,8 @@ namespace RevitMCP.Core
                     throw new Exception("預覽之後模型或設定已經改變，未寫入任何內容。請重新以 dryRun=true 預覽並確認。");
                 if (!nothing)
                 {
-                    deletedDimensions = DrawAreaPieces(doc, request.AreaPlan, redraw, remove, writes, lineStyleName, textTypeName,
-                        updateFormulas ? "更新面積計算列式、切線與編號" : "更新面積切線與編號");
+                    drawResult = DrawAreaPieces(doc, request.AreaPlan, redraw, remove, writes, lineStyleName, textTypeName,
+                        updateFormulas ? "更新面積計算列式、切線、編號與尺寸" : "更新面積切線與編號", tolerance);
                     written = true;
                     ILookup<string, AreaPieceElement> after = ReadDrawnAreaPieces(doc, view.Id);
                     unverified = redraw.Where(d => !d.IsDrawn(after[d.Area.UniqueId].ToList())).Select(d => d.Area.Id.GetIdValue())
@@ -295,7 +304,20 @@ namespace RevitMCP.Core
             List<string> crowded = slots.Where(t => t.Request.Result.Crowded).Select(t => $"{AreaDisplayName(t.Drawing.Area)} 的 {t.Text}").ToList();
             if (crowded.Count > 0)
                 warnings.Add($"{crowded.Count} 個編號附近沒有不會誤讀的空位，先留在自己的切塊上，請移開面積標籤或手動調整：{string.Join("、", crowded)}。");
-            if (deletedDimensions > 0) warnings.Add($"有 {deletedDimensions} 個標註在舊切線上的尺寸隨著舊切線一起刪除，需要重新標註。");
+            if (drawResult.DeletedForeignDimensions > 0) warnings.Add($"有 {drawResult.DeletedForeignDimensions} 個手標在舊切線上的尺寸隨著舊切線一起刪除，需要重新標註。");
+            int plannedDimensions = redraw.Sum(d => d.Dimensions.Count);
+            if (dimensions)
+            {
+                if (dryRun)
+                {
+                    List<double[]> boundaryEndpoints = BoundaryEndpointsMm(doc, view);
+                    foreach (AreaPieceDrawing d in redraw) CountUnreferenceable(d, boundaryEndpoints, tolerance, dimensionNotes, AreaDisplayName(d.Area));
+                }
+                else dimensionNotes.AddRange(drawResult.DimensionNotes);
+                if (dimensionNotes.Count > 0)
+                    warnings.Add($"尺寸有 {dimensionNotes.Count} 項" + (dryRun ? "預計無法建立" : "未建立") + "（切線與編號不受影響）：" + string.Join("；", dimensionNotes.Take(10)) + (dimensionNotes.Count > 10 ? "…" : ""));
+                if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_Dimensions))) warnings.Add("此視圖隱藏了尺寸標註，尺寸建了也看不到。");
+            }
             if (unverified.Count > 0) warnings.Add($"{unverified.Count} 個 Area 寫入後讀回的內容不同。");
             if (!request.WholeView && letters.Count > 0) warnings.Add("弓形的字母是全樓層順編。這次只處理部分 Area，其他 Area 的字母可能需要跟著更新，請再對整張視圖執行一次。");
             if (request.Hidden.Count > 0) warnings.Add($"同樓層有 {request.Hidden.Count} 個 Area 不在此視圖中，未處理。");
@@ -303,6 +325,7 @@ namespace RevitMCP.Core
             Func<string, int> count = action => counts.ContainsKey(action) ? counts[action] : 0;
             int skipped = count(AreaFormulaPlan.Blocked) + count(AreaFormulaPlan.NeedsConfirmation);
             string scale = $"{redraw.Count} 個 Area 的 {redraw.Sum(d => d.Lines.Count)} 條切線與 {slots.Count} 個編號"
+                           + (dimensions ? $"、{plannedDimensions} 個尺寸" : "")
                            + (remove.Count > 0 ? $"，移除先前畫的 {remove.Count} 個元素" : "")
                            + (numberParameter == null ? "" : $"，並寫入 {numberWriteCount} 個「{numberParameter}」");
             int formulaWriteCount = formulaWrites.Count(w => !w.NewM2.HasValue), totalWriteCount = formulaWrites.Count - formulaWriteCount;
@@ -335,6 +358,9 @@ namespace RevitMCP.Core
                 AreaCountToDraw = redraw.Count,
                 CutLineCount = redraw.Sum(d => d.Lines.Count),
                 LabelCount = slots.Count,
+                DimensionsRequested = dimensions,
+                DimensionCountPlanned = plannedDimensions,
+                DimensionsCreated = written ? drawResult.DimensionsCreated : (int?)null,
                 LabelWithLeaderCount = slots.Count(s => s.Request.Result.LeaderTo != null),
                 RemoveCount = remove.Count,
                 OrphanCount = orphans.Count,
@@ -370,6 +396,8 @@ namespace RevitMCP.Core
             /// <summary>各塊的編號與位置；null 代表與相鄰 Area 共用的弓形，由對方標。</summary>
             public List<string> Names;
             public AreaPieceLayout.Label[] Labels;
+            /// <summary>要建的尺寸；沒有要求尺寸時為空。</summary>
+            public List<AreaDimensionPlan.Placement> Dimensions = new List<AreaDimensionPlan.Placement>();
 
             /// <summary>圖上是否就是這份：依同樣的切塊畫成，切線與編號一個不多、一個不少。編號被手動移動過仍算相符。</summary>
             public bool IsDrawn(List<AreaPieceElement> elements)
@@ -431,10 +459,16 @@ namespace RevitMCP.Core
         private static TextNoteType FindTextNoteType(Document doc, string name) =>
             new FilteredElementCollector(doc).OfClass(typeof(TextNoteType)).Cast<TextNoteType>().FirstOrDefault(t => t.Name == name);
 
-        /// <summary>單一交易：刪舊、畫新、寫編號算式。回傳連帶被刪掉的尺寸標註數量。</summary>
+        /// <summary>不建尺寸的舊簽名：回傳連帶被刪掉、不是本工具畫的尺寸數量。</summary>
         private static int DrawAreaPieces(Document doc, ViewPlan view, List<AreaPieceDrawing> drawings, List<AreaPieceElement> remove,
-            List<AreaParameterWrite> writes, string lineStyleName, string textTypeName, string transactionName)
+            List<AreaParameterWrite> writes, string lineStyleName, string textTypeName, string transactionName) =>
+            DrawAreaPieces(doc, view, drawings, remove, writes, lineStyleName, textTypeName, transactionName, 1.5).DeletedForeignDimensions;
+
+        /// <summary>單一交易：刪舊、畫新、（要求時）建尺寸、寫編號算式。回傳連帶被刪掉的手標尺寸數量與尺寸建立結果。</summary>
+        private static AreaDrawResult DrawAreaPieces(Document doc, ViewPlan view, List<AreaPieceDrawing> drawings, List<AreaPieceElement> remove,
+            List<AreaParameterWrite> writes, string lineStyleName, string textTypeName, string transactionName, double toleranceMm)
         {
+            var result = new AreaDrawResult();
             if (doc.IsReadOnly) throw new Exception("文件是唯讀的，無法寫入。");
             using (Transaction trans = TransactionHelper.Begin(doc, transactionName))
             {
@@ -462,12 +496,12 @@ namespace RevitMCP.Core
                         textType.get_Parameter(BuiltInParameter.LEADER_OFFSET_SHEET)?.Set(AreaPieceLeaderOffsetMm / FeetToMm);
                     }
 
-                    int dimensions = 0;
                     if (remove.Count > 0)
                     {
                         var before = new HashSet<ElementId>(new FilteredElementCollector(doc).OfClass(typeof(Dimension)).ToElements()
                             .Where(d => d.OwnerViewId == view.Id).Select(d => d.Id));
-                        dimensions = doc.Delete(remove.Select(r => r.Element.Id).ToList()).Count(before.Contains);
+                        var ours = new HashSet<ElementId>(remove.Select(r => r.Element.Id));
+                        result.DeletedForeignDimensions = doc.Delete(ours.ToList()).Count(id => before.Contains(id) && !ours.Contains(id));
                     }
 
                     Schema schema = AreaPieceSchema();
@@ -477,14 +511,18 @@ namespace RevitMCP.Core
                     {
                         TypeId = textType.Id, HorizontalAlignment = HorizontalTextAlignment.Center, VerticalAlignment = VerticalTextAlignment.Middle
                     };
+                    List<CurveElement> boundary = drawings.Any(d => d.Dimensions.Count > 0) ? AreaBoundaryCurveElements(doc, view) : new List<CurveElement>();
+                    DimensionType areaType = null;
                     foreach (AreaPieceDrawing drawing in drawings)
                     {
                         var created = new List<Element>();
+                        var curves = new List<DetailCurve>();
                         foreach (AreaPieceLayout.Segment line in drawing.Lines)
                         {
                             DetailCurve curve = doc.Create.NewDetailCurve(view, Line.CreateBound(at(line.Start), at(line.End)));
                             curve.LineStyle = style;
                             created.Add(curve);
+                            curves.Add(curve);
                         }
                         for (int i = 0; i < drawing.Labels.Length; i++)
                         {
@@ -509,12 +547,17 @@ namespace RevitMCP.Core
                             entity.Set("Fingerprint", drawing.Fingerprint);
                             element.SetEntity(entity);
                         }
+                        if (drawing.Dimensions.Count > 0)
+                        {
+                            doc.Regenerate(); // 剛畫的切線要先重新計算，端點參照才取得到
+                            CreateAreaDimensions(doc, view, drawing, curves, boundary, z, toleranceMm, schema, ref areaType, result);
+                        }
                     }
                     foreach (AreaParameterWrite write in writes)
                         if (!write.Apply())
                             throw new Exception($"Area {write.Area.Id.GetIdValue()} 的「{write.Parameter}」拒絕寫入。");
                     TransactionHelper.CommitOrThrow(trans);
-                    return dimensions;
+                    return result;
                 }
                 catch (Exception ex)
                 {

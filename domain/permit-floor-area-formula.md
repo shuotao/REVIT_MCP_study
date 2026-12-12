@@ -312,7 +312,7 @@ Area 已有存放計算式的文字參數時，用 `formulaParameter` 指定名�
 - 兩個 Area 之間沒有被任何 Area 涵蓋的空白：目前不檢查。
 - 面積線的破口、懸空端點與重疊線：Revit 端目前不檢查，需人工確認（10.0 節步驟 A）；規格與離線運算見 10.10 節。
 - 移動面積標籤：尚未提供（10.0 節步驟 B）。
-- 在切線上標註尺寸：尚未提供。規格與待驗證事項見 10.9 節；目前只有純運算的規劃與稽核，沒有建立或讀回尺寸的 Revit 程式。
+- 在切線上標註尺寸：`update_area_cut_lines` 加 `dimensions=true` 可建立（2026-12-13 寫成，**尚未實機驗證**，做法與待測清單見 10.9.8）；讀回圖上尺寸做稽核（`Audit` 的 `Measured`）仍未做。
 
 ### 10.9 尺寸標註與數字覆蓋稽核（規格；Revit 端尚未實作）
 
@@ -322,7 +322,8 @@ Area 已有存放計算式的文字參數時，用 `formulaParameter` 指定名�
 |---|---|
 | 每塊要標哪些數字、與算式一致的檢查 | 已實作並離線測試：`MCP/Core/AreaDimensionPlan.cs` 的 `Plan` |
 | 圖上尺寸能否涵蓋算式數字的稽核 | 已實作並離線測試：同檔 `Audit`（測試在 `tests/RevitMCP.Tests.AreaDecomposer`） |
-| 在 Revit 建立尺寸、把圖上尺寸讀回成 `Measured` | **未做**，需實機驗證（見 10.9.6） |
+| 在 Revit 建立尺寸 | 已寫（`CommandExecutor.AreaDimensioning.cs`，`update_area_cut_lines` 的 `dimensions=true`），2025／2027 編譯通過，**未實機跑**（10.9.8） |
+| 把圖上尺寸讀回成 `Measured` | **未做** |
 | 接進 pyRevit 按鈕 | **未做**。`TESTING/tools/area_calc_dll/build.ps1` 的 `$files` 清單要加入 `AreaDimensionPlan`，並更換 `$Commit` |
 
 #### 10.9.1 每塊要標的數字
@@ -383,6 +384,21 @@ Area 已有存放計算式的文字參數時，用 `formulaParameter` 指定名�
 
 - Autodesk Revit API 文件（2026 版，擷取 2026-12-12）：`ItemFactoryBase.NewDimension`、`RadialDimension.Create`、`DimensionType.SetUnitsFormatOptions`。`NewDimension` 只建立線性尺寸；徑向尺寸在專案文件要用 `RadialDimension.Create`。
 - 面積邊界線能否被尺寸參照：**查無資料**，列入 10.9.6 第 2 項。
+
+#### 10.9.8 Revit 端建立尺寸（2026-12-13，未實機）
+
+`update_area_cut_lines` 加 `dimensions=true`（預設 false，不給時行為與之前完全相同）。
+
+- **標哪些、放哪裡**：`AreaDimensionPlan.Plan` 決定要標的數字，`AreaDimensionPlan.Layout` 決定參照哪兩個點與尺寸線位置（純運算，離線測試驗證「量到的投影值 = 算式的值」）。邊長的尺寸線平行於邊、往該塊外側偏移 8 mm（紙面）；同一塊每多一個尺寸多偏 6 mm。高的尺寸線垂直於底邊，放在該塊範圍外緣。
+- **參照方式**：邊長與高都用「兩個線端點的 Reference」（`Curve.GetEndPointReference`），尺寸量的是兩點在尺寸線方向上的投影，所以高也是兩個端點、尺寸線垂直於底邊。端點先找面積邊界線，再找這次剛畫的切線，容許 snap 容許量加 0.5 mm。
+- **半徑**：找圓心與半徑相符的面積邊界弧，用 `RadialDimension.Create(doc, view, arc.Reference, false)`。**矢高**：頂點在弧上沒有端點，改量弦線到弧本身（弦線 `Reference` 加 `Arc.Reference`）。這兩項都是推想，建不出來就略過並列 Warnings，請手動標註。
+- **失敗不拖累整批**：每個尺寸包在 SubTransaction；找不到端點、建立例外、或建立後量到的值與預期差超過 1.5 mm（參照到錯東西）都只還原那一個，列在 Warnings，切線與編號照畫。
+- **擁有與重畫**：尺寸帶 `AreaUniqueId` 與 `Fingerprint`（指紋加 `+dim` 後綴），重畫時跟切線一起刪除重建；手標的尺寸不動，連帶被刪的手標尺寸數量在 Warnings。切塊沒變、已有 `+dim` 指紋時不重畫；某個尺寸當時建失敗，要補建請用 `redrawAll=true`。圖上已有尺寸的視圖若之後用 `dimensions=false` 重跑，指紋不同會判定要重畫，本工具的尺寸會被刪掉；尺寸被手動刪除也不會自動補建。
+- **尺寸類型**：第一個尺寸建好後，複製它自己的類型成「面積尺寸」（公尺、0.001、`Nearest`、顯示單位 m）並套用；任何一步失敗就保留預設類型（顯示專案單位）。2026-12-12 實測類型設定成功但顯示值沒變（見 10.9.3），先不阻擋。
+- **預覽**：`dryRun=true` 會報預計尺寸數，並檢查每個尺寸的兩個參照點是否有端點可用，不可用的列 Warnings。弧上的尺寸預覽判斷不了。
+- 編號擺位會避開這次要建的尺寸文字與尺寸線。
+
+明天實機要測：(a) 矩形、三角形、梯形各建一次，值與位置是否正確、尺寸線是否壓到編號；(b) 重跑一次是否不重畫、`redrawAll=true` 是否刪舊建新；(c) 手標尺寸是否保留；(d) 弧形的半徑與矢高建得出來嗎；(e) 「面積尺寸」類型顯示值；(f) 9 個 Area 以上的整張視圖是否慢或互相壓到（10.9.6 第 7 項）。
 
 ### 10.10 面積線檢查（步驟 A 的規格；Revit 端尚未實作）
 
