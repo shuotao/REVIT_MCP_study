@@ -111,12 +111,24 @@ namespace RevitMCP.Core
                 throw new Exception($"找不到線型「{lineStyleName}」。省略 lineStyleName 會自動建立「{AreaPieceLineStyle}」。");
             TextNoteType textType = customText ? ResolveTextNoteType(doc, textTypeName) : FindTextNoteType(doc, textTypeName);
             FamilySymbol componentAbove = null, componentBelow = null;
+            string componentFallbackNote = null;
             if (componentNumbers)
             {
                 string cFamily = parameters["componentFamily"]?.Value<string>()?.Trim(), cAbove = parameters["componentType"]?.Value<string>()?.Trim(),
                        cBelow = parameters["componentTypeBelow"]?.Value<string>()?.Trim();
-                componentAbove = FindDetailComponentSymbol(doc, string.IsNullOrEmpty(cFamily) ? AreaComponentFamily : cFamily, string.IsNullOrEmpty(cAbove) ? AreaComponentTypeAbove : cAbove);
-                componentBelow = FindDetailComponentSymbol(doc, string.IsNullOrEmpty(cFamily) ? AreaComponentFamily : cFamily, string.IsNullOrEmpty(cBelow) ? AreaComponentTypeBelow : cBelow);
+                try
+                {
+                    componentAbove = FindDetailComponentSymbol(doc, string.IsNullOrEmpty(cFamily) ? AreaComponentFamily : cFamily, string.IsNullOrEmpty(cAbove) ? AreaComponentTypeAbove : cAbove);
+                    componentBelow = FindDetailComponentSymbol(doc, string.IsNullOrEmpty(cFamily) ? AreaComponentFamily : cFamily, string.IsNullOrEmpty(cBelow) ? AreaComponentTypeBelow : cBelow);
+                }
+                catch (Exception ex)
+                {
+                    // 沒有可用的族群就退回純文字數字，不中斷整個流程
+                    componentAbove = componentBelow = null;
+                    componentNumbers = false;
+                    dimensionStyle = "text";
+                    componentFallbackNote = "dimensionStyle=component 無法使用，已改用 text：" + ex.Message;
+                }
             }
 
             // 1. 圖上現有的：從整個文件找，不用視圖收集器。類別被隱藏時視圖收集器會漏掉，接著就重複畫一份
@@ -318,6 +330,7 @@ namespace RevitMCP.Core
             }
 
             var warnings = new List<string>();
+            if (componentFallbackNote != null) warnings.Add(componentFallbackNote);
             if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_Lines)) || (lineStyle != null && view.GetCategoryHidden(lineStyle.Id)))
                 warnings.Add("此視圖隱藏了線條類別，切線畫了也看不到。");
             if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_TextNotes))) warnings.Add("此視圖隱藏了文字註解，編號畫了也看不到。");
