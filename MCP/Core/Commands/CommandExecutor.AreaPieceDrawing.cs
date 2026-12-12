@@ -513,6 +513,7 @@ namespace RevitMCP.Core
                     };
                     List<CurveElement> boundary = drawings.Any(d => d.Dimensions.Count > 0) ? AreaBoundaryCurveElements(doc, view) : new List<CurveElement>();
                     DimensionType areaType = null;
+                    GraphicsStyle helperStyle = null;
                     foreach (AreaPieceDrawing drawing in drawings)
                     {
                         var created = new List<Element>();
@@ -521,6 +522,15 @@ namespace RevitMCP.Core
                         {
                             DetailCurve curve = doc.Create.NewDetailCurve(view, Line.CreateBound(at(line.Start), at(line.End)));
                             curve.LineStyle = style;
+                            created.Add(curve);
+                            curves.Add(curve);
+                        }
+                        // 高沒有現成的邊可標時，先畫虛線輔助線（尺寸標在它旁邊）；帶同樣的標記，重畫時一起刪除
+                        foreach (AreaDimensionPlan.Placement helper in drawing.Dimensions.Where(d => d.Helper != null))
+                        {
+                            if (helperStyle == null) helperStyle = EnsureHelperLineStyle(doc, result.DimensionNotes);
+                            DetailCurve curve = doc.Create.NewDetailCurve(view, Line.CreateBound(at(helper.Helper[0]), at(helper.Helper[1])));
+                            curve.LineStyle = helperStyle;
                             created.Add(curve);
                             curves.Add(curve);
                         }

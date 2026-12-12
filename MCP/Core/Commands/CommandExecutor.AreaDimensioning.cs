@@ -17,8 +17,8 @@ namespace RevitMCP.Core
         /// <summary>徑向尺寸是另一個類型家族，不能用線性尺寸的類型，要另外複製一份（同樣設成公尺三位）。</summary>
         private const string AreaRadialDimensionTypeName = "面積尺寸（徑向）";
         /// <summary>第一條尺寸線離該塊的紙面距離，與同一塊每多一個尺寸多出來的距離（mm，紙面）。</summary>
-        private const double AreaDimensionOffsetPaperMm = 8.0;
-        private const double AreaDimensionStepPaperMm = 6.0;
+        private const double AreaDimensionOffsetPaperMm = 1.2;
+        private const double AreaDimensionStepPaperMm = 0.0;
         private const double AreaDimensionDefaultTextMm = 2.5;
         /// <summary>建出來的尺寸值與預期差超過這個量（mm）就視為參照到了錯的東西，刪除並略過。</summary>
         private const double AreaDimensionValueToleranceMm = 1.5;
@@ -33,6 +33,45 @@ namespace RevitMCP.Core
             public List<string> DimensionNotes = new List<string>();
             /// <summary>已建立、等重新生成後再驗值的尺寸。建立當下讀到的 Value 是暫時值，Revit 重新生成後才量實際距離。</summary>
             public List<PendingDimension> Pending = new List<PendingDimension>();
+        }
+
+        private const string AreaHelperLineStyle = "面積高度線";
+
+        /// <summary>高的虛線輔助線線型：沒有就建立（藍色、細線、虛線圖樣）；找不到虛線圖樣就用實線並說明。</summary>
+        private static GraphicsStyle EnsureHelperLineStyle(Document doc, List<string> notes)
+        {
+            Category style = FindLineStyle(doc, AreaHelperLineStyle);
+            if (style == null)
+            {
+                style = doc.Settings.Categories.NewSubcategory(Category.GetCategory(doc, BuiltInCategory.OST_Lines), AreaHelperLineStyle);
+                style.LineColor = new Color(0, 0, 255);
+                style.SetLineWeight(1, GraphicsStyleType.Projection);
+                LinePatternElement dash = new FilteredElementCollector(doc).OfClass(typeof(LinePatternElement)).Cast<LinePatternElement>()
+                    .FirstOrDefault(e => e.Name == "Dash") ?? new FilteredElementCollector(doc).OfClass(typeof(LinePatternElement)).Cast<LinePatternElement>()
+                    .FirstOrDefault(e => e.Name.IndexOf("Dash", StringComparison.OrdinalIgnoreCase) >= 0 && e.Name.IndexOf("Dot", StringComparison.OrdinalIgnoreCase) < 0);
+                if (dash != null) style.SetLinePatternId(dash.Id, GraphicsStyleType.Projection);
+                else notes.Add($"找不到虛線線型圖樣，「{AreaHelperLineStyle}」暫用實線；請在線型設定指定虛線圖樣。");
+            }
+            return style.GetGraphicsStyle(GraphicsStyleType.Projection);
+        }
+
+        /// <summary>
+        /// 讓尺寸貼線：界線（延伸線）縮到 0、與標的線的間隙 0、記號縮小。參數名稱依 Revit 的語言而異，所以用內建參數名稱比對；
+        /// 設不到的只列在說明裡，不影響尺寸本身。
+        /// </summary>
+        private static List<string> TightenDimensionType(DimensionType type)
+        {
+            var applied = new List<string>();
+            foreach (Parameter prm in type.Parameters)
+            {
+                if (prm.IsReadOnly || prm.StorageType != StorageType.Double) continue;
+                string bip = (prm.Definition as InternalDefinition)?.BuiltInParameter.ToString() ?? "";
+                bool extension = bip.IndexOf("WITNESS", StringComparison.OrdinalIgnoreCase) >= 0 && bip.IndexOf("EXT", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool gap = bip.IndexOf("WITNESS", StringComparison.OrdinalIgnoreCase) >= 0 && bip.IndexOf("GAP", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!extension && !gap) continue;
+                try { if (prm.Set(0.0)) applied.Add(bip); } catch (Exception) { }
+            }
+            return applied;
         }
 
         private sealed class PendingDimension
@@ -109,11 +148,12 @@ namespace RevitMCP.Core
         /// <summary>預覽：每個尺寸的兩個參照點是否都找得到端點。回傳找不到的數量與說明。</summary>
         private static int CountUnreferenceable(AreaPieceDrawing drawing, List<double[]> boundaryEndpoints, double toleranceMm, List<string> notes, string areaName)
         {
-            var endpoints = boundaryEndpoints.Concat(drawing.Lines.SelectMany(l => new[] { l.Start, l.End })).ToList();
+            var endpoints = boundaryEndpoints.Concat(drawing.Lines.SelectMany(l => new[] { l.Start, l.End }))
+                .Concat(drawing.Dimensions.Where(d => d.Helper != null).SelectMany(d => d.Helper)).ToList();
             int bad = 0;
             foreach (AreaDimensionPlan.Placement p in drawing.Dimensions)
             {
-                if (p.Item.IsRadius || p.Item.Role == "矢高" || p.UseLineReferences) continue; // 弧上的尺寸、參照線本身的高，預覽判斷不了
+                if (p.Item.IsRadius || p.Item.Role == "矢高") continue; // 弧上的尺寸，預覽判斷不了
                 if (HasEndpointNear(endpoints, p.PointA, toleranceMm) && HasEndpointNear(endpoints, p.PointB, toleranceMm)) continue;
                 bad++;
                 notes.Add($"{areaName} 的{p.Item.Role} {p.Item.ValueM} m：找不到端點可以參照");
@@ -216,28 +256,6 @@ namespace RevitMCP.Core
                 a = chord;
                 if (a == null || b == null) { skip = "矢高：找不到弦線或弧可參照，請手動標註"; return null; }
             }
-            else if (p.UseLineReferences)
-            {
-                // 沒有沿尺寸方向對齊的端點，改參照頂點（或平行邊）與底邊本身，讓 Revit 量垂直距離。未經實機驗證，量錯的會在建立後被移除
-                Func<double[], double[], Reference> lineRef = (q1, q2) =>
-                {
-                    foreach (Curve c in curves.OfType<Line>())
-                    {
-                        XYZ s = c.GetEndPoint(0), e = c.GetEndPoint(1);
-                        Func<double[], XYZ, bool> near = (q, x) => Math.Abs(x.X - q[0] / FeetToMm) <= tol && Math.Abs(x.Y - q[1] / FeetToMm) <= tol;
-                        if ((near(q1, s) && near(q2, e)) || (near(q1, e) && near(q2, s))) return c.Reference;
-                    }
-                    return null;
-                };
-                bool apexIsPoint = Math.Abs(p.Item.A1[0] - p.Item.A2[0]) < 1e-6 && Math.Abs(p.Item.A1[1] - p.Item.A2[1]) < 1e-6;
-                a = apexIsPoint ? endpoint(p.Item.A1) : lineRef(p.Item.A1, p.Item.A2);
-                b = lineRef(p.Item.B1, p.Item.B2);
-                if (a == null || b == null)
-                {
-                    skip = $"高：找不到{(a == null ? (apexIsPoint ? "頂點的端點" : "平行邊") : "底邊")}可參照，請手動標註";
-                    return null;
-                }
-            }
             else
             {
                 b = endpoint(p.PointB);
@@ -299,6 +317,7 @@ namespace RevitMCP.Core
                     existing = (DimensionType)dim.DimensionType.Duplicate(typeName);
                     var format = new FormatOptions(UnitTypeId.Meters, SymbolTypeId.Meter) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest };
                     existing.SetUnitsFormatOptions(format);
+                    if (typeName == AreaDimensionTypeName) TightenDimensionType(existing);
                 }
                 dim.DimensionType = existing;
                 return existing;

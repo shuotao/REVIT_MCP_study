@@ -229,10 +229,9 @@ namespace RevitMCP.Core
             /// <summary>尺寸文字的概略位置，供編號避讓用。</summary>
             public double[] TextAt;
             /// <summary>
-            /// 高才會用到。Revit 量的是兩個參照點的實際距離，不是投影到尺寸線方向，所以兩個端點沿尺寸方向沒有對齊時量出來是斜線長度。
-            /// 找不到對齊的端點對（非直角三角形、斜梯形）時為 true：改參照 Item 的 A 側（點或線）與 B 側的線本身，由 Revit 量垂直距離。
+            /// 高沒有現成的邊可以標時，要先畫的虛線輔助線（兩個端點，mm）；尺寸標在這條線上。其他尺寸為 null。
             /// </summary>
-            public bool UseLineReferences;
+            public double[][] Helper;
         }
 
         /// <summary>
@@ -261,39 +260,16 @@ namespace RevitMCP.Core
                 }
                 else if (item.Kind == "edge")
                 {
-                    double[] a = item.A1, b = item.B1;
-                    double[] u = Unit(b[0] - a[0], b[1] - a[1]);
-                    double[] n = { -u[1], u[0] };
-                    if (n[0] * ((a[0] + b[0]) / 2 - centroid[0]) + n[1] * ((a[1] + b[1]) / 2 - centroid[1]) < 0) n = new[] { -n[0], -n[1] };
-                    place.PointA = a; place.PointB = b; place.Direction = u;
-                    place.LineStart = new[] { a[0] + n[0] * off, a[1] + n[1] * off };
-                    place.LineEnd = new[] { b[0] + n[0] * off, b[1] + n[1] * off };
+                    AlongSegment(place, item.A1, item.B1, centroid, off);
                 }
-                else
+                else if (item.Role == "矢高")
                 {
-                    // 高：A 側是頂點（或平行邊的一端），B 側是底邊（直線 B1–B2）上的點
+                    // 頂點在弧上，沒有端點：Revit 端改量弦線到弧本身。尺寸線垂直於弦，放在該塊範圍外緣
                     double[] top = item.A1, foot = item.B1;
                     double[] along = Unit(item.B2[0] - item.B1[0], item.B2[1] - item.B1[1]);
                     double[] w = { -along[1], along[0] };
-                    // Revit 量兩個參照點的實際距離：兩點連線必須垂直於底邊，量出來才是高。
-                    // 在兩側的端點裡找一對連線垂直於底邊的；找不到就改參照線本身（見 UseLineReferences）
-                    bool alignedPair = false;
-                    foreach (double[] a in new[] { item.A1, item.A2 })
-                        foreach (double[] b in new[] { item.B1, item.B2 })
-                        {
-                            if (alignedPair || Math.Abs((a[0] - b[0]) * along[0] + (a[1] - b[1]) * along[1]) > AlignMm) continue;
-                            top = a; foot = b; alignedPair = true;
-                        }
-                    if (!alignedPair)
-                    {
-                        place.UseLineReferences = true;
-                        // 沒有對齊的端點，尺寸線的起點用頂點在底邊上的垂足
-                        double s0 = (item.A1[0] - item.B1[0]) * along[0] + (item.A1[1] - item.B1[1]) * along[1];
-                        foot = new[] { item.B1[0] + along[0] * s0, item.B1[1] + along[1] * s0 };
-                    }
                     double rise = (top[0] - foot[0]) * w[0] + (top[1] - foot[1]) * w[1];
                     if (rise < 0) { w = new[] { -w[0], -w[1] }; rise = -rise; }
-                    // 沿底邊方向，把尺寸線放在該塊範圍之外、離頂點較近的那一側
                     double[] t = v.Select(q => (q[0] - foot[0]) * along[0] + (q[1] - foot[1]) * along[1]).ToArray();
                     double apexT = (top[0] - foot[0]) * along[0] + (top[1] - foot[1]) * along[1];
                     double outT = Math.Abs(t.Max() - apexT) <= Math.Abs(apexT - t.Min()) ? t.Max() + off : t.Min() - off;
@@ -302,11 +278,82 @@ namespace RevitMCP.Core
                     place.LineStart = start;
                     place.LineEnd = new[] { start[0] + w[0] * rise, start[1] + w[1] * rise };
                 }
+                else
+                {
+                    // 高。Revit 量的是兩個參照點的實際距離，所以兩點連線必須就是高：
+                    // 1. 頂點到底邊的連線本來就是一條邊（直角、直角梯形的腰）：直接標在那條邊上。
+                    // 2. 否則畫一條虛線輔助線（頂點到底邊的垂足，或兩條平行邊之間的垂線），標在輔助線旁。
+                    double[] along = Unit(item.B2[0] - item.B1[0], item.B2[1] - item.B1[1]);
+                    double[] aligned = null, alignedFoot = null;
+                    foreach (double[] a in new[] { item.A1, item.A2 })
+                        foreach (double[] b in new[] { item.B1, item.B2 })
+                        {
+                            if (aligned != null || Math.Abs((a[0] - b[0]) * along[0] + (a[1] - b[1]) * along[1]) > AlignMm) continue;
+                            if (!IsPieceEdge(v, a, b)) continue;
+                            aligned = a; alignedFoot = b;
+                        }
+                    if (aligned != null) AlongSegment(place, alignedFoot, aligned, centroid, off);
+                    else
+                    {
+                        double[][] helper = HeightHelper(item);
+                        place.Helper = helper;
+                        AlongSegment(place, helper[0], helper[1], centroid, off);
+                    }
+                }
                 if (place.LineStart != null)
                     place.TextAt = new[] { (place.LineStart[0] + place.LineEnd[0]) / 2, (place.LineStart[1] + place.LineEnd[1]) / 2 };
                 placements.Add(place);
             }
             return placements;
+        }
+
+        /// <summary>尺寸線平行於 a→b，離線 off（mm），放在該塊外側（以該塊重心判斷）。</summary>
+        private static void AlongSegment(Placement place, double[] a, double[] b, double[] centroid, double off)
+        {
+            double[] u = Unit(b[0] - a[0], b[1] - a[1]);
+            double[] n = { -u[1], u[0] };
+            if (n[0] * ((a[0] + b[0]) / 2 - centroid[0]) + n[1] * ((a[1] + b[1]) / 2 - centroid[1]) < 0) n = new[] { -n[0], -n[1] };
+            place.PointA = a; place.PointB = b; place.Direction = u;
+            place.LineStart = new[] { a[0] + n[0] * off, a[1] + n[1] * off };
+            place.LineEnd = new[] { b[0] + n[0] * off, b[1] + n[1] * off };
+        }
+
+        private static bool IsPieceEdge(List<double[]> v, double[] a, double[] b)
+        {
+            for (int i = 0; i < v.Count; i++)
+            {
+                double[] p = v[i], q = v[(i + 1) % v.Count];
+                if ((Near(p, a) && Near(q, b)) || (Near(p, b) && Near(q, a))) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 高的輔助線：從一個頂點（或平行邊的一端）垂直落到對面那條線上。垂足盡量落在對面那條邊的範圍內。
+        /// 三角形只有頂點一種選法；梯形兩條平行邊都可以當起點。
+        /// </summary>
+        private static double[][] HeightHelper(Required item)
+        {
+            double[][] best = null;
+            double bestOver = double.MaxValue;
+            var options = new List<double[][]> { new[] { item.A1, item.B1, item.B2 }, new[] { item.A2, item.B1, item.B2 } };
+            if (!Near(item.A1, item.A2))
+            {
+                options.Add(new[] { item.B1, item.A1, item.A2 });
+                options.Add(new[] { item.B2, item.A1, item.A2 });
+            }
+            foreach (double[][] o in options)
+            {
+                double[] p = o[0], l1 = o[1], l2 = o[2];
+                double[] along = Unit(l2[0] - l1[0], l2[1] - l1[1]);
+                double len = Dist(l1, l2);
+                double t = (p[0] - l1[0]) * along[0] + (p[1] - l1[1]) * along[1];
+                double over = t < 0 ? -t : (t > len ? t - len : 0);
+                if (over >= bestOver) continue;
+                bestOver = over;
+                best = new[] { p, new[] { l1[0] + along[0] * t, l1[1] + along[1] * t } };
+            }
+            return best;
         }
 
         /// <summary>高的兩個端點沿底邊方向的偏差在這個量（mm）內，視為連線垂直於底邊。</summary>

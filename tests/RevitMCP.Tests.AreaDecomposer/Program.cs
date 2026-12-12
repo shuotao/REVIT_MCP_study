@@ -832,7 +832,7 @@ namespace RevitMCP.Tests.Decomposer
                     {
                         if (pl.Item.IsRadius || pl.Item.Role == "矢高") continue;
                         if (pl.Item.Kind == "height") totalHeights++;
-                        if (pl.UseLineReferences) { lineRefs++; continue; }
+                        if (pl.Helper != null) { lineRefs++; if (Math.Abs(Math.Sqrt(Math.Pow(pl.Helper[1][0] - pl.Helper[0][0], 2) + Math.Pow(pl.Helper[1][1] - pl.Helper[0][1], 2)) - pl.Item.ValueMm) > 1.0) wrongValue++; }
                         double dx = pl.PointB[0] - pl.PointA[0], dy = pl.PointB[1] - pl.PointA[1];
                         double along = dx * pl.Direction[0] + dy * pl.Direction[1], across = dx * -pl.Direction[1] + dy * pl.Direction[0];
                         if (Math.Abs(across) > 1.0) slanted++;
@@ -842,13 +842,13 @@ namespace RevitMCP.Tests.Decomposer
             Check("refs: two-point dimensions lie along their direction", 0, slanted);
             Check("refs: two-point dimensions measure the planned value", 0, wrongValue);
                         var rightTri = Split(Loops(L(0, 0, 6000, 0, 0, 3000)), 1, "trapezoid").Pieces;
-            Check("refs: right triangle height uses two points", 0, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(rightTri, 3), rightTri, 2000, 1500).Count(x => x.UseLineReferences));
+            Check("refs: right triangle height uses two points", 0, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(rightTri, 3), rightTri, 2000, 1500).Count(x => x.Helper != null));
             var isosceles = Split(Loops(L(0, 0, 6000, 0, 2000, 3000)), 1, "trapezoid").Pieces;
-            Check("refs: oblique triangle height needs the base line", 1, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(isosceles, 3), isosceles, 2000, 1500).Count(x => x.UseLineReferences));
+            Check("refs: oblique triangle height needs the base line", 1, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(isosceles, 3), isosceles, 2000, 1500).Count(x => x.Helper != null));
             var rightTrapezoid = Split(Loops(L(0, 0, 6000, 0, 4000, 3000, 0, 3000)), 1, "trapezoid").Pieces;
-            Check("refs: right trapezoid height uses two points", 0, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(rightTrapezoid, 3), rightTrapezoid, 2000, 1500).Count(x => x.UseLineReferences));
+            Check("refs: right trapezoid height uses two points", 0, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(rightTrapezoid, 3), rightTrapezoid, 2000, 1500).Count(x => x.Helper != null));
             var skewTrapezoid = Split(Loops(L(0, 0, 6000, 0, 5000, 3000, 1500, 3000)), 0, "trapezoid").Pieces;
-            Check("refs: both-sloped trapezoid height needs the lines", 1, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(skewTrapezoid, 3), skewTrapezoid, 2000, 1500).Count(x => x.UseLineReferences));
+            Check("refs: both-sloped trapezoid height needs the lines", 1, AreaDimensionPlan.Layout(AreaDimensionPlan.Plan(skewTrapezoid, 3), skewTrapezoid, 2000, 1500).Count(x => x.Helper != null));
 
             // Arcs: radius, chord and rise; a half circle needs only the radius
             const double bow = 73.73979529168804;
