@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
+using Newtonsoft.Json.Linq;
 
 namespace RevitMCP.Core
 {
@@ -52,6 +53,30 @@ namespace RevitMCP.Core
                 throw new Exception($"「{familyName}」不是沿線放置的詳圖元件（CurveBasedDetail），無法用來標註。");
             return symbol;
         }
+        /// <summary>
+        /// 找沿線詳圖元件的上、下兩個類型（可由 componentFamily／componentType／componentTypeBelow 覆寫）。
+        /// 找不到就回傳 false 並給說明，呼叫端改用純文字數字，不中斷整個流程。
+        /// </summary>
+        private static bool TryResolveAreaComponents(Document doc, JObject parameters, out FamilySymbol above, out FamilySymbol below, out string fallbackNote)
+        {
+            above = below = null;
+            fallbackNote = null;
+            string family = parameters["componentFamily"]?.Value<string>()?.Trim(), typeAbove = parameters["componentType"]?.Value<string>()?.Trim(),
+                   typeBelow = parameters["componentTypeBelow"]?.Value<string>()?.Trim();
+            try
+            {
+                above = FindDetailComponentSymbol(doc, string.IsNullOrEmpty(family) ? AreaComponentFamily : family, string.IsNullOrEmpty(typeAbove) ? AreaComponentTypeAbove : typeAbove);
+                below = FindDetailComponentSymbol(doc, string.IsNullOrEmpty(family) ? AreaComponentFamily : family, string.IsNullOrEmpty(typeBelow) ? AreaComponentTypeBelow : typeBelow);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                above = below = null;
+                fallbackNote = "dimensionStyle=component 無法使用，已改用 text：" + ex.Message;
+                return false;
+            }
+        }
+
         private const double AreaNumberTextMm = 2.0;
 
         /// <summary>圖上寫的數字：與算式印出的一樣（去掉尾端的 0），半徑前面加 R。</summary>
