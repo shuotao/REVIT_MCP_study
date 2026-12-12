@@ -133,6 +133,7 @@ namespace RevitMCP.Core
             // 字母依整張視圖編，與這次處理哪些 Area 無關；共用的弓形由第一個處理到的 Area 標，另一個只在算式裡引用
             Dictionary<AreaDecomposer.Piece, string> letters = AreaPieceLayout.SegmentLetters(request.InView.SelectMany(a => request.Check(a).Pieces), request.LengthDecimals);
             var labelled = new HashSet<string>();
+            var seenDimensions = new HashSet<string>(); // 共用的弧／邊只標一次
             var dimensionNotes = new List<string>();
             foreach (AreaFormulaDecision decision in DecideAreaFormulas(request, totalParameter, overwriteUnrecognized, true))
             {
@@ -200,7 +201,8 @@ namespace RevitMCP.Core
                         planLines.AddRange(drawing.Lines);
                         // 尺寸要先規劃：輔助線是「這份」的一部分，比對圖上是否已畫成時要算進去
                         var planNotes = new List<string>();
-                        if (dimensions) drawing.Dimensions = PlanAreaDimensions(pieces, request.LengthDecimals, view.Scale, AreaDisplayName(area), planNotes, dimensionStyle);
+                        if (dimensions) drawing.Dimensions = AreaDimensionPlan.DropSeen(
+                            PlanAreaDimensions(pieces, request.LengthDecimals, view.Scale, AreaDisplayName(area), planNotes, dimensionStyle), seenDimensions);
                         if (redrawAll || !drawing.IsDrawn(drawn[area.UniqueId].ToList()))
                         {
                             dimensionNotes.AddRange(planNotes);

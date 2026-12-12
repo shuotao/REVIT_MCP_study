@@ -850,6 +850,15 @@ namespace RevitMCP.Tests.Decomposer
             var apart = new[] { Hor(0, 3000, 3.123m), Hor(20000, 23000, 3.123m) };
             AreaDimensionPlan.AssignSides(apart, 625);
             Check("sides: numbers far apart both stay outward", true, apart[0].Above == true && apart[1].Above == true);
+            AreaDimensionPlan.Placement Chord(double[] a, double[] b, decimal v) => new AreaDimensionPlan.Placement
+            {
+                Item = new AreaDimensionPlan.Required { Kind = "edge", Role = "弦長", ValueM = v }, PointA = a, PointB = b, LineStart = a, LineEnd = b
+            };
+            var seenKeys = new HashSet<string>();
+            int firstArea = AreaDimensionPlan.DropSeen(new List<AreaDimensionPlan.Placement> { Chord(new[] { 0.0, 0 }, new[] { 5000.0, 0 }, 5.0m) }, seenKeys).Count;
+            int secondArea = AreaDimensionPlan.DropSeen(new List<AreaDimensionPlan.Placement> { Chord(new[] { 5000.2, 0.1 }, new[] { 0.0, 0 }, 5.0m), Chord(new[] { 0.0, 0 }, new[] { 4000.0, 0 }, 4.0m) }, seenKeys).Count;
+            Check("shared: first area keeps its chord", 1, firstArea);
+            Check("shared: second area drops the same chord (any order, within 1 mm) and keeps its own", 1, secondArea);
             var vertical = new AreaDimensionPlan.Placement
             {
                 Item = new AreaDimensionPlan.Required { Kind = "edge", ValueM = 5.0m }, LineStart = new[] { 0.0, 5000.0 }, LineEnd = new[] { 0.0, 0.0 }, Outward = new[] { 1.0, 0.0 }

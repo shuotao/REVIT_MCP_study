@@ -238,6 +238,21 @@ namespace RevitMCP.Core
             public bool? Above;
         }
 
+        /// <summary>
+        /// 相鄰兩個 Area 共用的弧或邊會各自規劃出同一個尺寸（同種類、同值、同位置）。
+        /// 只留第一次出現的；seen 在整張視圖的所有 Area 之間共用，所以每次重跑結果相同。
+        /// </summary>
+        internal static List<Placement> DropSeen(List<Placement> placements, HashSet<string> seen)
+        {
+            string R(double[] q) => Math.Round(q[0]).ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + Math.Round(q[1]).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string Key(Placement p)
+            {
+                string pts = p.Item.IsRadius ? R(p.PointA) : string.Join(";", new[] { R(p.PointA), R(p.PointB) }.OrderBy(x => x, StringComparer.Ordinal));
+                return p.Item.Kind + "|" + p.Item.Role + "|" + p.Item.ValueM.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + pts;
+            }
+            return placements.Where(p => seen.Add(Key(p))).ToList();
+        }
+
         /// <summary>線方向統一成由左往右（垂直時由下往上），數字才會正著讀；「上側」就是這個方向的左側。</summary>
         internal static void Normalized(Placement p, out double[] start, out double[] end)
         {
