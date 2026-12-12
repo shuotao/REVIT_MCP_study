@@ -391,9 +391,9 @@ Area 已有存放計算式的文字參數時，用 `formulaParameter` 指定名�
 | 項目 | 狀態 |
 |---|---|
 | 判定規則與回報內容 | 已實作並離線測試：`AreaLineCheck.Check` |
-| 從視圖收集面積邊界線、轉成 `Segment` | 已寫在 `TESTING/tools/area_calc_dll/LineCheck.cs`（pyRevit DLL 入口 `AreaCalc.CheckLines`），兩個年份編譯通過，**未實機驗證**（10.10.5）；結果一律附 `Diagnostics`（視圖內各類別與曲線種類的數量），收不到線時回報「沒有檢查任何東西」，不回報沒有問題 |
+| 從視圖收集面積邊界線、轉成 `Segment` | 已寫在 `TESTING/tools/area_calc_dll/LineCheck.cs`（pyRevit DLL 入口 `AreaCalc.CheckLines`），兩個年份編譯通過；Revit 2025 已實機跑過，收集方式成立（10.10.5）；結果一律附 `Diagnostics`（視圖內各類別與曲線種類的數量），收不到線時回報「沒有檢查任何東西」，不回報沒有問題 |
 | 預覽報告、在圖上標出問題位置 | **未做**，也需先決定呈現方式 |
-| pyRevit 按鈕 | **未做**。DLL 入口已有（`build.ps1` 已加入 `AreaLineCheck` 並改用含它的 commit），但按鈕資料夾裡的 DLL **尚未重編**，仍不含此入口 |
+| pyRevit 按鈕 | 已有：`TESTING` 的 `PermitAreaLineCheck`（唯讀，自帶含入口的 DLL）；Revit 2025 實機跑過，2027 未測；尚未發布給同事 |
 
 #### 10.10.1 檢查項目
 
@@ -436,11 +436,19 @@ Area 已有存放計算式的文字參數時，用 `formulaParameter` 指定名�
 
 **預設值是作者的假設，沒有用真案圖校準**：100 mm 的缺口與線頭上限、50 mm 的短線與貼近、0.5°／1°／2° 的角度，都是看過切塊行為後訂的合理值，不是量測結果。真案圖上跑過之後，誤報太多或漏報就調整（10.10.5 第 3 項）。
 
-#### 10.10.5 待實機驗證清單
+#### 10.10.5 實機結果與待驗證清單
 
-下列都需要 Revit，離線無法確認，回到有 Revit 的環境時一起測：
+**第一次實機（2026-12-12，Revit 2025，兩張面積平面；依 log 統計，log 不含問題細節）**：
 
-1. **怎麼收集面積邊界線**：用什麼類別或 `CurveElementType` 篩選、是否受視圖與面積方案限制。查到的資訊只有兩點：`CurveElementType` 列舉有 `AreaSeparation` 一項（[Autodesk 文件](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/bb7da2a1-6a68-df2a-aacb-1d90c8a0f5b7.htm)，是否就是「面積邊界線」未驗證）；以 `CurveElement` 類別篩選會混進填滿區域的邊界曲線（[論壇討論](https://forums.autodesk.com/t5/revit-api-forum/curveelement-filledregion-question/m-p/7402011)）。`OST_AreaSchemeLines` 這個類別名稱沒有查到出處，不要當事實用。
+- **收集方式成立**：面積邊界線的類別顯示為 `<Area Boundary>`，`CurveElementType` 為 `AreaSeparation`，幾何為直線與圓弧。其中一張圖共 68 條全數納入、略過 0 條（直線 65、弧 3）；同圖另有 53 條詳圖線（`DetailCurve`）與 5 條模型線的弧（`ModelCurve`），沒有被誤收。
+- **弧可以進來**：3 條面積邊界線的弧收進來且沒有出錯；弧的 `Sweep` 方向與正負號是否正確，這次沒有驗到。
+- **發現、修正、複查**：視圖 A 第一次跑：74 條線，建議先修 2（缺口 2）、提醒 2（重疊 1、線頭 1）；修圖後再跑：71 條線，0 項。視圖 B：68 條線，建議先修 6（懸空 3、缺口 3）、提醒 6（短線 3、重疊 1、線頭 2），最後一次紀錄，看不出之後有沒有修。
+- **尚未驗到**：報出的項目哪些是誤報、有沒有漏報，門檻要不要調（log 只記統計，細節要使用者判斷）。
+
+下列項目仍需 Revit 實機確認：
+
+
+1. **（已驗證，見上）怎麼收集面積邊界線**：用 `CurveElementType.AreaSeparation`（類別 `<Area Boundary>`）。以下是設計時的查證紀錄：查到的資訊只有兩點：`CurveElementType` 列舉有 `AreaSeparation` 一項（[Autodesk 文件](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/bb7da2a1-6a68-df2a-aacb-1d90c8a0f5b7.htm)）；以 `CurveElement` 類別篩選會混進填滿區域的邊界曲線（[論壇討論](https://forums.autodesk.com/t5/revit-api-forum/curveelement-filledregion-question/m-p/7402011)）。**程式實際用的是 `OST_AreaSchemeLines` 類別篩選，結果與上面一致；是否受視圖與面積方案限制，沒有另外驗證。**
 2. **Revit 自己容許多大的缺口**：缺口 1、5、20、100 mm 時，Revit 是否仍算出面積、算出的形狀是否正確。結果決定 `gap` 的門檻是否有意義，以及要不要把某些缺口升級。
 3. **真案圖上的誤報與漏報**：用既有兩張圖（20 與 19 個 Area）各跑一次，看 note 有多少、哪些是設計如此，據此調整門檻。
 4. **邊界來自牆的情形**：面積邊界設為牆心或牆面時，`BoundarySegment` 的端點與面積邊界線的端點是否一致，兩者合併輸入時如何去重。
