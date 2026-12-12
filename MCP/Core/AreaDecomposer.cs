@@ -451,7 +451,7 @@ namespace RevitMCP.Core
             Vertices = SwapXY(p.Vertices)
         };
 
-        /// <summary>以邊長加權找主方向（對 90° 取模），回傳 (-45°, 45°] 的弧度；接近 0 一律回 0，避免無謂旋轉。</summary>
+        /// <summary>以邊長加權找主方向（對 90° 取模；邊長最多的 0.1° 區間內取加權中位數，不取平均），回傳 (-45°, 45°] 的弧度；接近 0 一律回 0，避免無謂旋轉。</summary>
         internal static double DominantAngle(List<List<double[]>> loops)
         {
             const double binDeg = 0.1;
