@@ -27,6 +27,7 @@ namespace RevitMCP.Tests.Decomposer
             Rounding();
             Parsing();
             Strips();
+            Trapezoids();
             Lengths();
             WritePlan();
             CutLines();
@@ -267,6 +268,65 @@ namespace RevitMCP.Tests.Decomposer
             }
             Check("random strips: not covered", 0, failed);
             Check("random strips: cut across the strip", 0, sliced);
+        }
+
+        private static void Trapezoids()
+        {
+            // Upper base first, then lower base, then height
+            Check("trapezoid", "((4+6)×3÷2)=15.00", Text(L(0, 0, 6000, 0, 4000, 3000, 0, 3000), "trapezoid"));
+            Check("trapezoid upside down", "((6+4)×3÷2)=15.00", Text(L(0, 0, 4000, 0, 6000, 3000, 0, 3000), "trapezoid"));
+            Check("both sides sloped", "((3.5+6)×3÷2)=14.25", Text(L(0, 0, 6000, 0, 5000, 3000, 1500, 3000), "trapezoid"));
+            Check("parallelogram", "((5+5)×3÷2)=15.00", Text(L(0, 0, 5000, 0, 6500, 3000, 1500, 3000), "trapezoid"));
+            Check("chamfer", "((7.4+8)×0.6÷2)+(8×3.4)=31.82", Text(Chamfered, "trapezoid"));
+            Check("rectangles are untouched", Text(LShape, "horizontal"), Text(LShape, "trapezoid"));
+            Check("triangle stays a triangle", "((3×6)÷2)=9.00", Text(L(0, 0, 6000, 0, 0, 3000), "trapezoid"));
+            Check("default still splits", "1R1T", Shapes(Split(Loops(L(0, 0, 6000, 0, 4000, 3000, 0, 3000)), 1, "horizontal")));
+
+            // A wall 10 mm out of line no longer leaves a sliver, but must still be reported
+            Func<List<double[]>, string> narrowest = l => $"{AreaDecomposer.NarrowestMm(Split(Loops(l), 1, "trapezoid").Pieces):F1}";
+            Check("crooked wall", "10.0", narrowest(L(0, 0, 5000, 0, 5010, 3000, 0, 3000)));
+            Check("crooked wall, both styles agree", "10.0", $"{AreaDecomposer.NarrowestMm(Split(Loops(L(0, 0, 5000, 0, 5010, 3000, 0, 3000)), 1, "horizontal").Pieces):F1}");
+            Check("true slope is not narrow", "2000.0", narrowest(L(0, 0, 6000, 0, 4000, 3000, 0, 3000)));
+
+            var pieces = Split(Loops(Chamfered), 1, "trapezoid").Pieces;
+            Check("only the strip line is drawn", "0,3400>8000,3400", Describe(Cuts(Loops(Chamfered), "trapezoid")));
+            var formula = AreaDecomposer.BuildFormula(pieces, 3, 2);
+            var parsed = AreaDecomposer.ParseFormula(formula.Text, 3, 2);
+            Check("round trip", formula.TotalM2, parsed.RecomputedTotalM2);
+            Check("round trip allowance", formula.RoundingAllowanceM2, parsed.RoundingAllowanceM2);
+            Check("bases may swap", true, AreaDecomposer.SameTerms("((2+3)×4÷2)=10.00", "((3+2)×4÷2)=10.00", 3, 2));
+            Check("height may not", false, AreaDecomposer.SameTerms("((2+3)×4÷2)=10.00", "((2+4)×3÷2)=10.00", 3, 2));
+
+            // Random sloped outlines, some turned and some with a hole: covered, in balance, never more pieces, no strip left split
+            var r = new Random(41);
+            int failed = 0, off = 0, more = 0, split = 0, before = 0, after = 0;
+            for (int n = 0; n < 500; n++)
+            {
+                int k = 2 + r.Next(5);
+                var upper = Enumerable.Range(0, k).Select(i => new[] { i * 2000.0 + r.Next(1500), 6000.0 + r.Next(4000) }).ToList();
+                var lower = Enumerable.Range(0, k).Select(i => new[] { i * 2000.0 + r.Next(1500), 1.0 * r.Next(3000) }).ToList();
+                var loops = Loops(lower.Concat(Enumerable.Reverse(upper)).ToList());
+                if (n % 4 == 0 && k > 3) loops.Add(L(4000, 4000, 4500, 4000, 4700, 4800, 4000, 4800));
+                double a = n % 2 == 0 ? 0 : r.NextDouble() * Math.PI;
+                loops = loops.Select(l => l.Select(p => new[] { p[0] * Math.Cos(a) - p[1] * Math.Sin(a) + 1e6, p[0] * Math.Sin(a) + p[1] * Math.Cos(a) - 2e6 }).ToList()).ToList();
+                var d = Split(loops, 0, "trapezoid");
+                var old = Split(loops, 0, "horizontal");
+                if (d.Error != null || !AreaDecomposer.CheckCoverage(loops, d.Pieces).Ok) { failed++; continue; }
+                var f = AreaDecomposer.BuildFormula(d.Pieces, 3, 2);
+                if (Math.Abs((double)f.TotalM2 - AreaDecomposer.NetAreaM2(loops)) > (double)f.RoundingAllowanceM2 + 1e-6) off++;
+                if (old.Error == null && d.Pieces.Count > old.Pieces.Count) more++;
+                before += old.Pieces.Count;
+                after += d.Pieces.Count;
+                // Every cut must run along the strips
+                double t = d.RotationDeg * Math.PI / 180;
+                if (AreaPieceLayout.CutLines(loops, d.Pieces, 1.5).Any(c =>
+                    Math.Abs((c.End[0] - c.Start[0]) * -Math.Sin(t) + (c.End[1] - c.Start[1]) * Math.Cos(t)) > 3)) split++;
+            }
+            Console.WriteLine($"[trapezoids] 500 random shapes: {before} pieces split, {after} kept whole");
+            Check("random: not covered", 0, failed);
+            Check("random: formula off", 0, off);
+            Check("random: more pieces than before", 0, more);
+            Check("random: cuts across a strip", 0, split);
         }
 
         private static void Lengths()
@@ -675,7 +735,8 @@ namespace RevitMCP.Tests.Decomposer
             Check("ascii operators", 8m, parse("2x3 + (2*2/2) = 8.00 m2").RecomputedTotalM2);
             Check("blank", "empty", parse("  ").Status);
             Check("unknown term", "unparsable", parse("(2×3)+(π×1)=9.14").Status);
-            Check("trapezoid term", "unparsable", parse("((2+3)×4÷2)=10").Status);
+            Check("trapezoid term", 10m, parse("((2+3)×4÷2)=10").RecomputedTotalM2);
+            Check("trapezoid without its outer brackets", "unparsable", parse("(2+3)×4÷2=10").Status);
             Check("no total", "unparsable", parse("(2×3)").Status);
         }
     }

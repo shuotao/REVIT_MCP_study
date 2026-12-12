@@ -72,8 +72,10 @@ namespace RevitMCP.Core
                 double length = Distance(edge[0], edge[1]);
                 if (length <= toleranceMm) continue;
                 var direction = new[] { (edge[1][0] - edge[0][0]) / length, (edge[1][1] - edge[0][1]) / length };
-                Track track = tracks.FirstOrDefault(t => t.Carries(edge[0], edge[1], toleranceMm)
-                    && Math.Abs(t.Direction[0] * direction[1] - t.Direction[1] * direction[0]) < 0.02);
+                // 兩段邊界幾乎共線時會有不只一條符合，取最貼合的，否則扣不掉邊界
+                Track track = tracks.Where(t => t.Carries(edge[0], edge[1], toleranceMm)
+                    && Math.Abs(t.Direction[0] * direction[1] - t.Direction[1] * direction[0]) < 0.02)
+                    .OrderBy(t => Math.Max(t.Off(edge[0]), t.Off(edge[1]))).FirstOrDefault();
                 if (track == null) tracks.Add(track = new Track { Origin = edge[0], Direction = direction });
                 double a = track.Along(edge[0]), b = track.Along(edge[1]);
                 track.Spans.Add(new[] { Math.Min(a, b), Math.Max(a, b) });

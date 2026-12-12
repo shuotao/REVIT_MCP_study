@@ -163,8 +163,8 @@ namespace RevitMCP.Core
             double narrowPieceMm = parameters["narrowPieceMm"]?.Value<double?>() ?? 50.0;
             string formulaParameter = parameters["formulaParameter"]?.Value<string>();
             string cutStyle = (parameters["cutStyle"]?.Value<string>() ?? "horizontal").Trim().ToLowerInvariant();
-            if (cutStyle != "horizontal" && cutStyle != "vertical" && cutStyle != "fewest")
-                throw new Exception($"cutStyle 只接受 horizontal / vertical / fewest，收到 '{cutStyle}'。");
+            if (cutStyle != "horizontal" && cutStyle != "vertical" && cutStyle != "trapezoid" && cutStyle != "fewest")
+                throw new Exception($"cutStyle 只接受 horizontal / vertical / trapezoid / fewest，收到 '{cutStyle}'。");
             if (lengthDecimals < 0 || lengthDecimals > 6 || areaDecimals < 0 || areaDecimals > 6)
                 throw new Exception("lengthDecimals 與 areaDecimals 必須介於 0 到 6。");
             if (snapToleranceMm < 0 || snapToleranceMm > 5)
@@ -352,7 +352,7 @@ namespace RevitMCP.Core
 
             double? narrowest = AreaDecomposer.NarrowestMm(split.Pieces);
             if (narrowest < narrowPieceMm)
-                outcome.Warnings.Add($"有寬度僅 {narrowest:F1} mm 的窄塊，可能是邊界線沒對齊。");
+                outcome.Warnings.Add($"有寬度僅 {narrowest:F1} mm 的{(cutStyle == "trapezoid" ? "窄塊或斜邊" : "窄塊")}，可能是邊界線沒對齊。");
             return outcome;
         }
 

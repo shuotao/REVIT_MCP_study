@@ -18,9 +18,9 @@ namespace RevitMCP.Core
     {
         internal sealed class Piece
         {
-            /// <summary>rectangle、triangle 或 segment（弓形）。</summary>
+            /// <summary>rectangle、triangle、trapezoid（只有 cutStyle=trapezoid 會產生）或 segment（弓形）。</summary>
             public string Shape;
-            /// <summary>矩形 [寬, 高]、三角形 [底, 高]、弓形 [半徑, 弦長, 矢高]，mm，未四捨五入。</summary>
+            /// <summary>矩形 [寬, 高]、三角形 [底, 高]、梯形 [上底, 下底, 高]、弓形 [半徑, 弦長, 矢高]，mm，未四捨五入。</summary>
             public double[] DimensionsMm;
             /// <summary>弓形依序為弧上的點，頭尾相連就是弦。</summary>
             public List<double[]> Vertices;
@@ -30,8 +30,10 @@ namespace RevitMCP.Core
             public bool Subtract;
 
             public bool IsSegment => Shape == "segment";
-            /// <summary>最窄的寬度（mm）。弓形是矢高，不是半徑。</summary>
-            public double NarrowMm => IsSegment ? DimensionsMm[2] : DimensionsMm.Min();
+            public bool IsTrapezoid => Shape == "trapezoid";
+            /// <summary>最窄的寬度（mm）。弓形是矢高，不是半徑；梯形的寬取上下底平均。</summary>
+            public double NarrowMm => IsSegment ? DimensionsMm[2]
+                : IsTrapezoid ? Math.Min((DimensionsMm[0] + DimensionsMm[1]) / 2, DimensionsMm[2]) : DimensionsMm.Min();
         }
 
         /// <summary>邊界的一段。Center 為 null 是直線；Sweep 是弧的轉角（弧度），逆時針為正。</summary>
@@ -177,6 +179,7 @@ namespace RevitMCP.Core
         /// <summary>
         /// 切成矩形與三角形。cutStyle：
         /// horizontal＝每個頂點高度切一刀的水平條（整張圖同方向，尺寸可連成一串）；vertical＝同理的垂直條；
+        /// trapezoid＝同 horizontal，但上下邊平行的條帶整塊保留成梯形，不再拆成矩形與三角形；
         /// fewest＝多種切法都算一遍，先比塊數，再比最窄邊（越寬越好）。
         /// 一律要通過覆蓋檢查；沒有切法通過時回傳 Error，不回傳看似合理但沒驗證過的結果。
         /// </summary>
@@ -216,7 +219,27 @@ namespace RevitMCP.Core
             List<double[][]> chords = pieces.Where(p => p.IsSegment).Select(p => new[] { p.Vertices[0], p.Vertices[p.Vertices.Count - 1] }).ToList();
             Func<Piece, bool> onChord = p => chords.Any(c => p.Vertices.Count(v =>
                 Math.Abs(Cross(c[0], c[1], v)) / Math.Max(Length(c[0], c[1]), Eps) <= 2) >= 2);
-            return pieces.Where(p => !p.IsSegment && !(p.Shape == "triangle" && onChord(p))).Select(p => (double?)p.NarrowMm).Min();
+            return pieces.Where(p => !p.IsSegment && !(p.Shape == "triangle" && onChord(p)))
+                .SelectMany(p => p.IsTrapezoid ? TrapezoidWidths(p, chords) : new[] { p.NarrowMm }).Select(w => (double?)w).Min();
+        }
+
+        /// <summary>
+        /// 梯形不再切出細長的三角形，邊界稍微歪掉時要另外量：上底、下底、高，以及兩腰各自偏移多少。
+        /// 正好垂直的腰（偏移 0）與貼著弦的腰不算。
+        /// </summary>
+        private static IEnumerable<double> TrapezoidWidths(Piece p, List<double[][]> chords)
+        {
+            foreach (double d in p.DimensionsMm) yield return d;
+            List<double[]> v = p.Vertices;
+            double[] from = v[0], to = v[3];
+            if (Length(v[1], v[2]) > Length(from, to)) { from = v[1]; to = v[2]; }
+            double length = Length(from, to);
+            foreach (double[][] leg in new[] { new[] { v[0], v[1] }, new[] { v[3], v[2] } })
+            {
+                double offset = Math.Abs((leg[1][0] - leg[0][0]) * (to[0] - from[0]) + (leg[1][1] - leg[0][1]) * (to[1] - from[1])) / length;
+                if (offset > 0.1 && !chords.Any(c => leg.All(q => Math.Abs(Cross(c[0], c[1], q)) / Math.Max(Length(c[0], c[1]), Eps) <= 2)))
+                    yield return offset;
+            }
         }
 
         private static Decomposition DecomposeArcs(Boundary boundary, int parts, double angle, double snapMm, string cutStyle)
@@ -286,11 +309,18 @@ namespace RevitMCP.Core
             };
         }
 
+        /// <summary>弓形以外的塊，依尺寸算出的面積。</summary>
+        private static double FlatAreaMm2(Piece p)
+        {
+            double[] d = p.DimensionsMm;
+            return p.IsTrapezoid ? (d[0] + d[1]) * d[2] / 2.0 : d[0] * d[1] / (p.Shape == "triangle" ? 2.0 : 1.0);
+        }
+
         /// <summary>未取位的面積，相減的塊為負。</summary>
         private static double ExactAreaMm2(Piece p)
         {
             double[] d = p.DimensionsMm;
-            if (!p.IsSegment) return d[0] * d[1] / (p.Shape == "triangle" ? 2.0 : 1.0);
+            if (!p.IsSegment) return FlatAreaMm2(p);
             return (p.Subtract ? -1 : 1) * (Math.PI * d[0] * d[0] * p.AngleDeg / 360.0 - d[1] * (d[0] - d[2]) / 2.0);
         }
 
@@ -331,9 +361,13 @@ namespace RevitMCP.Core
             {
                 candidates.Add(Named("vertical", Sweep(local)));
             }
+            else if (cutStyle == "trapezoid")
+            {
+                candidates.Add(Named("trapezoid", SweepY(local, true)));
+            }
             else if (cutStyle != "fewest")
             {
-                throw new ArgumentException($"cutStyle 只接受 horizontal / vertical / fewest，收到 '{cutStyle}'。");
+                throw new ArgumentException($"cutStyle 只接受 horizontal / vertical / trapezoid / fewest，收到 '{cutStyle}'。");
             }
             else if (IsRectilinear(local))
             {
@@ -404,15 +438,16 @@ namespace RevitMCP.Core
             return new[] { x * c - y * s, x * s + y * c };
         }
 
-        private static List<Piece> SweepY(List<List<double[]>> loops) =>
-            Sweep(loops.Select(SwapXY).ToList()).Select(SwapXY).ToList();
+        private static List<Piece> SweepY(List<List<double[]>> loops, bool keepTrapezoids = false) =>
+            Sweep(loops.Select(SwapXY).ToList(), keepTrapezoids).Select(SwapXY).ToList();
 
         private static List<double[]> SwapXY(List<double[]> loop) => loop.Select(p => new[] { p[1], p[0] }).ToList();
 
         private static Piece SwapXY(Piece p) => new Piece
         {
             Shape = p.Shape,
-            DimensionsMm = new[] { p.DimensionsMm[1], p.DimensionsMm[0] },
+            // 梯形的上下底與高不隨座標軸對調
+            DimensionsMm = p.IsTrapezoid ? p.DimensionsMm : new[] { p.DimensionsMm[1], p.DimensionsMm[0] },
             Vertices = SwapXY(p.Vertices)
         };
 
@@ -766,8 +801,8 @@ namespace RevitMCP.Core
             public double X0, X1, B0, B1, T0, T1;
         }
 
-        /// <summary>沿 X 掃描：每個頂點的 x 切一刀，相鄰條帶上下緣延續同一直線者合併，再化成矩形與三角形。</summary>
-        private static List<Piece> Sweep(List<List<double[]>> loops)
+        /// <summary>沿 X 掃描：每個頂點的 x 切一刀，相鄰條帶上下緣延續同一直線者合併，再化成矩形與三角形（或保留梯形）。</summary>
+        private static List<Piece> Sweep(List<List<double[]>> loops, bool keepTrapezoids = false)
         {
             List<double> xs = Distinct(loops.SelectMany(l => l).Select(p => p[0]));
             var open = new List<Trapezoid>();
@@ -804,13 +839,13 @@ namespace RevitMCP.Core
                 open = next;
             }
             done.AddRange(open);
-            return done.SelectMany(TrapezoidPieces).ToList();
+            return done.SelectMany(t => TrapezoidPieces(t, keepTrapezoids)).ToList();
         }
 
         private static bool Continues(double a0, double a1, double b0, double b1, double widthA, double widthB) =>
             Math.Abs(a1 - b0) <= 1e-5 && Math.Abs((a1 - a0) / widthA - (b1 - b0) / widthB) <= 1e-9;
 
-        private static IEnumerable<Piece> TrapezoidPieces(Trapezoid t)
+        private static IEnumerable<Piece> TrapezoidPieces(Trapezoid t, bool keepWhole)
         {
             const double flat = 1e-5;
             double width = t.X1 - t.X0, left = t.T0 - t.B0, right = t.T1 - t.B1;
@@ -824,6 +859,12 @@ namespace RevitMCP.Core
             }
             if (left <= flat) { yield return Triangle(width, right, b0, b1, t1); yield break; }
             if (right <= flat) { yield return Triangle(width, left, b0, b1, t0); yield break; }
+            if (keepWhole)
+            {
+                // 平行邊是條帶兩端；水平條對調座標後，X1 那端在上面
+                yield return new Piece { Shape = "trapezoid", DimensionsMm = new[] { right, left, width }, Vertices = new List<double[]> { b0, b1, t1, t0 } };
+                yield break;
+            }
             if (flatBottom)
             {
                 double top = Math.Min(t.T0, t.T1);
@@ -907,7 +948,7 @@ namespace RevitMCP.Core
             for (int i = 0; i < pieces.Count; i++)
             {
                 double area = Math.Abs(SignedArea(pieces[i].Vertices));
-                double byDimensions = pieces[i].DimensionsMm[0] * pieces[i].DimensionsMm[1] / (pieces[i].Shape == "triangle" ? 2.0 : 1.0);
+                double byDimensions = FlatAreaMm2(pieces[i]);
                 if (Math.Abs(area - byDimensions) > CoverageToleranceM2 * Mm2PerM2) dimensionsMatch = false;
                 sum += area;
                 outside += Math.Max(0, area - IntersectionArea(loops, pieces[i].Vertices));
@@ -1001,22 +1042,23 @@ namespace RevitMCP.Core
         internal static decimal RoundLengthM(double mm, int decimals) =>
             Math.Round(Math.Round((decimal)mm / 1000m, 6, MidpointRounding.AwayFromZero), decimals, MidpointRounding.AwayFromZero);
 
-        /// <summary>計算式的一項。矩形、三角形用 A、B；弓形用半徑 Radius、弦長 A、矢高 B（矢高等於半徑就是半圓）。</summary>
+        /// <summary>計算式的一項。矩形、三角形用 A、B；梯形用上底 A、下底 B、高 Height；弓形用半徑 Radius、弦長 A、矢高 B（矢高等於半徑就是半圓）。</summary>
         private sealed class Term
         {
-            public bool Triangle, Segment, Subtract;
-            public decimal A, B, Radius;
+            public bool Triangle, Trapezoid, Segment, Subtract;
+            public decimal A, B, Radius, Height;
 
             public bool HalfCircle => Segment && B == Radius;
 
             public decimal Area(int decimals) => Math.Round(
-                Segment ? (decimal)Math.Round(SegmentM2((double)Radius, (double)A, (double)B, HalfCircle), 9) : Triangle ? A * B / 2m : A * B,
+                Segment ? (decimal)Math.Round(SegmentM2((double)Radius, (double)A, (double)B, HalfCircle), 9) : Trapezoid ? (A + B) * Height / 2m : Triangle ? A * B / 2m : A * B,
                 decimals, MidpointRounding.AwayFromZero);
 
             /// <summary>邊長與面積取位可能造成的最大誤差。弓形的三個長度互相牽制，直接試算每種進捨組合取最大。</summary>
             public decimal Allowance(int lengthDecimals, int areaDecimals)
             {
                 decimal half = HalfUnit(lengthDecimals), fromLengths = (A + B) * half + half * half;
+                if (Trapezoid) return HalfUnit(areaDecimals) + ((A + B) * half + 2 * half * Height + 2 * half * half) / 2m;
                 if (!Segment) return HalfUnit(areaDecimals) + (Triangle ? fromLengths / 2m : fromLengths);
                 double h = (double)half, r = (double)Radius, c = (double)A, rise = (double)B, worst = 0;
                 bool halfCircle = HalfCircle;
@@ -1052,6 +1094,11 @@ namespace RevitMCP.Core
                     term = new Term { Segment = true, Subtract = piece.Subtract, Radius = d[0], A = d[1], B = piece.DimensionsMm[2] == piece.DimensionsMm[0] ? d[0] : d[2] };
                     string r = text(d[0]), c = text(d[1]);
                     written = term.HalfCircle ? $"(π×{r}²÷2)" : $"((asin({c}÷({r}×2))×{r}²)-({c}×({r}-{text(d[2])})÷2))";
+                }
+                else if (piece.IsTrapezoid)
+                {
+                    term = new Term { Trapezoid = true, A = d[0], B = d[1], Height = d[2] };
+                    written = $"(({text(d[0])}+{text(d[1])})×{text(d[2])}÷2)";
                 }
                 else
                 {
@@ -1089,6 +1136,9 @@ namespace RevitMCP.Core
         private static readonly Regex SegmentPattern = new Regex(
             @"^(?:\(\(asin\((?<c>N)÷\((?<r>N)×2\)\)×(?<r2>N)²\)-\((?<c2>N)×\((?<r3>N)-(?<s>N)\)÷2\)\)|\(π×(?<r>N)²÷2\))$"
                 .Replace("N", @"\d+(?:\.\d+)?"), RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+        private static readonly Regex TrapezoidPattern = new Regex(
+            @"^\(\(" + Number + @"\+" + Number + @"\)×" + Number + @"÷2\)$", RegexOptions.CultureInvariant);
 
         /// <summary>在括號外的加減號切開；每一項保留自己的正負號。</summary>
         private static IEnumerable<string> SplitTerms(string expression)
@@ -1131,7 +1181,8 @@ namespace RevitMCP.Core
                 if (first && plus) return result;
                 first = false;
                 string body = subtract || plus ? signed.Substring(1) : signed;
-                Match segment = SegmentPattern.Match(body), m = segment.Success ? segment : TermPattern.Match(body);
+                Match segment = SegmentPattern.Match(body), trapezoid = TrapezoidPattern.Match(body),
+                    m = segment.Success ? segment : trapezoid.Success ? trapezoid : TermPattern.Match(body);
                 if (!m.Success) return result;
                 Func<decimal, string> key = v => v.ToString("0.######", CultureInfo.InvariantCulture);
                 Func<string, decimal> named = g => decimal.Parse(m.Groups[g].Value, CultureInfo.InvariantCulture);
@@ -1150,10 +1201,13 @@ namespace RevitMCP.Core
                 {
                     values = m.Groups.Cast<System.Text.RegularExpressions.Group>().Skip(1).Where(g => g.Success)
                         .Select(g => decimal.Parse(g.Value, CultureInfo.InvariantCulture)).ToList();
-                    term = new Term { Triangle = body.Contains("÷2"), A = values[0], B = values[1] };
+                    term = trapezoid.Success
+                        ? new Term { Trapezoid = true, A = values[0], B = values[1], Height = values[2] }
+                        : new Term { Triangle = body.Contains("÷2"), A = values[0], B = values[1] };
                 }
                 result.LengthsM.AddRange(values);
                 result.TermKeys.Add((subtract ? "-" : "") + (term.Segment ? "S" + string.Join("×", values.Select(key))
+                    : term.Trapezoid ? "Z" + string.Join("+", values.Take(2).OrderBy(v => v).Select(key)) + "×" + key(term.Height)
                     : (term.Triangle ? "T" : "R") + string.Join("×", values.OrderBy(v => v).Select(key))));
                 result.RecomputedTotalM2 += (subtract ? -1 : 1) * term.Area(areaDecimals);
                 result.RoundingAllowanceM2 += term.Allowance(lengthDecimals, areaDecimals);
