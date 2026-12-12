@@ -52,6 +52,22 @@ including the process-kill path — into a test run. `ExclusiveLock` is disabled
 handshakes are independent; with the lock on, the second would fail with `409` for a reason
 unrelated to what is being tested.
 
+## RevitMCP.Tests.AreaDecomposer
+
+Covers `MCP/Core/AreaDecomposer.cs`, the pure logic behind `check_area_calculation`, and `AreaFormulaPlan.cs` (which formulas `update_area_formulas` may overwrite) and `AreaPieceLayout.cs` (cut lines and piece numbers drawn by `update_area_cut_lines`): minimum
+rectangle partitions, diagonal corners, rotation, coverage checks (gap, overlap and outside
+measured separately so they cannot cancel), rounding order and parsing of existing formulas.
+It includes 700 random outlines whose result must cover the shape exactly.
+
+Unlike the other harnesses it compiles that one source file directly on .NET 8, so it needs
+neither a Revit install nor a built add-in:
+
+```powershell
+dotnet run -c Release --project tests\RevitMCP.Tests.AreaDecomposer
+```
+
+Reading Area boundaries from a live model is not covered.
+
 ## RevitMCP.Tests.AreaFormulaNumbering
 
 Covers the pure geometry and numbering logic behind `create_floor_area_formula`,

@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>try{if(localStorage.getItem("bim-theme")==="light")document.documentElement.setAttribute("data-theme","light")}catch(e){}</script>
-<title>Tools 索引（272 個）· BIM_MCP</title>
-<meta property="og:title" content="RevitMCP Tools 索引：272 個執行層工具">
-<meta property="og:description" content="272 個 MCP 工具 × 唯讀/寫入標註 × 來源模組。Tool 是執行層，方法在 Domain、編排在 Skill。">
+<title>Tools 索引（275 個）· BIM_MCP</title>
+<meta property="og:title" content="RevitMCP Tools 索引：275 個執行層工具">
+<meta property="og:description" content="275 個 MCP 工具 × 唯讀/寫入標註 × 來源模組。Tool 是執行層，方法在 Domain、編排在 Skill。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@300;400;600;700;800&display=swap">
@@ -88,17 +88,17 @@
 </nav>
 
 <header class="bim-hero">
-  <div class="bim-hero-eyebrow">TOOLS INDEX <span class="accent">272 個</span></div>
+  <div class="bim-hero-eyebrow">TOOLS INDEX <span class="accent">275 個</span></div>
   <h1 class="bim-hero-title">Tools · <span class="accent">執行層</span><br>模型上真正被動到的那一下</h1>
-  <p class="bim-hero-sub">Tool 是<strong>執行</strong>。它不決定方法，也不決定順序——方法在 <a href="domain-index.html">Domain</a>，順序在 <a href="skills-index.html">Skill</a>。這一頁把 272 個工具攤開，讓你看得到「有什麼」以及「哪些會動到模型」。</p>
+  <p class="bim-hero-sub">Tool 是<strong>執行</strong>。它不決定方法，也不決定順序——方法在 <a href="domain-index.html">Domain</a>，順序在 <a href="skills-index.html">Skill</a>。這一頁把 275 個工具攤開，讓你看得到「有什麼」以及「哪些會動到模型」。</p>
 </header>
 
 <section class="bim-section">
   <h2 class="bim-section-title">先看懂三個標記</h2>
   <p>每張卡右上角的標記來自 <code>annotations.ts</code> 集中產生的 <code>annotations</code>，不是這一頁另外標的。</p>
   <ul>
-    <li><strong>唯讀</strong>（104 個）——設計上不寫入 Revit 模型（<code>export_*</code>、<code>capture_view_image</code> 與 <code>audit_dwg_import</code> 會另外寫出外部或暫存檔案）。</li>
-    <li><strong>會寫入</strong>（162 個）——會在 Transaction 裡改模型，但不刪除既有內容。可以 Undo，但會進 Revit 的復原堆疊。</li>
+    <li><strong>唯讀</strong>（105 個）——設計上不寫入 Revit 模型（<code>export_*</code>、<code>capture_view_image</code> 與 <code>audit_dwg_import</code> 會另外寫出外部或暫存檔案）。</li>
+    <li><strong>會寫入</strong>（164 個）——會在 Transaction 裡改模型，但不刪除既有內容。可以 Undo，但會進 Revit 的復原堆疊。</li>
     <li><strong>破壞性</strong>（6 個）——刪除或不可逆地取代既有內容：<code>audit_room_egress · curate_mep_sizes · dedup_detail_elements_in_view · delete_element · generate_egress_sheet_note · import_excel_to_drafting_views</code>。這份名單是白名單，程式碼裡多一個就會被閘門擋下。</li>
   </ul>
   <p style="color:var(--text-muted);font-size:13px;">「唯讀」是工具作者的宣告，不是執行時的沙箱。它告訴你這支工具<em>設計上</em>不寫入，不是保證它<em>不可能</em>寫入。</p>
@@ -113,7 +113,7 @@
     <tbody>
         <tr><td><strong><a href="#cat-A">A</a></strong></td><td>基礎與查詢</td><td class="num">36</td><td>讀模型、找元素、問參數、請使用者在 Revit 點選，也含少數寫入前置（載入共用參數）。</td></tr>
         <tr><td><strong><a href="#cat-B">B</a></strong></td><td>建模與構件</td><td class="num">67</td><td>產生或修改實體構件：牆、柱、樑、帷幕、地形、IFC 同步；另含唯讀的 DWG 翻模稽核與尺寸表匯出。</td></tr>
-        <tr><td><strong><a href="#cat-C">C</a></strong></td><td>房間與空間</td><td class="num">20</td><td>房間邊界、編號、面積、走廊、施工架周長。</td></tr>
+        <tr><td><strong><a href="#cat-C">C</a></strong></td><td>房間與空間</td><td class="num">23</td><td>房間邊界、編號、面積、走廊、施工架周長。</td></tr>
         <tr><td><strong><a href="#cat-D">D</a></strong></td><td>MEP 與碰撞</td><td class="num">25</td><td>風管系統、空間代表點、套管開孔、CSA 干涉、梁下淨高與管線淨距檢討。</td></tr>
         <tr><td><strong><a href="#cat-E">E</a></strong></td><td>法規檢核</td><td class="num">15</td><td>排煙、偵煙、樓梯——有法源、有判準的檢查。</td></tr>
         <tr><td><strong><a href="#cat-F">F</a></strong></td><td>視圖與圖紙</td><td class="num">42</td><td>建視圖、裁剪、圖紙配置、視埠定位、跨專案複製。</td></tr>
@@ -121,11 +121,11 @@
         <tr><td><strong><a href="#cat-H">H</a></strong></td><td>視覺化</td><td class="num">33</td><td>上色、覆寫、隱藏顯示，也含材質與 Type 建構。</td></tr>
     </tbody>
   </table>
-  <p style="color:var(--text-muted);font-size:13px;">分類是 61 個來源模組的一個分割——每個模組恰好屬於一類，八類加總等於 272。這一頁由 <code>scripts/gen-tools-index.py</code> 從 <code>registerRevitTools()</code> 產生，不是手寫的。</p>
+  <p style="color:var(--text-muted);font-size:13px;">分類是 61 個來源模組的一個分割——每個模組恰好屬於一類，八類加總等於 275。這一頁由 <code>scripts/gen-tools-index.py</code> 從 <code>registerRevitTools()</code> 產生，不是手寫的。</p>
 </section>
 
 <section class="bim-section" data-search-root>
-  <h2 class="bim-section-title">272 個工具 · 依用途分組</h2>
+  <h2 class="bim-section-title">275 個工具 · 依用途分組</h2>
   <div class="bim-search">
     <label for="tool-search">搜尋工具名稱或描述</label>
     <input type="search" id="tool-search" data-search-input placeholder="例如：採光、牆、sheet">
@@ -1185,7 +1185,7 @@
       </div>
     </div>
     <div data-search-group="C">
-    <h3 id="cat-C" class="cat-header">C · 房間與空間（20 個）</h3>
+    <h3 id="cat-C" class="cat-header">C · 房間與空間（23 個）</h3>
     <p class="cat-blurb">房間邊界、編號、面積、走廊、施工架周長。</p>
     </div>
     <div class="tool-card" id="analyze_corridor_width" data-tool="analyze_corridor_width" data-search-item data-effect="readonly" data-search-in="C">
@@ -1246,6 +1246,16 @@
       </div>
       <div>
         <div class="tool-desc">Fast scaffold takeoff mode. Sum curve lengths from the current Revit selection, including detail lines, detail component family geometry, and filled region boundaries. Use this when the user manually traces the scaffold outline.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="check_area_calculation" data-tool="check_area_calculation" data-search-item data-effect="readonly" data-search-in="C">
+      <div>
+        <div class="tool-name">check_area_calculation</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span></div>
+        <div class="tool-module">area-formula-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">面積計算檢核（唯讀，不修改模型）：把面積平面上的每個 Area 自動切成矩形與直角三角形（預設水平條，整張圖同方向），列出計算式並對帳。與 create_floor_area_formula 不同，L 形、缺角、內環（鏤空）與斜邊都會自動切分，不需要先畫分割線；圓弧會先以弦切出弓形（外凸相加、內凹相減，寫成扇形減三角形），其餘照一般規則切；橢圓與雲形線列為錯誤，不硬算。取位規則：邊長取 3 位、每塊面積取 2 位後再加總。對帳包含：各塊無重疊、無漏縫、不超出邊界；列式合計與 Revit 面積的差異不超過捨入可解釋的範圍；同樓層是否有 Area 不在視圖中。給 formulaParameter 時另核對既有計算式，結果在 ExistingFormulas：current＝相符、stale＝合計不符、lengths-changed＝合計相符但有長度在圖上量不到、inconsistent＝自己算不攏、conflicting＝同範圍內寫法不同、unverified／unparsable／empty＝無法核對；並附 ProposedFormula（依目前邊界重列）。預設一個 Area 一條；既有算式是多個 Area 合寫時會列為 stale，要照原範圍核對才給 formulaScopeParameters。Passed 只在整張視圖與既有計算式全部無誤時為 true。</div>
       </div>
     </div>
     <div class="tool-card" id="check_exterior_wall_openings" data-tool="check_exterior_wall_openings" data-search-item data-effect="write" data-search-in="C">
@@ -1386,6 +1396,26 @@
       </div>
       <div>
         <div class="tool-desc">依房間範圍偵測同樓層天花板，讀取天花板類型標記，預覽或寫回房間參數（預設：天花板塗層）以更新粉刷明細表。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="update_area_cut_lines" data-tool="update_area_cut_lines" data-search-item data-effect="write" data-search-in="C">
+      <div>
+        <div class="tool-name">update_area_cut_lines</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span></div>
+        <div class="tool-module">area-formula-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">把面積計算式的切塊畫到面積平面上：在 Area 內部畫切線（詳圖線），每一塊標上編號 (1)、(2)…；編號就是計算式的第幾項，每一條計算式各自從 1 開始。弓形例外：用全樓層順編的字母 (A)、(B)…，相鄰 Area 一加一減的同一塊弓形共用一個字母、只標一次，所以有圓弧時請整張視圖一起執行。給 numberParameter 時一併寫入編號算式，例如 (1)+(2)=12.34。改圖後的例行更新請給 updateFormulas=true：計算式、數值合計、切線、編號在同一個交易內一起更新並對帳，結果看 Passed。未給時只讀計算式，與切塊不一致的範圍列為 blocked。只更換本工具先前畫的元素，不碰手畫的詳圖或其他外掛的元件；沒有變動的 Area 不重畫，手動移動過的編號會保留（redrawAll=true 除外）。重畫時，標註在舊切線上的尺寸會一起消失並列在 Warnings。dryRun=true（預設）只預覽並回傳 PlanId；使用者確認後以相同參數加 dryRun=false 與 planId 寫入。單一交易，可一次復原。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="update_area_formulas" data-tool="update_area_formulas" data-search-item data-effect="write" data-search-in="C">
+      <div>
+        <div class="tool-name">update_area_formulas</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span></div>
+        <div class="tool-module">area-formula-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">更新面積計算式：依目前邊界重新列式，寫回 Area 的文字參數。計算與核對方式同 check_area_calculation。dryRun=true（預設）只列出每一條的新舊內容並回傳 PlanId；使用者確認後，以相同參數加上 dryRun=false 與該 planId 寫入。預覽之後模型或設定有變就拒絕寫入。全部在同一個交易中，任何一個失敗就全部還原。Items 的 Action：write＝會寫入、keep＝已相符不動、blocked＝對帳未過或參數不能寫、needs-confirmation＝既有內容不是認得的算式或同範圍寫法不同，未經確認不覆蓋。給 totalParameter 時，同一交易一併寫入每個 Area 自己的列式合計，供面積表加總。不改邊界、不畫切線；同時要更新切線與編號時，直接用 update_area_cut_lines 的 updateFormulas=true 一次完成。</div>
       </div>
     </div>
     <div data-search-group="D">
@@ -2912,7 +2942,7 @@
     <a href="../index.html" class="bim-footer-btn">回 BIM_MCP 首頁</a>
   </div>
   <p>BIM_MCP · reference / tools-index</p>
-  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">272 個 MCP 工具完整索引，由 scripts/gen-tools-index.py 從 registerRevitTools() 產生；唯讀/寫入標註由 annotations.ts 集中產生。</p>
+  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">275 個 MCP 工具完整索引，由 scripts/gen-tools-index.py 從 registerRevitTools() 產生；唯讀/寫入標註由 annotations.ts 集中產生。</p>
 </footer>
 
 <script src="../shared.js"></script>
