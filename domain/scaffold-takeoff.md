@@ -2,14 +2,16 @@
 name: scaffold-takeoff
 description: "施工架算量 SOP：室外施工架以外牆周長×高度、室內施工架以房間周長×高度計算，含框式施工架與防護設施規則。"
 metadata:
-  version: "1.0"
-  updated: "2026-07-03"
+  version: "1.1"
+  updated: "2026-12-02"
   created: "2026-07-03"
   contributors:
     - "Jacky820507"
   references:
     - "MCP/Core/Commands/CommandExecutor.ScaffoldTakeoff.cs"
     - "MCP-Server/src/tools/scaffold-tools.ts"
+  related:
+    - floor-level-ordering.md
   referenced_by:
     - "scaffold-takeoff"
 ---
@@ -44,6 +46,8 @@ metadata:
 若 B1F、B2F、B3F 等地下層外框不同，應分層取得或標註各層外部周長，不可用單一周長靜默套用全部地下層。
 
 `FN` 不列入地下室外牆防水毯的地下層分層高度計算；若圖說要求筏基側面、基礎側面或大底高低差側面防水，應回到 `domain/floor-area-review.md` 另列為大底防水正式加項。
+
+`FN` 排除於樓高型計算，但在報表排序仍排地下層最前，見 `floor-level-ordering.md`；樓層名稱帶棟別前綴（例如 `B-1F`、`B-B1F`）時，棟別與樓層記號的判別也以該檔為準。
 
 ## 室內施工架分類
 

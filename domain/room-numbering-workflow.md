@@ -2,8 +2,8 @@
 name: room-numbering-workflow
 description: "Revit 房間重新排序編號 SOP。規範如何依樓層取得 Room、用中心點由上到下再由左到右排序、從使用者指定起始號碼批次寫入房間編號，並避免逐筆 modify_element_parameter 造成速度慢與交易風險。"
 metadata:
-  version: "1.1"
-  updated: "2026-06-09"
+  version: "1.2"
+  updated: "2026-12-02"
   created: "2026-04-02"
   contributors:
     - "Codex"
@@ -11,6 +11,7 @@ metadata:
   related:
     - lessons.md
     - session-context-guard.md
+    - floor-level-ordering.md
   referenced_by:
     - "room-numbering"
   tags: [room-numbering, renumber, rooms, Revit, batch, dry-run, 房間編號, 重新排序]
@@ -82,6 +83,7 @@ renumber_rooms_by_level({
 檢查：
 
 - `Level` 是否為預期實際樓層，例如使用者輸入 `B1F`，工具解析為 `C-B1F`
+  - 棟別前綴與樓層記號（例如 `C-B1F` ＝ C 棟地下 1F）的解析規則見 `floor-level-ordering.md`
 - `Count` 是否合理
 - `StartNumber` 與 `EndNumber` 是否合理
 - `Rooms` 的順序是否符合由上到下、由左到右
