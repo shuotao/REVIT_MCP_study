@@ -421,12 +421,12 @@ namespace RevitMCP.Core
         {
             try
             {
-                var plain = new FormatOptions(UnitTypeId.Meters, new ForgeTypeId()) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest };
+                var plain = new FormatOptions(UnitTypeId.Meters, new ForgeTypeId()) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest, SuppressTrailingZeros = true };
                 type.SetUnitsFormatOptions(plain);
             }
             catch (Exception)
             {
-                try { type.SetUnitsFormatOptions(new FormatOptions(UnitTypeId.Meters, SymbolTypeId.Meter) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest }); }
+                try { type.SetUnitsFormatOptions(new FormatOptions(UnitTypeId.Meters, SymbolTypeId.Meter) { Accuracy = 0.001, RoundingMethod = RoundingMethod.Nearest, SuppressTrailingZeros = true }); }
                 catch (Exception) { }
             }
             LightenDimensionType(type);

@@ -349,16 +349,14 @@ namespace RevitMCP.Core
                 }
                 else if (item.Role == "矢高")
                 {
-                    // 頂點在弧上，沒有端點：Revit 端改量弦線到弧本身。尺寸線垂直於弦，放在該塊範圍外緣
+                    // 頂點在弧上，沒有端點：Revit 端改量弦線到弧本身。尺寸線就是弦上垂足到弧頂的那一條，畫在弓形中間，不往外挪
                     double[] top = item.A1, foot = item.B1;
                     double[] along = Unit(item.B2[0] - item.B1[0], item.B2[1] - item.B1[1]);
                     double[] w = { -along[1], along[0] };
                     double rise = (top[0] - foot[0]) * w[0] + (top[1] - foot[1]) * w[1];
                     if (rise < 0) { w = new[] { -w[0], -w[1] }; rise = -rise; }
-                    double[] t = v.Select(q => (q[0] - foot[0]) * along[0] + (q[1] - foot[1]) * along[1]).ToArray();
                     double apexT = (top[0] - foot[0]) * along[0] + (top[1] - foot[1]) * along[1];
-                    double outT = Math.Abs(t.Max() - apexT) <= Math.Abs(apexT - t.Min()) ? t.Max() + off : t.Min() - off;
-                    double[] start = { foot[0] + along[0] * outT, foot[1] + along[1] * outT };
+                    double[] start = { foot[0] + along[0] * apexT, foot[1] + along[1] * apexT };
                     place.PointA = foot; place.PointB = top; place.Direction = w;
                     place.LineStart = start;
                     place.LineEnd = new[] { start[0] + w[0] * rise, start[1] + w[1] * rise };
