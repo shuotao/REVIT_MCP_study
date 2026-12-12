@@ -184,9 +184,12 @@ namespace RevitMCP.Core
                         number += pieces.Count(p => !p.IsSegment);
                         lineCount += drawing.Lines.Count;
                         planLines.AddRange(drawing.Lines);
+                        // 尺寸要先規劃：輔助線是「這份」的一部分，比對圖上是否已畫成時要算進去
+                        var planNotes = new List<string>();
+                        if (dimensions) drawing.Dimensions = PlanAreaDimensions(pieces, request.LengthDecimals, view.Scale, AreaDisplayName(area), planNotes);
                         if (redrawAll || !drawing.IsDrawn(drawn[area.UniqueId].ToList()))
                         {
-                            if (dimensions) drawing.Dimensions = PlanAreaDimensions(pieces, request.LengthDecimals, view.Scale, AreaDisplayName(area), dimensionNotes);
+                            dimensionNotes.AddRange(planNotes);
                             redraw.Add(drawing);
                             changed = true;
                         }
