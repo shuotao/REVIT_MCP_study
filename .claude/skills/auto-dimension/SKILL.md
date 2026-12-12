@@ -1,6 +1,6 @@
 ---
 name: auto-dimension
-description: "自動標註尺寸：使用 Ray-Casting / BoundingBox / Wall-Batch 方法，在平面視圖中自動建立房間、走廊、MEP、整批牆段的尺寸標註。觸發條件：使用者提到標註、尺寸、dimension、annotation、淨寬、淨高、measurement、自動標註、批次標註、自動標尺寸、外牆總尺寸、串接尺寸。工具：create_dimension_by_ray、create_dimension_by_bounding_box、auto_dimension_walls、get_room_info。"
+description: "自動標註尺寸：使用 Ray-Casting / BoundingBox / Wall-Batch 方法，在平面視圖中自動建立房間、走廊、MEP、整批牆段的尺寸標註。觸發條件：使用者提到標註、尺寸、dimension、annotation、淨寬、淨高、measurement、自動標註、批次標註、自動標尺寸、外牆總尺寸、串接尺寸、網格尺寸、軸線尺寸、補網格尺寸、重複尺寸隱藏、grid dimension。工具：create_dimension_by_ray、create_dimension_by_bounding_box、auto_dimension_walls、get_room_info、get_all_grids、get_element_faces_in_view、create_dimensions_from_references、hide_elements。"
 ---
 
 # 自動標註尺寸
@@ -74,4 +74,26 @@ description: "自動標註尺寸：使用 Ray-Casting / BoundingBox / Wall-Batch
 
 ## Reference
 
-詳見 `domain/auto-dimension-workflow.md`。
+## Grid Dimension Workflow（網格尺寸鏈、重複尺寸隱藏）
+
+方法定義見 `domain/grid-dimension-and-alignment.md`（A 補網格尺寸鏈、B 隱藏重複網格尺寸、C 網格對齊）。房間淨尺寸仍用上面的 Ray-Casting／BoundingBox。
+
+### 工具可用性
+- **A 補尺寸鏈**：可用現有工具組合——`get_element_faces_in_view` 取網格參照、`create_dimensions_from_references` 建尺寸。「哪些視圖缺網格尺寸」「從屬視圖只顯示在目標視圖」的批次分析目前無工具，逐視圖依 domain 處理。
+- **B 隱藏重複**：只有寫入端 `hide_elements`（復原 `unhide_elements`）；重複候選偵測與「至少保留一條可見」檢查目前無工具，需使用者指認或依 domain 實作。
+- **C 網格對齊**（端點對齊、依網格裁剪、軸號重編）：目前無工具。
+- `create_dimension` 不適用於網格：它以詳圖線標兩點，不是網格參照。
+
+### 流程
+1. 確認視圖為平面且未在暫時隱藏／隔離狀態（是的話請使用者先重設）。
+2. `get_all_grids` 讀網格；需要網格範圍時用 `calculate_grid_bounds`。
+3. **A（逐視圖）**：`get_view_dimension_references` 看是否已有網格尺寸，有就跳過 → `get_element_faces_in_view`（`viewId`、每條網格的 `elementId`）取穩定參照 → 依 domain 版面規則排序並定尺寸線位置（上方與左側，偏移＝圖紙 mm × 視圖比例）→ 列出預覽（視圖、邊、軸號、尺寸線位置）→ 使用者確認後 `create_dimensions_from_references` → 以 `get_view_dimension_references` 回讀。從屬視圖中新尺寸可能出現在整個視圖群組，依 domain 確認後用 `hide_elements` 在其他視圖隱藏。
+4. **B**：逐視圖列出使用者指認的重複尺寸 ID 與保留的那一條，確認後 `hide_elements`（`elementIds`、`viewId`），並告知以 `unhide_elements` 復原。
+5. **C**：只產出 domain 描述的分析（以 `get_all_grids` 比較現況與計畫端點），並說明套用目前無工具。
+
+### 安全
+- 預覽經使用者確認前不寫入；寫入依序執行。
+- 隱藏是逐視圖且可復原，不以刪除尺寸取代。
+- 網格名稱為全模型共用，本流程不改軸號。
+
+詳見 `domain/auto-dimension-workflow.md`；網格尺寸詳見 `domain/grid-dimension-and-alignment.md`。
