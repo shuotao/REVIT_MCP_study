@@ -234,6 +234,56 @@ namespace RevitMCP.Core
             public double[][] Helper;
             /// <summary>線在該塊的哪一側：指向該塊外側的單位向量（與線垂直）。沒有「外側」概念（矢高、半徑）時為 null。</summary>
             public double[] Outward;
+            /// <summary>數字放在線的哪一側（線由左往右看的上側為 true）。由 AssignSides 決定；null＝尚未決定。</summary>
+            public bool? Above;
+        }
+
+        /// <summary>線方向統一成由左往右（垂直時由下往上），數字才會正著讀；「上側」就是這個方向的左側。</summary>
+        internal static void Normalized(Placement p, out double[] start, out double[] end)
+        {
+            start = p.LineStart; end = p.LineEnd;
+            if (end[0] < start[0] - 1e-6 || (Math.Abs(end[0] - start[0]) <= 1e-6 && end[1] < start[1])) { start = p.LineEnd; end = p.LineStart; }
+        }
+
+        /// <summary>
+        /// 決定每個數字放在線的上側還是下側。同一條線在轉折處，兩邊切塊的長度不同、各有一個數字，擠在同一側就會疊住；
+        /// 這裡依序擺放：先試該塊的外側，壓到已擺的數字就換另一側，兩側一樣擠就留在外側。
+        /// 數字範圍是概略的（寬＝字數 × 0.65 倍字高，高＝字高）。
+        /// </summary>
+        internal static void AssignSides(IList<Placement> placements, double textHeightMm)
+        {
+            var placed = new List<double[]>(); // 每個：中心 x, y，方向 ux, uy，半長，半高
+            foreach (Placement p in placements.Where(q => q.LineStart != null && q.Item != null && !q.Item.IsRadius))
+            {
+                Normalized(p, out double[] s, out double[] e);
+                double[] u = Unit(e[0] - s[0], e[1] - s[1]);
+                double[] left = { -u[1], u[0] };
+                double mx = (s[0] + e[0]) / 2, my = (s[1] + e[1]) / 2;
+                int chars = p.Item.ValueM.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture).Length;
+                double halfLen = chars * 0.65 * textHeightMm / 2, halfH = textHeightMm / 2;
+                double gap = textHeightMm * 0.2 + halfH;
+                double[] BoxFor(bool above) => new[] { mx + (above ? 1 : -1) * left[0] * gap, my + (above ? 1 : -1) * left[1] * gap, u[0], u[1], halfLen, halfH };
+                bool outwardAbove = p.Outward == null || left[0] * p.Outward[0] + left[1] * p.Outward[1] >= 0;
+                int Hits(bool above) { double[] b = BoxFor(above); return placed.Count(o => BoxesOverlap(b, o)); }
+                int preferred = Hits(outwardAbove), other = Hits(!outwardAbove);
+                bool above2 = other < preferred ? !outwardAbove : outwardAbove;
+                p.Above = above2;
+                placed.Add(BoxFor(above2));
+            }
+        }
+
+        /// <summary>兩個有方向的矩形是否重疊（分離軸）。</summary>
+        private static bool BoxesOverlap(double[] a, double[] b)
+        {
+            double[][] axes = { new[] { a[2], a[3] }, new[] { -a[3], a[2] }, new[] { b[2], b[3] }, new[] { -b[3], b[2] } };
+            double dx = b[0] - a[0], dy = b[1] - a[1];
+            foreach (double[] ax in axes)
+            {
+                double ra = a[4] * Math.Abs(ax[0] * a[2] + ax[1] * a[3]) + a[5] * Math.Abs(ax[0] * -a[3] + ax[1] * a[2]);
+                double rb = b[4] * Math.Abs(ax[0] * b[2] + ax[1] * b[3]) + b[5] * Math.Abs(ax[0] * -b[3] + ax[1] * b[2]);
+                if (Math.Abs(dx * ax[0] + dy * ax[1]) > ra + rb) return false;
+            }
+            return true;
         }
 
         /// <summary>

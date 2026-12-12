@@ -839,6 +839,23 @@ namespace RevitMCP.Tests.Decomposer
                         if (Math.Abs(Math.Abs(along) - pl.Item.ValueMm) > 1.0) wrongValue++;
                     }
                 }
+            AreaDimensionPlan.Placement Hor(double x0, double x1, decimal v) => new AreaDimensionPlan.Placement
+            {
+                Item = new AreaDimensionPlan.Required { Kind = "edge", ValueM = v }, LineStart = new[] { x0, 0.0 }, LineEnd = new[] { x1, 0.0 }, Outward = new[] { 0.0, 1.0 }
+            };
+            var sameSide = new[] { Hor(0, 6000, 6.123m), Hor(0, 5000, 5.321m) };
+            AreaDimensionPlan.AssignSides(sameSide, 625);
+            Check("sides: first number stays outward", true, sameSide[0].Above);
+            Check("sides: overlapping second number goes to the other side", false, sameSide[1].Above);
+            var apart = new[] { Hor(0, 3000, 3.123m), Hor(20000, 23000, 3.123m) };
+            AreaDimensionPlan.AssignSides(apart, 625);
+            Check("sides: numbers far apart both stay outward", true, apart[0].Above == true && apart[1].Above == true);
+            var vertical = new AreaDimensionPlan.Placement
+            {
+                Item = new AreaDimensionPlan.Required { Kind = "edge", ValueM = 5.0m }, LineStart = new[] { 0.0, 5000.0 }, LineEnd = new[] { 0.0, 0.0 }, Outward = new[] { 1.0, 0.0 }
+            };
+            AreaDimensionPlan.AssignSides(new[] { vertical }, 625);
+            Check("sides: vertical line reads bottom-to-top, left side is above, outward +x is below", false, vertical.Above);
             Check("refs: two-point dimensions lie along their direction", 0, slanted);
             Check("refs: two-point dimensions measure the planned value", 0, wrongValue);
                         var rightTri = Split(Loops(L(0, 0, 6000, 0, 0, 3000)), 1, "trapezoid").Pieces;

@@ -77,14 +77,13 @@ namespace RevitMCP.Core
                 if (drawing.ByComponent(p))
                 {
                     // 線方向統一成由左往右（垂直時由下往上），文字才會正著讀；「上」是線的左側
-                    double[] s = p.LineStart, e = p.LineEnd;
-                    if (e[0] < s[0] - 1e-6 || (Math.Abs(e[0] - s[0]) <= 1e-6 && e[1] < s[1])) { s = p.LineEnd; e = p.LineStart; }
+                    AreaDimensionPlan.Normalized(p, out double[] s, out double[] e);
                     double dx = e[0] - s[0], dy = e[1] - s[1];
                     // 數字放在線的外側（遠離這一塊）：外側＝線的中點相對於所標邊的中點
                     double ox, oy;
                     if (p.Outward != null) { ox = p.Outward[0]; oy = p.Outward[1]; }
                     else { ox = (s[0] + e[0]) / 2 - (p.Item.A1[0] + p.Item.B1[0]) / 2; oy = (s[1] + e[1]) / 2 - (p.Item.A1[1] + p.Item.B1[1]) / 2; }
-                    bool above = (-dy) * ox + dx * oy >= 0;
+                    bool above = p.Above ?? ((-dy) * ox + dx * oy >= 0);
                     FamilySymbol symbol = above ? drawing.ComponentAbove : drawing.ComponentBelow;
                     if (!symbol.IsActive) { symbol.Activate(); doc.Regenerate(); }
                     FamilyInstance instance = doc.Create.NewFamilyInstance(

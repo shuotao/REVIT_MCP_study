@@ -275,6 +275,7 @@ namespace RevitMCP.Core
             })).ToList();
             // 這次要建的尺寸：文字與尺寸線也要讓編號避開
             var newDimensions = redraw.SelectMany(d => d.Dimensions).ToList();
+            if (componentNumbers) AreaDimensionPlan.AssignSides(newDimensions, AreaDimensionDefaultTextMm * view.Scale);
             double dimTextMm = ((doc.GetElement(doc.GetDefaultElementTypeId(ElementTypeGroup.LinearDimensionType)) as DimensionType)
                                     ?.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() * FeetToMm ?? AreaDimensionDefaultTextMm) * Math.Max(view.Scale, 1);
             planLines.AddRange(newDimensions.Where(p => p.LineStart != null).Select(p => new AreaPieceLayout.Segment { Start = p.LineStart, End = p.LineEnd }));
