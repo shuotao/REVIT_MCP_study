@@ -242,15 +242,31 @@ namespace RevitMCP.Core
         /// 相鄰兩個 Area 共用的弧或邊會各自規劃出同一個尺寸（同種類、同值、同位置）。
         /// 只留第一次出現的；seen 在整張視圖的所有 Area 之間共用，所以每次重跑結果相同。
         /// </summary>
-        internal static List<Placement> DropSeen(List<Placement> placements, HashSet<string> seen)
+        internal static List<Placement> DropSeen(List<Placement> placements, List<SeenDimension> seen)
         {
-            string R(double[] q) => Math.Round(q[0]).ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + Math.Round(q[1]).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            string Key(Placement p)
+            var kept = new List<Placement>();
+            foreach (Placement p in placements)
             {
-                string pts = p.Item.IsRadius ? R(p.PointA) : string.Join(";", new[] { R(p.PointA), R(p.PointB) }.OrderBy(x => x, StringComparer.Ordinal));
-                return p.Item.Kind + "|" + p.Item.Role + "|" + p.Item.ValueM.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + pts;
+                // 弧上的點（矢高的頂點、半徑的弧上一點）兩個 Area 算出來的位置會有差距，容許大一點；邊的端點是同一個頂點，3 mm 就夠
+                double toleranceMm = p.Item.Role == "矢高" || p.Item.IsRadius ? 50.0 : 3.0;
+                bool Near(double[] a, double[] b) => Math.Abs(a[0] - b[0]) <= toleranceMm && Math.Abs(a[1] - b[1]) <= toleranceMm;
+                string tag = p.Item.Kind + "|" + p.Item.Role + "|" + p.Item.ValueM.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                bool radius = p.Item.IsRadius;
+                bool duplicate = seen.Any(o => o.Tag == tag && (radius
+                    ? Near(o.A, p.PointA)
+                    : (Near(o.A, p.PointA) && Near(o.B, p.PointB)) || (Near(o.A, p.PointB) && Near(o.B, p.PointA))));
+                if (duplicate) continue;
+                seen.Add(new SeenDimension { Tag = tag, A = p.PointA, B = p.PointB });
+                kept.Add(p);
             }
-            return placements.Where(p => seen.Add(Key(p))).ToList();
+            return kept;
+        }
+
+        /// <summary>已經規劃過的尺寸（種類、值、兩個參照點），供 DropSeen 比對。</summary>
+        internal sealed class SeenDimension
+        {
+            public string Tag;
+            public double[] A, B;
         }
 
         /// <summary>線方向統一成由左往右（垂直時由下往上），數字才會正著讀；「上側」就是這個方向的左側。</summary>

@@ -133,7 +133,7 @@ namespace RevitMCP.Core
             // 字母依整張視圖編，與這次處理哪些 Area 無關；共用的弓形由第一個處理到的 Area 標，另一個只在算式裡引用
             Dictionary<AreaDecomposer.Piece, string> letters = AreaPieceLayout.SegmentLetters(request.InView.SelectMany(a => request.Check(a).Pieces), request.LengthDecimals);
             var labelled = new HashSet<string>();
-            var seenDimensions = new HashSet<string>(); // 共用的弧／邊只標一次
+            var seenDimensions = new List<AreaDimensionPlan.SeenDimension>(); // 共用的弧／邊只標一次
             var dimensionNotes = new List<string>();
             foreach (AreaFormulaDecision decision in DecideAreaFormulas(request, totalParameter, overwriteUnrecognized, true))
             {
