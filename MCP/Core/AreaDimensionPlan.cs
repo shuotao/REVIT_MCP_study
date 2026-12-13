@@ -280,7 +280,7 @@ namespace RevitMCP.Core
 
         /// <summary>
         /// 決定每個數字放在線的上側還是下側。同一條線在轉折處，兩邊切塊的長度不同、各有一個數字，擠在同一側就會疊住；
-        /// 這裡依序擺放：先試該塊的外側，壓到已擺的數字就換另一側，兩側一樣擠就留在外側。
+        /// 這裡依序擺放：先試該塊的內側（數字落在切塊裡面，YUN 2026-12-13 的偏好），壓到已擺的數字就換外側，兩側一樣擠就留在內側。
         /// 數字範圍是概略的（寬＝字數 × 0.65 倍字高，高＝字高）。
         /// </summary>
         internal static void AssignSides(IList<Placement> placements, double textHeightMm)
@@ -297,9 +297,10 @@ namespace RevitMCP.Core
                 double gap = textHeightMm * 0.2 + halfH;
                 double[] BoxFor(bool above) => new[] { mx + (above ? 1 : -1) * left[0] * gap, my + (above ? 1 : -1) * left[1] * gap, u[0], u[1], halfLen, halfH };
                 bool outwardAbove = p.Outward == null || left[0] * p.Outward[0] + left[1] * p.Outward[1] >= 0;
+                bool inwardAbove = p.Outward == null ? true : !outwardAbove;
                 int Hits(bool above) { double[] b = BoxFor(above); return placed.Count(o => BoxesOverlap(b, o)); }
-                int preferred = Hits(outwardAbove), other = Hits(!outwardAbove);
-                bool above2 = other < preferred ? !outwardAbove : outwardAbove;
+                int preferred = Hits(inwardAbove), other = Hits(!inwardAbove);
+                bool above2 = other < preferred ? !inwardAbove : inwardAbove;
                 p.Above = above2;
                 placed.Add(BoxFor(above2));
             }

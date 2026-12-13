@@ -845,11 +845,11 @@ namespace RevitMCP.Tests.Decomposer
             };
             var sameSide = new[] { Hor(0, 6000, 6.123m), Hor(0, 5000, 5.321m) };
             AreaDimensionPlan.AssignSides(sameSide, 625);
-            Check("sides: first number stays outward", true, sameSide[0].Above);
-            Check("sides: overlapping second number goes to the other side", false, sameSide[1].Above);
+            Check("sides: first number goes inward (outward is +y, so below)", false, sameSide[0].Above);
+            Check("sides: overlapping second number goes to the other (outward) side", true, sameSide[1].Above);
             var apart = new[] { Hor(0, 3000, 3.123m), Hor(20000, 23000, 3.123m) };
             AreaDimensionPlan.AssignSides(apart, 625);
-            Check("sides: numbers far apart both stay outward", true, apart[0].Above == true && apart[1].Above == true);
+            Check("sides: numbers far apart both stay inward", true, apart[0].Above == false && apart[1].Above == false);
             AreaDimensionPlan.Placement Chord(double[] a, double[] b, decimal v) => new AreaDimensionPlan.Placement
             {
                 Item = new AreaDimensionPlan.Required { Kind = "edge", Role = "弦長", ValueM = v }, PointA = a, PointB = b, LineStart = a, LineEnd = b
@@ -873,7 +873,7 @@ namespace RevitMCP.Tests.Decomposer
                 Item = new AreaDimensionPlan.Required { Kind = "edge", ValueM = 5.0m }, LineStart = new[] { 0.0, 5000.0 }, LineEnd = new[] { 0.0, 0.0 }, Outward = new[] { 1.0, 0.0 }
             };
             AreaDimensionPlan.AssignSides(new[] { vertical }, 625);
-            Check("sides: vertical line reads bottom-to-top, left side is above, outward +x is below", false, vertical.Above);
+            Check("sides: vertical line reads bottom-to-top, left side is above; outward +x means inward is left (above)", true, vertical.Above);
             Check("refs: two-point dimensions lie along their direction", 0, slanted);
             Check("refs: two-point dimensions measure the planned value", 0, wrongValue);
                         var rightTri = Split(Loops(L(0, 0, 6000, 0, 0, 3000)), 1, "trapezoid").Pieces;
