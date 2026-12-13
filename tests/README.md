@@ -232,6 +232,25 @@ is killed.
 
 The TypeScript contract is `npm --prefix MCP-Server run test:opening-marks-contract`.
 
+## RevitMCP.Tests.Markdown
+
+Covers the inline Markdown tokenizer behind the built-in AI assistant pane
+(`MCP/UI/MarkdownInlineTokenizer.cs`): which spans become code, bold, italic or plain text,
+and what each one shows. Backslash escapes follow CommonMark — a backslash before ASCII
+punctuation shows only the punctuation and stops it acting as markup (`C1D1\_B3FL` shows
+`C1D1_B3FL`, `\*x\*` is not italic); a backslash before anything else, and every backslash
+inside a code span, is shown as typed.
+
+What needs WPF is **not** covered: turning tokens into Runs, fonts and colours, and the
+block-level parsing (headings, lists, tables). Those are checked by eye in the pane. A `\|`
+inside a table cell is still split as a column separator.
+
+17 checks. Six mutation probes were run on 2026-12-12 (drop the escape alternative, drop the
+lookbehind that stops an escaped `*` closing italic, the same for bold, skip unescaping inside
+bold, stop merging adjacent text, keep the backslash on an escape); all turned the suite red.
+The bold-lookbehind probe survived at first because its case (`**a\*\*`) could not match bold
+even without the guard; the case is now `**a\**` and the mutant is killed.
+
 ## Adding to these
 
 The add-in is referenced with `Private=false`, so it is never copied next to the harness and

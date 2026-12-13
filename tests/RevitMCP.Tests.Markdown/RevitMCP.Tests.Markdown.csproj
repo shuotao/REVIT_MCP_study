@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RevitMCP.Tests.Markdown</AssemblyName>
+    <RootNamespace>RevitMCP.Tests.Markdown</RootNamespace>
+  </PropertyGroup>
+</Project>
