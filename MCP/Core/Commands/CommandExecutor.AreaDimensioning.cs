@@ -222,10 +222,27 @@ namespace RevitMCP.Core
             return AreaDimensionPlan.Layout(plan, pieces, offsetPaper * scale, AreaDimensionStepPaperMm * scale);
         }
 
-        /// <summary>尺寸文字的概略範圍，編號擺位時要避開。</summary>
+        /// <summary>
+        /// 尺寸文字的範圍，編號擺位時要避開。數字已決定放在線的哪一側時（component），依實際字數與實際位置算貼身的框，
+        /// 才不會把切塊裡的空位吃光、逼編號去拉引線；其他情況維持概略的大框。
+        /// </summary>
         private static List<AreaPieceLayout.Box> DimensionTextBoxes(IEnumerable<AreaDimensionPlan.Placement> placements, double textHeightMm) =>
             placements.Where(p => p.TextAt != null).Select(p =>
             {
+                if (p.Above != null && p.LineStart != null && p.Item != null && !p.Item.IsRadius)
+                {
+                    AreaDimensionPlan.Normalized(p, out double[] s, out double[] e);
+                    double len = Math.Sqrt((e[0] - s[0]) * (e[0] - s[0]) + (e[1] - s[1]) * (e[1] - s[1]));
+                    if (len > 1e-6)
+                    {
+                        double ux = (e[0] - s[0]) / len, uy = (e[1] - s[1]) / len;
+                        int chars = p.Item.ValueM.ToString("0.###", CultureInfo.InvariantCulture).Length;
+                        double w = textHeightMm * (0.65 * chars + 0.3), d = textHeightMm * 1.2;
+                        double gap = textHeightMm * 0.2 + textHeightMm / 2, side = p.Above.Value ? 1 : -1;
+                        double cx = (s[0] + e[0]) / 2 - uy * side * gap, cy = (s[1] + e[1]) / 2 + ux * side * gap;
+                        return AreaPieceLayout.Box.Around(cx, cy, w * Math.Abs(ux) + d * Math.Abs(uy), w * Math.Abs(uy) + d * Math.Abs(ux));
+                    }
+                }
                 double width = textHeightMm * 4.8, depth = textHeightMm * 2.4;
                 double cos = p.Direction == null ? 1 : Math.Abs(p.Direction[0]), sin = p.Direction == null ? 0 : Math.Abs(p.Direction[1]);
                 return AreaPieceLayout.Box.Around(p.TextAt[0], p.TextAt[1], width * cos + depth * sin, width * sin + depth * cos);
