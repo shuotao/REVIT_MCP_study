@@ -9,9 +9,11 @@ metadata:
     - "Autodesk.Revit.DB.IndependentTag (LeaderEndCondition, GetTaggedReferences, GetLeaderEnd, HasLeaderElbow, SetLeaderElbow, TagHeadPosition)"
     - "Autodesk.Revit.DB.View (RightDirection, UpDirection)"
   related:
+    - view-link-cleanup-workflow.md
     - section-datum-adjustment.md
     - auto-dimension-workflow.md
     - dedup-detail-elements-workflow.md
+    - auto-sheet-layout.md
   referenced_by: []
   tags: [tag, leader, annotation, orthogonal, IndependentTag, 標籤, 引線, 正交, 出圖整理]
 ---
@@ -82,7 +84,22 @@ XYZ verticalFirst   = end + view.UpDirection * dv;     // 先垂直、後水平
 - 一次復原可回到整理前狀態。
 - 匯出視圖影像目視確認：只看數值可能漏掉「最後一段微斜」。
 
-## 5. 工具介面建議（尚未實作）
+## 5. 出圖整理連續技（Drawing Cleanup Combo）
+
+引線整理適合排在視圖內容定型之後、上圖紙之前，可與既有流程串接：
+
+| 順序 | 文件 | MCP 工具 | 排在這裡的原因 |
+| :---: | :--- | :--- | :--- |
+| 1 | `view-link-cleanup-workflow.md` | `get_link_display_settings`、`set_link_display_settings` | 先清掉連結模型的基準元件雜訊 |
+| 2 | `section-datum-adjustment.md` | `adjust_section_datums` | 基準線與裁剪範圍先定型 |
+| 3 | `dedup-detail-elements-workflow.md`、`auto-dimension-workflow.md` | `dedup_detail_elements_in_view`、`auto_dimension_walls` | 詳圖與尺寸先就位，標籤不再被推擠 |
+| 4 | **本文件** | （尚無工具） | 註記的最後精修 |
+| 5 | `auto-sheet-layout.md` | `set_layout_boundary`、`auto_layout_sheets` | 視圖整理完再排入圖紙 |
+
+- 此順序是建議流程；**僅第 4 步的幾何方法經過本文件的實測**，整條串接尚未端到端跑過。
+- 若流程中要改視圖比例，請在第 4 步之前完成。
+
+## 6. 工具介面建議（尚未實作）
 
 | 項目 | 內容 |
 | :--- | :--- |
