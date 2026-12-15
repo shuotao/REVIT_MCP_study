@@ -21,7 +21,7 @@ namespace RevitMCP.Core
     public partial class CommandExecutor
     {
         private const int MaterialImageMaxAssetDepth = 64;
-        private const string MaterialBitmapPropertyName = "unifiedbitmap_Bitmap";
+
 
         private sealed class MaterialImageAssetGroup
         {
@@ -109,10 +109,11 @@ namespace RevitMCP.Core
                 group.Materials.Add(material);
             }
 
-            var repaired = new List<object>();
+            var matcher = new MaterialImageMatcher(folderPath);
+            var repaired = new List<JObject>();
             var valid = new List<object>();
             var unresolved = new List<object>();
-            var conflicts = new List<object>();
+            var conflicts = new List<JObject>();
             var writeFailures = new List<object>();
             var assetFailures = new List<object>();
 
@@ -128,10 +129,10 @@ namespace RevitMCP.Core
                 {
                     foreach (MaterialImageAssetGroup group in groupedAssets.Values.OrderBy(g => g.AssetId.GetIdValue()))
                     {
-                        var localRepaired = new List<object>();
+                        var localRepaired = new List<JObject>();
                         var localValid = new List<object>();
                         var localUnresolved = new List<object>();
-                        var localConflicts = new List<object>();
+                        var localConflicts = new List<JObject>();
                         var localWriteFailures = new List<object>();
                         bool changed = false;
 
@@ -146,7 +147,7 @@ namespace RevitMCP.Core
                                     doc,
                                     group,
                                     editableAsset,
-                                    filenameIndex,
+                                    filenameIndex, matcher,
                                     !dryRun,
                                     localRepaired,
                                     localValid,
@@ -207,6 +208,11 @@ namespace RevitMCP.Core
                     MaterialsScanned = materials.Count,
                     AppearanceAssetsScanned = groupedAssets.Count,
                     LinksRepaired = repaired.Count,
+                    MatchedByMaterialFolder = repaired.Count(r => (string)r["MatchScope"] == "material_folder"),
+                    GlobalFilenameMatches = repaired.Count(r => (string)r["MatchScope"] == "global_filename"),
+                    IdenticalDuplicatesAutoResolved = repaired.Count(r => (bool)r["IdenticalDuplicates"]),
+                    DifferentContentConflicts = conflicts.Count(r => (string)r["ConflictReason"] == "different_content"),
+                    HashReadFailures = conflicts.Count(r => (string)r["ConflictReason"] == "hash_read_failure"),
                     MissingFilesNotFound = unresolved.Count,
                     DuplicateFilenameConflicts = conflicts.Count,
                     ValidLinksPreserved = valid.Count,
@@ -300,17 +306,19 @@ namespace RevitMCP.Core
             Document doc,
             MaterialImageAssetGroup group,
             Asset asset,
-            Dictionary<string, List<string>> filenameIndex,
+            Dictionary<string, List<string>> filenameIndex, MaterialImageMatcher matcher,
             bool writeChanges,
-            List<object> repaired,
+            List<JObject> repaired,
             List<object> valid,
             List<object> unresolved,
-            List<object> conflicts,
+            List<JObject> conflicts,
             List<object> writeFailures)
         {
             bool changed = false;
             string materialNames = GetMaterialImageGroupLabel(group);
             IdType assetId = group.AssetId.GetIdValue();
+
+            var patterns = group.Materials.Select(m => MaterialImageMatcher.MaterialFolder(m.Name, m.Id.GetIdValue())).ToArray();
 
             foreach (AssetPropertyString bitmap in WalkMaterialBitmapProperties(asset))
             {
@@ -344,19 +352,20 @@ namespace RevitMCP.Core
                     continue;
                 }
 
-                if (candidates.Count > 1)
+                var match = matcher.Resolve(candidates, patterns);
+                if (match.ConflictReason.Length > 0)
                 {
-                    conflicts.Add(new
+                    conflicts.Add(JObject.FromObject(new
                     {
                         Materials = materialNames,
                         AppearanceAssetId = assetId,
                         OldPath = oldPath,
-                        Candidates = candidates.ToArray()
-                    });
+                        match.Candidates, match.MatchScope, match.ConflictReason, match.HashErrors
+                    }));
                     continue;
                 }
 
-                string replacement = candidates[0];
+                string replacement = match.Candidates[0];
                 if (!bitmap.IsValidValue(replacement))
                 {
                     writeFailures.Add(new
@@ -371,13 +380,13 @@ namespace RevitMCP.Core
 
                 if (writeChanges)
                     bitmap.Value = replacement;
-                repaired.Add(new
+                repaired.Add(JObject.FromObject(new
                 {
                     Materials = materialNames,
                     AppearanceAssetId = assetId,
                     OldPath = oldPath,
-                    NewPath = replacement
-                });
+                    NewPath = replacement, match.MatchScope, match.IdenticalDuplicates
+                }));
                 changed = true;
             }
 
@@ -389,10 +398,7 @@ namespace RevitMCP.Core
             foreach (AssetProperty property in WalkMaterialAsset(asset, 0))
             {
                 AssetPropertyString stringProperty = property as AssetPropertyString;
-                if (stringProperty != null && string.Equals(
-                    stringProperty.Name,
-                    MaterialBitmapPropertyName,
-                    StringComparison.Ordinal))
+                if (stringProperty != null && MaterialImageMatcher.IsBitmap(stringProperty.Name))
                 {
                     yield return stringProperty;
                 }

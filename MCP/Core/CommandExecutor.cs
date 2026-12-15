@@ -416,6 +416,14 @@ namespace RevitMCP.Core
                         result = GetLinkDisplaySettings(parameters);
                         break;
 
+                    case "copy_link_display_settings":
+                        result = LinkDisplayCopyJobs.Handle(_uiApp, parameters, request.ConnectionToken);
+                        break;
+
+                    case "execute_link_display_copy":
+                        result = LinkDisplayCopyJobs.Queue(parameters.Value<string>("requestId"), request.ConnectionToken);
+                        break;
+
                     case "set_link_display_settings":
                         result = SetLinkDisplaySettings(parameters);
                         break;
