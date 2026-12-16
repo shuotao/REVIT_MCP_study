@@ -559,13 +559,16 @@ links. Handle this once per machine, during or right after deployment:
    whether the recorded status is `done` or `declined`.
 3. If the marker does not exist, ask the user once, in their language:
    whether they want help whitelisting `codefortaiwan.com@gmail.com` so
-   meetup notices are not filed as spam. Explain the three steps:
-   - Open the Gmail spam folder, find a mail from
-     `codefortaiwan.com@gmail.com`, open it, and tap
-     "Report not spam".
-   - Add `codefortaiwan.com@gmail.com` to Google Contacts.
-   - Optionally create a Gmail filter: from `codefortaiwan.com@gmail.com`
-     -> "Never send it to Spam".
+   meetup notices are not filed as spam. Explain the steps in this order
+   (a first-time teacher may never have received our mail, so do not start
+   with the spam folder):
+   - Add `codefortaiwan.com@gmail.com` to Google Contacts
+     (https://contacts.google.com, name it 數為CFT).
+   - On desktop, create a Gmail filter: from `codefortaiwan.com@gmail.com`
+     -> "Never send it to Spam",
+     at https://mail.google.com/mail/u/0/#settings/filters .
+   - Only if they previously received our mail and find it in the Gmail
+     spam folder: open it and tap "Report not spam".
 4. Never change the user's mail settings yourself and never ask for their
    password. Guide them; they click. Opening the Gmail settings page for
    them is fine.
