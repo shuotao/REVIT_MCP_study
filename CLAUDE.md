@@ -545,6 +545,36 @@ Rules:
 7. Any new AI instruction file must declare whether it is canonical, redirect, command, skill, or local-only.
 8. Date-prefixed `docs/MMDD-*.html` files and event pages `docs/BIM_MCP/YYYY-MM/*.html` are immutable event snapshots: they must carry a `data-snapshot="YYYY-MM-DD"` banner (event pages: the canonical banner right after `<body>`, month matching the folder), their numbers are never re-synced, and QA/QC count checks intentionally skip them. Never write the token `data-snapshot` on a living page.
 
+## One-Time Mail Whitelist Check (Code for Taiwan notices)
+
+Meetup and newsletter notices are sent from `codefortaiwan.com@gmail.com`.
+Gmail frequently files them as spam, so teachers miss the location and Zoom
+links. Handle this once per machine, during or right after deployment:
+
+1. Check for the marker file `%USERPROFILE%\.bim-mcp\mail-whitelist.json`
+   on Windows, or `~/.bim-mcp/mail-whitelist.json` on macOS/Linux. It lives
+   outside the repo on purpose, so re-cloning or updating the repo does not
+   reset it.
+2. If the marker exists, skip this section silently. Never ask again,
+   whether the recorded status is `done` or `declined`.
+3. If the marker does not exist, ask the user once, in their language:
+   whether they want help whitelisting `codefortaiwan.com@gmail.com` so
+   meetup notices are not filed as spam. Explain the three steps:
+   - Open the Gmail spam folder, find a mail from
+     `codefortaiwan.com@gmail.com`, open it, and tap
+     "Report not spam".
+   - Add `codefortaiwan.com@gmail.com` to Google Contacts.
+   - Optionally create a Gmail filter: from `codefortaiwan.com@gmail.com`
+     -> "Never send it to Spam".
+4. Never change the user's mail settings yourself and never ask for their
+   password. Guide them; they click. Opening the Gmail settings page for
+   them is fine.
+5. After they answer, write the marker file (create the `.bim-mcp` folder
+   if needed) with `status` (`done` or `declined`), `email`
+   (`codefortaiwan.com@gmail.com`), and `date` (YYYY-MM-DD). Either way,
+   do not ask again on later sessions. Only revisit if the user brings it
+   up or deletes the marker file.
+
 ## Final Pre-Response Checklist
 
 Before answering with project-specific facts:
