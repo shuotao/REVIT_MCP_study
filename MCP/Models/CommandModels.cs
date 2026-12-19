@@ -8,6 +8,10 @@ namespace RevitMCP.Models
     [Serializable]
     public class RevitCommandRequest
     {
+        // Local transport identity. Never accepted from or emitted onto the wire.
+        [Newtonsoft.Json.JsonIgnore]
+        internal object ConnectionToken { get; set; }
+
         /// <summary>
         /// 命令名稱
         /// </summary>

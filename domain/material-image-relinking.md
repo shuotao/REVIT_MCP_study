@@ -15,7 +15,7 @@ metadata:
 
 ## 目的
 
-使用 `relink_material_images`，將目前作用中 Revit 文件內已遺失的 Material Appearance Asset 影像，重新指向使用者提供的影像資料夾。工具只依完整檔名比對，不依資料夾名稱、檔案大小或相似度猜測。
+使用 `relink_material_images`，將目前作用中 Revit 文件內已遺失的 Material Appearance Asset 影像，重新指向使用者提供的影像資料夾。工具先依完整檔名建立候選，再優先採用相關材料資料夾內的檔案。
 
 ## 操作順序
 
@@ -32,20 +32,22 @@ metadata:
 - 原值是有效絕對檔案路徑時直接保留。
 - 原值是相對路徑時，以 RVT 所在資料夾解析；未儲存文件沒有可用的 RVT 基準路徑，因此不能判為有效相對路徑。
 
+根目錄至候選父目錄任一層的完整名稱可匹配材料原名、Windows 安全化名稱、`名稱 [ElementId]` 或 `名稱 [ElementId-N]`。共用 Asset 合併所有相關材料的匹配。若沒有材料資料夾候選，才使用全域候選。多檔內容相同時，按 Windows 路徑穩定排序取首筆。`Repaired.MatchScope` 記錄匹配範圍，`IdenticalDuplicates` 是已匹配項目的子集。
+
 ## 判定表
 
 | 狀態 | 條件 | 動作 |
 |---|---|---|
 | `empty` | Bitmap 值為空 | 忽略，不列入修復或錯誤 |
 | `valid` | 原絕對路徑或 RVT 相對路徑仍存在 | 保留原值，列入 `Valid` |
-| `unique` | 原路徑失效，資料夾索引恰有一個同檔名候選 | `dryRun` 列入預計修復；正式執行寫入新路徑 |
+| `unique` | 原路徑失效，有效候選集合僅一筆，或所有候選的 SHA-256 一致 | `dryRun` 列入預計修復；正式執行寫入新路徑 |
 | `unresolved` | 找不到同檔名候選 | 保留原值，列入 `Unresolved` |
-| `conflict` | 找到兩個以上同檔名候選 | 不猜測、不寫入，列出全部候選路徑 |
+| `conflict` | 有效候選的內容不同，或無法讀取其中任一檔案 | 不猜測、不寫入，列出全部候選路徑 |
 
 ## Appearance Asset 與交易規則
 
 - 依 Appearance Asset ElementId 分組；多個 Material 共用同一 Asset 時只處理一次，結果列出全部材料名稱。
-- 遞迴走訪 Asset properties 與 connected properties，處理 Diffuse、Bump、Cutout 等使用 Unified Bitmap 的巢狀貼圖；深度超過 64 層視為該 Asset 失敗。
+- 遞迴走訪 Asset properties 與 connected properties，處理 Diffuse、Bump、Cutout 等名稱去除前後空白後以 `_Bitmap` 結尾的巢狀字串屬性（不分大小寫，排除 `_Bitmap_urn`）；深度超過 64 層視為該 Asset 失敗。
 - 正式執行使用一個外層 Transaction，每個 Asset 使用獨立 SubTransaction 與 `AppearanceAssetEditScope`。
 - 新路徑必須通過 `AssetPropertyString.IsValidValue` 才可寫入。
 - 單一 Asset 發生例外時，只 rollback 該 Asset 並列入 `AssetFailures`；其他 Asset 繼續處理。外層 Transaction 發生致命錯誤時全部 rollback。
@@ -54,7 +56,7 @@ metadata:
 ## 非目標
 
 - 不修改 Revit 的 Additional Render Appearance Paths。
-- 不自動處理同名衝突，也不以檔案大小、日期或資料夾相似度選檔。
+- 衝突時保留原值。`ConflictReason` 區分 `different_content` 與 `hash_read_failure`，後者附 `HashErrors`。
 - 不自動儲存文件、不同步中央檔、不重新載入連結模型。
 - 不處理連結模型內的材料；需要處理時，先把該模型開成作用文件。
 

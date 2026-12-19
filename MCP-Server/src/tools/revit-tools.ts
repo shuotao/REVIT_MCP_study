@@ -11,6 +11,7 @@
 import { RevitSocketClient } from "../socket.js";
 import { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { registerRevitTools as registerProfileTools } from "./index.js";
+import { executeLinkDisplayCopy } from "./link-display-copy.js";
 
 /**
  * 依 Profile 註冊工具（實際 Profile 篩選邏輯在 index.ts）
@@ -32,7 +33,7 @@ export function commandTimeoutMs(commandName: string): number {
 
     // 全模型檢討（含連結模型逐點射線 / 逐段實體過濾）與影像輸出在大型專案可能超過 120 秒；
     // 逾時後 Revit 仍會繼續跑，重跑會重複放標記，所以給 300 秒。
-    const LONG_RUNNING_COMMANDS = new Set(["check_beam_clear_height", "check_mep_spacing", "export_view_image", "batch_modify_elements", "create_wall_outline_area", "adjust_wall_tops_to_structure", "create_beams_between_columns", "create_floors_from_beams", "audit_room_egress"]);
+    const LONG_RUNNING_COMMANDS = new Set(["check_beam_clear_height", "check_mep_spacing", "export_view_image", "batch_modify_elements", "create_wall_outline_area", "adjust_wall_tops_to_structure", "create_beams_between_columns", "create_floors_from_beams", "audit_room_egress", "relink_material_images"]);
 
     // 互動點選：停在 Revit 等使用者切視窗、點選，時間由人決定，給 300 秒（pick-tools.ts）。
     const INTERACTIVE_COMMANDS = new Set(["pick_points", "pick_elements"]);
@@ -50,6 +51,10 @@ export async function executeRevitTool(
     args: Record<string, any>,
     client: RevitSocketClient
 ): Promise<any> {
+    if (toolName === "copy_link_display_settings") {
+        return executeLinkDisplayCopy(args, client);
+    }
+
     // 將工具名稱轉換為 Revit 命令名稱
     // 如果是 query_elements_with_filter，映射到 C# 的 query_elements
     const commandName = toolName === "query_elements_with_filter" ? "query_elements" : toolName;

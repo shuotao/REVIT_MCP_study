@@ -44,6 +44,11 @@ namespace RevitMCP.Core
 
         public event EventHandler<RevitCommandRequest> CommandReceived;
         public bool IsRunning => _isRunning;
+        internal bool IsCurrentConnection(object token)
+        {
+            lock (_connectionLock)
+                return ReferenceEquals(_activeSocket, token) && _activeSocket?.State == WebSocketState.Open;
+        }
         public bool IsConnected
         {
             get
@@ -285,6 +290,8 @@ namespace RevitMCP.Core
                 return (false, null);
             }
 
+            LinkDisplayCopyJobs.CancelPending("MCP 連線已釋放，工作已取消。", toClose);
+
             try
             {
                 // 必須用 Abort()，不能用 CloseAsync：CloseAsync 需要等待對方回應 close frame，
@@ -344,7 +351,7 @@ namespace RevitMCP.Core
                         {
                             string message = Encoding.UTF8.GetString(ms.ToArray());
                             Logger.Debug($"[Socket] 接收到訊息 (長度: {message.Length}): {message}");
-                            HandleMessage(message);
+                            HandleMessage(message, socket);
                         }
                     }
                 }
@@ -365,6 +372,7 @@ namespace RevitMCP.Core
             }
             finally
             {
+                LinkDisplayCopyJobs.CancelPending("MCP 已斷線，尚未執行的工作已取消。", socket);
                 lock (_connectionLock)
                 {
                     if (ReferenceEquals(_activeSocket, socket))
@@ -391,11 +399,12 @@ namespace RevitMCP.Core
         /// <summary>
         /// 處理接收到的訊息
         /// </summary>
-        private void HandleMessage(string message)
+        private void HandleMessage(string message, WebSocket socket)
         {
             try
             {
                 var request = JsonConvert.DeserializeObject<RevitCommandRequest>(message);
+                request.ConnectionToken = socket;
                 Logger.Info($"[Socket] 處理命令: {request.CommandName} (RequestId: {request.RequestId})");
                 CommandReceived?.Invoke(this, request);
             }
@@ -478,6 +487,7 @@ namespace RevitMCP.Core
 
                 if (ws != null)
                 {
+                    LinkDisplayCopyJobs.CancelPending("MCP 服務已停止，工作已取消。", ws);
                     try
                     {
                         ws.Abort();

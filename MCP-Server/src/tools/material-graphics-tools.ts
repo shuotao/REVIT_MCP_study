@@ -50,7 +50,7 @@ export const materialGraphicsTools: Tool[] = [
     },
     {
         name: "relink_material_images",
-        description: "遞迴搜尋新的材料影像資料夾，依完整檔名（含副檔名、不分大小寫）重新連結目前作用中 Revit 文件內遺失的 Appearance Asset 貼圖。呼叫前必須取得使用者提供的資料夾路徑；若使用者尚未提供，請先要求使用者貼上新的材料影像根資料夾路徑，不要猜測或自行挑選。有效連結保持不變；同名多檔只回報衝突，不自動選擇。dryRun=true 只預覽，不修改模型。",
+        description: "遞迴搜尋新的材料影像資料夾，依完整檔名（含副檔名、不分大小寫）重新連結目前作用中 Revit 文件內遺失的 Appearance Asset 貼圖。呼叫前必須取得使用者提供的資料夾路徑；若使用者尚未提供，請先要求使用者貼上新的材料影像根資料夾路徑，不要猜測或自行挑選。有效連結保持不變；辨識 *_Bitmap 字串欄位。先比對材料資料夾，再回退至全域同檔名候選；多候選的 SHA-256 全部一致時選排序首筆，內容不同或讀取失敗則回報衝突。dryRun=true 只預覽，不修改模型。",
         inputSchema: {
             type: "object",
             properties: {

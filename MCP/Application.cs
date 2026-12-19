@@ -957,6 +957,7 @@ namespace RevitMCP
         /// <summary>文件關閉前收乾淨相機預覽視窗（見 OnStartup 訂閱處註解）。</summary>
         private static void OnCameraManagerDocumentClosing(object sender, Autodesk.Revit.DB.Events.DocumentClosingEventArgs e)
         {
+            LinkDisplayCopyJobs.DocumentClosing(e.Document);
             try
             {
                 // 2026-09-26 稽核：族群文件（本工具建 A 標記族群時 fam.Close）與連結文件的關閉不影響面板與快取。
@@ -1196,6 +1197,12 @@ namespace RevitMCP
         /// </summary>
         private static async void OnCommandReceived(object sender, Models.RevitCommandRequest request)
         {
+            if (LinkDisplayCopyJobs.TryHandleControl(request, out var controlResponse))
+            {
+                if (sender is SocketService source) await source.SendResponseAsync(controlResponse);
+                return;
+            }
+
             // 使用外部事件在 Revit UI 執行緒執行命令
             ExternalEventManager.Instance.ExecuteCommand((uiApp) =>
             {
