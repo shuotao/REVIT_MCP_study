@@ -73,6 +73,7 @@
 | `dwg-double-line-wall-extraction.md` | 工作流程（延伸用法） | 重用 `preview_dwg_beams` 的 `includeGeometry` 取雙線牆中心線，審查後交給 `create_wall`；提案者回報可行、維護者未實機驗證，無專屬 Skill |
 | `stair-annotation-replication.md` | 工作流程 | 讀樓梯剖面尺寸標註所參考的面，在另一視圖重新取參考後重建尺寸標註與踏板編號（含連結模型樓梯）；未經維護者實機驗證，無專屬 Skill |
 | `permit-area-decomposition.md` | 方法規格 | 建照求積的外框取得與修復、17 種分割方式與自動挑選、判形與算式、弧邊弓形、對帳、寫回面積邊界與 Area；外框融合、分割、建立 Area 目前沒有對應工具（†），工具出現後可改列 Skill |
+| `interior-unfolded-elevation-workflow.md` | 工作流程 | 大型或不規則空間的室內牆立面展開（沿牆逐段剖面、依牆序左右相鄰排圖）；房間 → 連續牆面規劃、依淨距批次建剖面、依牆序排版目前沒有對應工具，半自動流程只用現有工具；工具出現後可改列 Skill |
 | `README.md` | 目錄導航 | 本檔案，不是工作流程 |
 
 ---
