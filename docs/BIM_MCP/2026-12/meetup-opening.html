@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>2026-12-20 十二月小聚開場 · 這一年，每個月 · BIM_MCP</title>
-<meta property="og:title" content="MCP 十二月小聚開場：這一年，每個月（2025-12 → 2026-12）">
-<meta property="og:description" content="13 個月逐月回顧：工具 28→277、Domain 4→127、Skills 0→70，19 位 PR 作者。">
+<title>2026-12-20 十二月小聚開場 · 十二月回顧 · BIM_MCP</title>
+<meta property="og:title" content="MCP 十二月小聚開場：十二月回顧">
+<meta property="og:description" content="2026-12：工具 239→277、Domain 94→127、Skills 61→70。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@300;400;600;700;800&display=swap">
@@ -106,278 +106,48 @@ h2 { font-size:54px; font-weight:800; line-height:1.2; margin-bottom:36px; }
 <div data-snapshot="2026-12-20" style="position:fixed;bottom:12px;right:12px;z-index:9999;background:rgba(15,23,42,.92);color:#fbbf24;padding:6px 14px;font-size:12px;border:1px solid #334155;border-radius:8px;pointer-events:none;">2026-12-20 活動快照 snapshot · 數字為當時狀態，最新統計見 BIM_MCP 知識站</div>
 <div id="stage">
 <section class="slide cover" data-title="封面">
-  <div class="eyebrow">MCP 十二月小聚 · 2026-12-20 · 開場</div>
-  <h1>這一年，<br>每個月。</h1>
-  <p class="sub">REVIT_MCP_study 從 2025-12-10 第一個 commit 到 2026-12-19：<br>13 個月，733 個 commit，19 位 PR 作者。</p>
+  <div class="eyebrow">MCP 十二月小聚 · 2026-12-20</div>
+  <h1>十二月回顧</h1>
   <div class="cover-stats">
-    <div><b>28<i>→</i>277</b><span>MCP 工具</span></div>
-    <div><b>4<i>→</i>127</b><span>Domain SOP</span></div>
-    <div><b>0<i>→</i>70</b><span>Skills</span></div>
+    <div><b>239<i>→</i>277</b><span>MCP 工具</span></div>
+    <div><b>94<i>→</i>127</b><span>Domain SOP</span></div>
+    <div><b>61<i>→</i>70</b><span>Skills</span></div>
   </div>
-  <p class="hint">← → 或空白鍵換頁 · F 全螢幕</p>
 </section>
-<section class="slide" data-title="三條線">
-  <div class="eyebrow">一年三條線 · 月底數字</div>
-  <h2>工具長得最快，知識在 12 月追上來</h2>
-  <div class="chart-wrap">
-    <div class="legend" aria-hidden="true"><span><i style="background:var(--s1)"></i>MCP 工具</span><span><i style="background:var(--s2)"></i>Domain SOP</span><span><i style="background:var(--s3)"></i>Skills</span></div>
-    <div class="chart" id="growth"></div>
-    <div class="tip" id="tip" role="status"></div>
-  </div>
-  <p class="note">2026-05 以前的工具數是從原始碼搜尋工具名稱估出來的（約少 5 支，虛線段）；6 月起為 CLAUDE.md 記錄的數字。<button class="tbl-btn" id="tblBtn">看數字表</button></p>
-  <table class="data-tbl" id="tbl" hidden><thead><tr><th>月份</th><th>工具</th><th>Domain</th><th>Skills</th></tr></thead><tbody><tr><td>2025-12</td><td>約 28</td><td>4</td><td>0</td></tr><tr><td>2026-01</td><td>約 28</td><td>9</td><td>0</td></tr><tr><td>2026-02</td><td>約 33</td><td>14</td><td>0</td></tr><tr><td>2026-03</td><td>約 55</td><td>26</td><td>18</td></tr><tr><td>2026-04</td><td>約 78</td><td>33</td><td>19</td></tr><tr><td>2026-05</td><td>約 84</td><td>40</td><td>20</td></tr><tr><td>2026-06</td><td>101</td><td>55</td><td>25</td></tr><tr><td>2026-07</td><td>167</td><td>75</td><td>50</td></tr><tr><td>2026-08</td><td>192</td><td>83</td><td>61</td></tr><tr><td>2026-09</td><td>192</td><td>84</td><td>61</td></tr><tr><td>2026-10</td><td>239</td><td>94</td><td>61</td></tr><tr><td>2026-11</td><td>249</td><td>95</td><td>61</td></tr><tr><td>2026-12</td><td>277</td><td>127</td><td>70</td></tr></tbody></table>
+<section class="slide" data-title="12-08 PR">
+  <div class="eyebrow">12-08 · 收編 PR</div>
+  <h2>3 支 PR</h2>
+  <ul class="pts"><li><span class="pt">CAD 圖塊：Linked DWG 巢狀 block 改走 SymbolGeometry</span><span class="src">#147 @Rumi-3653</span></li><li><span class="pt">單位與排煙工具的法條引用修正</span><span class="src">#149 @a0917-cell</span></li><li><span class="pt">rfa_* 族群編輯器 10 支、Revit 2027 支援、rfa-family-authoring domain</span><span class="src">#153 @CWLin0518 · 工具 239→249</span></li></ul>
 </section>
-<section class="slide month" data-title="2025-12">
-  <div class="tl"><span class="tl-dot on" title="2025-12"></span><span class="tl-dot" title="2026-01"></span><span class="tl-dot" title="2026-02"></span><span class="tl-dot" title="2026-03"></span><span class="tl-dot" title="2026-04"></span><span class="tl-dot" title="2026-05"></span><span class="tl-dot" title="2026-06"></span><span class="tl-dot" title="2026-07"></span><span class="tl-dot" title="2026-08"></span><span class="tl-dot" title="2026-09"></span><span class="tl-dot" title="2026-10"></span><span class="tl-dot" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2025</div>
-      <div class="mnum">12<small>月</small></div>
-      <div class="mtheme">專案誕生：從零到可安裝</div>
-      <div class="mstats"><div class="ms"><b>約 28</b><span>tools</span></div><div class="ms"><b>4</b><span>domain</span></div><div class="ms"><b>0</b><span>skills</span></div><div class="ms"><b>38</b><span>commits</span></div><div class="ms"><b>0</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">12-10 第一個 commit：Revit MCP - AI-Powered Revit Control</span><span class="src">9c83823</span></li><li><span class="pt">12-11～12 加入軸線／柱、家具工具，CHANGELOG 1.1→1.3</span><span class="src">0429cc2 · 25b69dd</span></li><li><span class="pt">12-17 元素上色：牆體防火時效視覺化</span><span class="src">10c859d</span></li><li><span class="pt">12-19 WebSocket 埠號 8765→8964；12-22 埠號自動重置</span><span class="src">72775a3 · 58a16bd</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>還沒有外部 PR；README 加上 YouTube 示範影片</div>
-    </div>
-  </div>
-  <div class="take">一個人起頭，先讓 AI 摸得到 Revit</div>
+<section class="slide" data-title="12-08 fork">
+  <div class="eyebrow">12-08 · 從 fork 收編</div>
+  <h2>5 項 · 工具 249→262</h2>
+  <ul class="pts"><li><span class="pt">Revit 2027 產生剖面 Key Plan 當機修正</span><span class="src">@CyberPotato0416</span></li><li><span class="pt">視圖樣板篩選器覆寫同步、剖面自動排上圖紙</span><span class="src">@SEven777-a</span></li><li><span class="pt">preview_dwg_beams 加 includeGeometry，雙線辨識可用來翻牆</span><span class="src">@sx89514 · issue #150</span></li><li><span class="pt">避難步行距離檢討 audit_room_egress</span><span class="src">@phondo · @Fanchiang0418</span></li><li><span class="pt">照範本建圖紙放視圖、樓梯剖面標註重建</span><span class="src">@jw1210</span></li></ul>
 </section>
-<section class="slide month" data-title="2026-01">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot on" title="2026-01"></span><span class="tl-dot" title="2026-02"></span><span class="tl-dot" title="2026-03"></span><span class="tl-dot" title="2026-04"></span><span class="tl-dot" title="2026-05"></span><span class="tl-dot" title="2026-06"></span><span class="tl-dot" title="2026-07"></span><span class="tl-dot" title="2026-08"></span><span class="tl-dot" title="2026-09"></span><span class="tl-dot" title="2026-10"></span><span class="tl-dot" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">1<small>月</small></div>
-      <div class="mtheme">立規矩：協作流程上線</div>
-      <div class="mstats"><div class="ms"><b>約 28</b><span>tools</span></div><div class="ms"><b>9</b><span>domain</span></div><div class="ms"><b>0</b><span>skills</span></div><div class="ms"><b>12</b><span>commits</span></div><div class="ms"><b>0</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">01-02 Jackle Protocol 升級（Lessons／Review／Explain）</span><span class="src">59bfb09</span></li><li><span class="pt">01-04 工作流程文件、觸發規則、QA 檢查清單</span><span class="src">132403e · a0c8708</span></li><li><span class="pt">01-07 CODEOWNERS、PR 檢查、貢獻指南</span><span class="src">0afd96a</span></li><li><span class="pt">01-19 外牆開口檢查；01-25 Add-in 部署修復</span><span class="src">440b029 · a5c5186</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>一月小聚：fork → clone → Contribute 的第一課（逐字稿 02-03 入庫）</div>
-    </div>
-  </div>
-  <div class="take">先有規則，才有人敢一起寫</div>
+<section class="slide" data-title="電子報">
+  <div class="eyebrow">12-09 · 12 月電子報</div>
+  <h2>6 篇</h2>
+  <ul class="pts"><li><span class="pt">Revit 2027 產生剖面 Key Plan 會當機——原因與修正</span><span class="src">01</span></li><li><span class="pt">視圖樣板篩選器一鍵對齊、剖面自動排上圖紙</span><span class="src">02</span></li><li><span class="pt">一個參數，讓梁翻模的辨識也能拿來翻牆</span><span class="src">03</span></li><li><span class="pt">避難步行距離檢討</span><span class="src">04</span></li><li><span class="pt">照範本建圖紙、把樓梯標註照樣重做一層</span><span class="src">05</span></li><li><span class="pt">介面升級：功能區服務狀態圖示、相機管理面板</span><span class="src">06 · @laytonluo @7alexhuang-ux</span></li></ul>
 </section>
-<section class="slide month" data-title="2026-02">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot past" title="2026-01"></span><span class="tl-dot on" title="2026-02"></span><span class="tl-dot" title="2026-03"></span><span class="tl-dot" title="2026-04"></span><span class="tl-dot" title="2026-05"></span><span class="tl-dot" title="2026-06"></span><span class="tl-dot" title="2026-07"></span><span class="tl-dot" title="2026-08"></span><span class="tl-dot" title="2026-09"></span><span class="tl-dot" title="2026-10"></span><span class="tl-dot" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">2<small>月</small></div>
-      <div class="mtheme">第一批外部 PR 進門</div>
-      <div class="mstats"><div class="ms"><b>約 33</b><span>tools</span></div><div class="ms"><b>14</b><span>domain</span></div><div class="ms"><b>0</b><span>skills</span></div><div class="ms"><b>20</b><span>commits</span></div><div class="ms"><b>6</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">停車位兩份 domain（PR #3、#4）</span><span class="src">09baae4 · 71e219e</span></li><li><span class="pt">有分支走廊檢討流程 #5；帷幕牆面板排列 #7</span><span class="src">09295ad</span></li><li><span class="pt">探索式元素篩選 get_active_schema、日誌面板</span><span class="src">a9689cb · 145db6d</span></li><li><span class="pt">Skills 與 Antigravity 部署指南、提示工程 101</span><span class="src">90a7b39 · cb3f73a</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>@ChimingLu @taiwanbanana @yihuiiiii @916kevin-gif @7alexhuang-ux @h30190</div>
-    </div>
-  </div>
-  <div class="take">建築師開出人生第一支 PR</div>
+<section class="slide" data-title="實機測試">
+  <div class="eyebrow">12-08～12-09 · Revit 2025 實機測試</div>
+  <h2>測試後修正</h2>
+  <ul class="pts"><li><span class="pt">audit_room_egress：七項缺陷修正，重測通過</span><span class="src">log 12-09 01:00～02:00</span></li><li><span class="pt">清除舊路徑改為只刪工具自己標記的 PathOfTravel</span><span class="src">log 12-09 02:00</span></li><li><span class="pt">auto_layout_sheets：避開圖紙上既有視埠、圖紙編號規則統一</span><span class="src">log 12-09 03:30～05:00</span></li><li><span class="pt">create_dimensions_from_references：含軸線參考重測通過</span><span class="src">log 12-09 07:30</span></li></ul>
 </section>
-<section class="slide month" data-title="2026-03">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot past" title="2026-01"></span><span class="tl-dot past" title="2026-02"></span><span class="tl-dot on" title="2026-03"></span><span class="tl-dot" title="2026-04"></span><span class="tl-dot" title="2026-05"></span><span class="tl-dot" title="2026-06"></span><span class="tl-dot" title="2026-07"></span><span class="tl-dot" title="2026-08"></span><span class="tl-dot" title="2026-09"></span><span class="tl-dot" title="2026-10"></span><span class="tl-dot" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">3<small>月</small></div>
-      <div class="mtheme">架構 V2 與第一批 Skill</div>
-      <div class="mstats"><div class="ms"><b>約 55</b><span>tools</span></div><div class="ms"><b>26</b><span>domain</span></div><div class="ms"><b>18</b><span>skills</span></div><div class="ms"><b>88</b><span>commits</span></div><div class="ms"><b>3</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">v1.5.0 四支新工具、v1.5.1 多版本統一建置</span><span class="src">a74415e · 5feffcb</span></li><li><span class="pt">Architecture V2 模組化工具系統，整合 #11 #12 #13</span><span class="src">8b2dbf5 · 39946c4</span></li><li><span class="pt">Skill 從 0 起步：domain 轉 Skill ＋ 新 Skill</span><span class="src">b0f5ba5 · c9699d3</span></li><li><span class="pt">帷幕牆＋排煙窗 C# 實作，跨 Revit 2022–2026（#17）</span><span class="src">725dfaf</span></li><li><span class="pt">新手安裝大修：UTF-8 BOM、8964 埠三層防禦</span><span class="src">45ee2dc · 8b8c198</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>@davidhsu68-dvstudio @Jacky820507 @7alexhuang-ux；0328 讀書會</div>
-    </div>
-  </div>
-  <div class="take">Domain 寫成 Skill，知識開始能被呼叫</div>
+<section class="slide" data-title="12-12 收編">
+  <div class="eyebrow">12-12 · 收編 PR</div>
+  <h2>19 支 PR · 工具 262→272</h2>
+  <ul class="pts"><li><span class="pt">domain／skill／lessons 16 支（裝修、視圖建立、明細表、面積方案、修訂雲、Excel 等）</span><span class="src">#155～#166、#175～#178 @Jacky820507</span></li><li><span class="pt">DWG 翻模稽核 audit_dwg_import、結構尺寸表 export_dwg_size_table</span><span class="src">#167 @a0917-cell</span></li><li><span class="pt">互動點選、繞牆面積、批次文字替換、牆頂貼齊結構、柱→樑→板、門窗型別標記重編（8 支）</span><span class="src">#168 @a0917-cell</span></li><li><span class="pt">CAD 詳圖淨化匯入與自動排版 SOP</span><span class="src">#179 @ottina</span></li></ul>
 </section>
-<section class="slide month" data-title="2026-04">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot past" title="2026-01"></span><span class="tl-dot past" title="2026-02"></span><span class="tl-dot past" title="2026-03"></span><span class="tl-dot on" title="2026-04"></span><span class="tl-dot" title="2026-05"></span><span class="tl-dot" title="2026-06"></span><span class="tl-dot" title="2026-07"></span><span class="tl-dot" title="2026-08"></span><span class="tl-dot" title="2026-09"></span><span class="tl-dot" title="2026-10"></span><span class="tl-dot" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">4<small>月</small></div>
-      <div class="mtheme">記憶系統與防幻覺憲法</div>
-      <div class="mstats"><div class="ms"><b>約 78</b><span>tools</span></div><div class="ms"><b>33</b><span>domain</span></div><div class="ms"><b>19</b><span>skills</span></div><div class="ms"><b>63</b><span>commits</span></div><div class="ms"><b>3</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">整合 #14 fork 的 18 支工具，工具 55→76</span><span class="src">f6b0816 · e9cdfef</span></li><li><span class="pt">導入 Karpathy LLM Wiki：事件 log 系統</span><span class="src">1e7f28d · log 04-21</span></li><li><span class="pt">MEP × 結構碰撞偵測完整整合</span><span class="src">b3c8aba · log 04-22</span></li><li><span class="pt">Tool Call Data Honesty、Domain Method Compliance 入憲</span><span class="src">603fd09 · log 04-23</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>@916kevin-gif @Jacky820507 @7alexhuang-ux；四月小聚（0425）</div>
-    </div>
-  </div>
-  <div class="take">AI 會說謊，所以先立憲法</div>
+<section class="slide" data-title="AI 助手">
+  <div class="eyebrow">12-12 · 同週</div>
+  <h2>Revit 內建 AI 助手</h2>
+  <ul class="pts"><li><span class="pt">Revit 內建 WPF AI 助手停靠面板：MCP 工具、Domain／Skill 載入、對話依文件綁定</span><span class="src">#180 @h30190</span></li><li><span class="pt">join_element_geometry：接合實體重疊的元素（例：柱切牆）</span><span class="src">#181 @MaxCoffeeYu · 工具 273</span></li><li><span class="pt">AI 助手面板 Markdown 反斜線跳脫修正</span><span class="src">@a0917-cell</span></li></ul>
 </section>
-<section class="slide month" data-title="2026-05">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot past" title="2026-01"></span><span class="tl-dot past" title="2026-02"></span><span class="tl-dot past" title="2026-03"></span><span class="tl-dot past" title="2026-04"></span><span class="tl-dot on" title="2026-05"></span><span class="tl-dot" title="2026-06"></span><span class="tl-dot" title="2026-07"></span><span class="tl-dot" title="2026-08"></span><span class="tl-dot" title="2026-09"></span><span class="tl-dot" title="2026-10"></span><span class="tl-dot" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">5<small>月</small></div>
-      <div class="mtheme">fork 收編與知識站上線</div>
-      <div class="mstats"><div class="ms"><b>約 84</b><span>tools</span></div><div class="ms"><b>40</b><span>domain</span></div><div class="ms"><b>20</b><span>skills</span></div><div class="ms"><b>68</b><span>commits</span></div><div class="ms"><b>9</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">全面盤點 fork、PR、Issue，QA/QC 77/77 PASS</span><span class="src">log 05-12</span></li><li><span class="pt">Branch A 收編 taiwanbanana fork，補測 7/7</span><span class="src">log 05-13</span></li><li><span class="pt">Branch C 收編 move／flip 等工具（#49）</span><span class="src">09b3369</span></li><li><span class="pt">BIM_MCP 知識站上線</span><span class="src">3222da3 · log 05-19</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>@916kevin-gif @CyberPotato0416 @Jacky820507；五月小聚：限制顯現器（0523）</div>
-    </div>
-  </div>
-  <div class="take">沒開 PR 的貢獻，也要找回來</div>
-</section>
-<section class="slide month" data-title="2026-06">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot past" title="2026-01"></span><span class="tl-dot past" title="2026-02"></span><span class="tl-dot past" title="2026-03"></span><span class="tl-dot past" title="2026-04"></span><span class="tl-dot past" title="2026-05"></span><span class="tl-dot on" title="2026-06"></span><span class="tl-dot" title="2026-07"></span><span class="tl-dot" title="2026-08"></span><span class="tl-dot" title="2026-09"></span><span class="tl-dot" title="2026-10"></span><span class="tl-dot" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">6<small>月</small></div>
-      <div class="mtheme">DWG 翻模與個人 Wiki</div>
-      <div class="mstats"><div class="ms"><b>101</b><span>tools</span></div><div class="ms"><b>55</b><span>domain</span></div><div class="ms"><b>25</b><span>skills</span></div><div class="ms"><b>51</b><span>commits</span></div><div class="ms"><b>6</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">DWG 圖層批次建柱，實機 30/30</span><span class="src">4d2375f · log 06-09</span></li><li><span class="pt">結構樑翻模正式上線（#67）</span><span class="src">0c8dcc9 · log 06-25</span></li><li><span class="pt">個人 LLM Wiki：Obsidian vault 與 /ingest /lint /wiki</span><span class="src">log 06-12</span></li><li><span class="pt">hj-pr-proposal 做成可安裝的 plugin</span><span class="src">8a2f64e</span></li><li><span class="pt">R25／R26 ElementId 跨版本修復</span><span class="src">cfbd442 · log 06-30</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>@SEven777-a @916kevin-gif @CyberPotato0416 @ChimingLu @Roy-y111；六月小聚（0621）</div>
-    </div>
-  </div>
-  <div class="take">CAD 底圖到 Revit 構件，一鍵翻模</div>
-</section>
-<section class="slide month" data-title="2026-07">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot past" title="2026-01"></span><span class="tl-dot past" title="2026-02"></span><span class="tl-dot past" title="2026-03"></span><span class="tl-dot past" title="2026-04"></span><span class="tl-dot past" title="2026-05"></span><span class="tl-dot past" title="2026-06"></span><span class="tl-dot on" title="2026-07"></span><span class="tl-dot" title="2026-08"></span><span class="tl-dot" title="2026-09"></span><span class="tl-dot" title="2026-10"></span><span class="tl-dot" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">7<small>月</small></div>
-      <div class="mtheme">五波收編、上架 Registry</div>
-      <div class="mstats"><div class="ms"><b>167</b><span>tools</span></div><div class="ms"><b>75</b><span>domain</span></div><div class="ms"><b>50</b><span>skills</span></div><div class="ms"><b>125</b><span>commits</span></div><div class="ms"><b>16</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">五波 fork 收編，工具 103→146</span><span class="src">ba7d069 · log 07-09</span></li><li><span class="pt">貢獻者致謝頁上架</span><span class="src">c309e36</span></li><li><span class="pt">上架官方 MCP Registry ＋ npm 套件</span><span class="src">bce0353 · 07-16</span></li><li><span class="pt">v1.6.0：工具標註、MCP Apps 碰撞檢視器</span><span class="src">fcb61a5 · c22bce9</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>@SEven777-a @7alexhuang-ux @Jacky820507 @Roy-y111 @CyberPotato0416；七月工作坊「AI 說的對，還是聽起來對？」</div>
-    </div>
-  </div>
-  <div class="take">從台灣社群走上官方 MCP 目錄</div>
-</section>
-<section class="slide month" data-title="2026-08">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot past" title="2026-01"></span><span class="tl-dot past" title="2026-02"></span><span class="tl-dot past" title="2026-03"></span><span class="tl-dot past" title="2026-04"></span><span class="tl-dot past" title="2026-05"></span><span class="tl-dot past" title="2026-06"></span><span class="tl-dot past" title="2026-07"></span><span class="tl-dot on" title="2026-08"></span><span class="tl-dot" title="2026-09"></span><span class="tl-dot" title="2026-10"></span><span class="tl-dot" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">8<small>月</small></div>
-      <div class="mtheme">抓假綠燈、收綠建材</div>
-      <div class="mstats"><div class="ms"><b>192</b><span>tools</span></div><div class="ms"><b>83</b><span>domain</span></div><div class="ms"><b>61</b><span>skills</span></div><div class="ms"><b>55</b><span>commits</span></div><div class="ms"><b>0</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">新增 /loop-up，修掉 QA/QC 7-3 的假綠燈</span><span class="src">448ea12 · log 08-10</span></li><li><span class="pt">Archicad backend 提案 #98 收編為 Skill</span><span class="src">d29e95b</span></li><li><span class="pt">收編 #124 開孔候選掃描、#115 CAD 圖塊放置</span><span class="src">816455a · 1761148</span></li><li><span class="pt">收編 #116 綠建材 GM_ 工具鏈與資料新鮮度三層</span><span class="src">e0a3fa2 · 2faacc5</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>全部以本地收編結案（GitHub 顯示 closed）：@916kevin-gif @Rumi-3653 @Archwiz-boss @NicheSam @CWLin0518</div>
-    </div>
-  </div>
-  <div class="take">綠燈不等於正確，閘門也要被檢查</div>
-</section>
-<section class="slide month" data-title="2026-09">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot past" title="2026-01"></span><span class="tl-dot past" title="2026-02"></span><span class="tl-dot past" title="2026-03"></span><span class="tl-dot past" title="2026-04"></span><span class="tl-dot past" title="2026-05"></span><span class="tl-dot past" title="2026-06"></span><span class="tl-dot past" title="2026-07"></span><span class="tl-dot past" title="2026-08"></span><span class="tl-dot on" title="2026-09"></span><span class="tl-dot" title="2026-10"></span><span class="tl-dot" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">9<small>月</small></div>
-      <div class="mtheme">main 安靜，fork 在長大</div>
-      <div class="mstats"><div class="ms"><b>192</b><span>tools</span></div><div class="ms"><b>84</b><span>domain</span></div><div class="ms"><b>61</b><span>skills</span></div><div class="ms"><b>12</b><span>commits</span></div><div class="ms"><b>0</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">main 的 12 筆全是 Archicad 轉譯邊界文件（10 月經 #130 合入）</span><span class="src">81ca408</span></li><li><span class="pt">TABC 綠建材主資料庫首次建立</span><span class="src">log 09-01</span></li><li><span class="pt">相機管理面板、視圖診斷工具在貢獻者分支開發</span><span class="src">log 09-09～09-28</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>@Archwiz-boss 的 Archicad 文件；相機面板與診斷工具在貢獻者分支成形</div>
-    </div>
-  </div>
-  <div class="take">看不到 commit，不代表沒人在寫</div>
-</section>
-<section class="slide month" data-title="2026-10">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot past" title="2026-01"></span><span class="tl-dot past" title="2026-02"></span><span class="tl-dot past" title="2026-03"></span><span class="tl-dot past" title="2026-04"></span><span class="tl-dot past" title="2026-05"></span><span class="tl-dot past" title="2026-06"></span><span class="tl-dot past" title="2026-07"></span><span class="tl-dot past" title="2026-08"></span><span class="tl-dot past" title="2026-09"></span><span class="tl-dot on" title="2026-10"></span><span class="tl-dot" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">10<small>月</small></div>
-      <div class="mtheme">Revit 介面與大規模收編</div>
-      <div class="mstats"><div class="ms"><b>239</b><span>tools</span></div><div class="ms"><b>94</b><span>domain</span></div><div class="ms"><b>61</b><span>skills</span></div><div class="ms"><b>80</b><span>commits</span></div><div class="ms"><b>7</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">相機管理停靠面板＋ribbon ON/OFF 圖示，工具 192→221</span><span class="src">f21ee13 · 02ea622</span></li><li><span class="pt">10-22 七支 PR 併入、修四個缺陷、重新盤點 144 個 fork</span><span class="src">88980e3</span></li><li><span class="pt">10-23 五個 fork 收編，工具 220→239</span><span class="src">58ab724</span></li><li><span class="pt">tools-index 改由腳本產生；知識站改版（淺色、搜尋、報名閘門）</span><span class="src">d326677 · log 10-23</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>@CyberPotato0416 @Archwiz-boss @916kevin-gif；收編 @7alexhuang-ux @laytonluo @bestwish1987-hash</div>
-    </div>
-  </div>
-  <div class="take">AI 工具第一次長出 Revit 面板</div>
-</section>
-<section class="slide month" data-title="2026-11">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot past" title="2026-01"></span><span class="tl-dot past" title="2026-02"></span><span class="tl-dot past" title="2026-03"></span><span class="tl-dot past" title="2026-04"></span><span class="tl-dot past" title="2026-05"></span><span class="tl-dot past" title="2026-06"></span><span class="tl-dot past" title="2026-07"></span><span class="tl-dot past" title="2026-08"></span><span class="tl-dot past" title="2026-09"></span><span class="tl-dot past" title="2026-10"></span><span class="tl-dot on" title="2026-11"></span><span class="tl-dot" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">11<small>月</small></div>
-      <div class="mtheme">族群編輯器與 Revit 2027</div>
-      <div class="mstats"><div class="ms"><b>249</b><span>tools</span></div><div class="ms"><b>95</b><span>domain</span></div><div class="ms"><b>61</b><span>skills</span></div><div class="ms"><b>5</b><span>commits</span></div><div class="ms"><b>0</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">rfa_* 族群編輯器工具兩批</span><span class="src">4944f2f · 7ec453a</span></li><li><span class="pt">Revit 2027 建置與部署支援</span><span class="src">3ce23f1</span></li><li><span class="pt">參數化圓管掃掠＋rfa domain，Revit 2027 實測 PASS</span><span class="src">d57bbde · log 11-10</span></li><li><span class="pt">以上 12-08 才經 #153 合入 main</span><span class="src">log 12-08</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>@CWLin0518；#152 回報第一次部署 Build failed</div>
-    </div>
-  </div>
-  <div class="take">Revit 2027 上線，族群也能交給 AI 做</div>
-</section>
-<section class="slide month" data-title="2026-12">
-  <div class="tl"><span class="tl-dot past" title="2025-12"></span><span class="tl-dot past" title="2026-01"></span><span class="tl-dot past" title="2026-02"></span><span class="tl-dot past" title="2026-03"></span><span class="tl-dot past" title="2026-04"></span><span class="tl-dot past" title="2026-05"></span><span class="tl-dot past" title="2026-06"></span><span class="tl-dot past" title="2026-07"></span><span class="tl-dot past" title="2026-08"></span><span class="tl-dot past" title="2026-09"></span><span class="tl-dot past" title="2026-10"></span><span class="tl-dot past" title="2026-11"></span><span class="tl-dot on" title="2026-12"></span></div>
-  <div class="mgrid">
-    <div class="mleft">
-      <div class="myear">2026</div>
-      <div class="mnum">12<small>月</small></div>
-      <div class="mtheme">收編高峰＋Revit 內建 AI</div>
-      <div class="mstats"><div class="ms"><b>277</b><span>tools</span></div><div class="ms"><b>127</b><span>domain</span></div><div class="ms"><b>70</b><span>skills</span></div><div class="ms"><b>116</b><span>commits</span></div><div class="ms"><b>28</b><span>merged PR</span></div></div>
-    </div>
-    <div class="mright">
-      <ul class="pts"><li><span class="pt">12-08 五項收編，工具 249→262，發 12 月電子報</span><span class="src">cf7c489</span></li><li><span class="pt">避難步行距離檢討：Revit 2025 實機測試與七項修正</span><span class="src">972e491 · 1ffd08d</span></li><li><span class="pt">12-12 19 支 PR 全數收編，open PR 清零</span><span class="src">log 12-12</span></li><li><span class="pt">Revit 內建 AI 助手停靠面板（#180）</span><span class="src">5c12d62</span></li><li><span class="pt">12-19 再收 6 支（含 #182 建照面積計算），達 277／127／70</span><span class="src">1fc5952</span></li></ul>
-      <div class="comm"><span class="tag">社群</span>@Jacky820507 @ciszon21-commits @916kevin-gif @CyberPotato0416 @yunchen-kt @MaxCoffeeYu @h30190 @a0917-cell @CWLin0518 @Rumi-3653</div>
-    </div>
-  </div>
-  <div class="take">一個月 28 支 PR，AI 住進 Revit</div>
-</section>
-<section class="slide" data-title="十二月三次收編">
-  <div class="eyebrow">十二月 · 三次收編</div>
-  <h2>一個月，open PR 清零兩次</h2>
-  <div class="steps">
-    <div class="step"><div class="sd">12-08</div><div class="sn">249 → 262</div><p>五項收編：剖面 Key Plan 崩潰修正、樣板篩選器同步與自動排圖、DWG 梁幾何、避難步行距離、圖紙與樓梯標註。同步發 12 月電子報。</p></div>
-    <div class="step"><div class="sd">12-12</div><div class="sn">262 → 273</div><p>19 支 PR 全收（16 支來自 @Jacky820507 的 domain／skill／lessons），兩支衝突本地解完。內建 AI 助手面板（#180）、join_element_geometry 同週上線。</p></div>
-    <div class="step"><div class="sd">12-19</div><div class="sn">273 → 277</div><p>再收 6 支：建照面積計算三工具（#182）、連結顯示設定複製（#186）、建照求積分割、室內展開立面、標籤引線正交、lessons L-096～L-119。</p></div>
-  </div>
-  <p class="note">12-19 的六支在本機驗過：R22～R27 編譯 0 error、面積切塊離線測試 628/628、契約測試 7/7。<strong>#182、#186 還沒在 Revit 實機測過。</strong></p>
-</section>
-<section class="slide" data-title="謝謝這些人">
-  <div class="eyebrow">全年 · 貢獻者</div>
-  <h2>19 位 PR 作者，還有沒開 PR 也被找回來的人</h2>
-  <div class="authors"><span class="au"><b>@Jacky820507</b><i>25</i></span><span class="au"><b>@916kevin-gif</b><i>9</i></span><span class="au"><b>@CyberPotato0416</b><i>8</i></span><span class="au"><b>@shuotao</b><i>7</i></span><span class="au"><b>@7alexhuang-ux</b><i>4</i></span><span class="au"><b>@Archwiz-boss</b><i>4</i></span><span class="au"><b>@SEven777-a</b><i>3</i></span><span class="au"><b>@ciszon21-commits</b><i>3</i></span><span class="au"><b>@Roy-y111</b><i>2</i></span><span class="au"><b>@h30190</b><i>2</i></span><span class="au"><b>@ChimingLu</b><i>2</i></span><span class="au"><b>@a0917-cell</b><i>2</i></span><span class="au"><b>@yunchen-kt</b><i>1</i></span><span class="au"><b>@yihuiiiii</b><i>1</i></span><span class="au"><b>@taiwanbanana</b><i>1</i></span><span class="au"><b>@Rumi-3653</b><i>1</i></span><span class="au"><b>@MaxCoffeeYu</b><i>1</i></span><span class="au"><b>@davidhsu68-dvstudio</b><i>1</i></span><span class="au"><b>@CWLin0518</b><i>1</i></span></div>
-  <p class="note">數字是 GitHub 上標為 merged 的 PR 數（至 2026-12-19）。另有以本地收編、PR 標為 closed 的貢獻者（未計入）：@laytonluo、@bestwish1987-hash、@NicheSam、@ottina、@lesleyliuke 等。完整名單見 <a href="../reference/contributors.html">貢獻者致謝</a>。</p>
-</section>
-<section class="slide" data-title="五個轉折">
-  <div class="eyebrow">全年 · 五個轉折</div>
-  <h2>回頭看，這五個月改變了方向</h2>
-  <ol class="turns">
-    <li><b>2026-03</b><span>架構 V2 ＋ Skill 誕生：工具模組化，Skills 0→18</span></li>
-    <li><b>2026-04</b><span>記憶與憲法：事件 log ＋「資料必須來自工具回傳」</span></li>
-    <li><b>2026-07</b><span>五波收編 ＋ 上架官方 MCP Registry、v1.6.0</span></li>
-    <li><b>2026-10</b><span>進入 Revit 介面：相機管理停靠面板 ＋ ribbon 圖示</span></li>
-    <li><b>2026-12</b><span>收編高峰 ＋ Revit 內建 AI 助手：一個月 28 支 PR</span></li>
-  </ol>
-</section>
-<section class="slide" data-title="還沒做到">
-  <div class="eyebrow">誠實面 · 還沒做到</div>
-  <h2>數字長得快，驗證追得慢</h2>
-  <div class="todo">
-    <div class="td"><b>實機驗證落後</b><p>12 月收進來的程式，有一部分只有編譯與離線測試，還沒在 Revit 跑過（#182、#186）。</p></div>
-    <div class="td"><b>工具太多，要收斂</b><p>#138「50 支工具可收斂成約 15 支」從 10 月討論到現在，只試點退場 2 支。</p></div>
-    <div class="td"><b>等人實作的提案</b><p>#169～#174 共 6 個工具提案（修訂雲、面積計畫、圖號對照表、Excel 回寫、視圖上圖紙、裝修批次），#154 排水通氣檢核 domain 提案。</p></div>
-    <div class="td"><b>新手第一次部署</b><p>#152 Build failed：裝 .NET 10 SDK 可解，安裝器已會偵測，等回報者確認。</p></div>
-  </div>
-  <p class="note">目前 open：PR 0 支、Issue 14 個（2026-12-19）。</p>
-</section>
-<section class="slide cover end" data-title="進入今天">
-  <div class="eyebrow">從回顧到今天</div>
-  <h1>明年，<br>先把每一支都跑過一次。</h1>
-  <p class="sub">fork → 改 → PR：一月小聚教的第一課，到今天還是同一條路。</p>
-  <p class="links"><a href="../index.html">BIM_MCP 知識站</a> · <a href="../reference/tools-index.html">Tools 索引</a> · <a href="https://github.com/shuotao/REVIT_MCP_study" target="_blank" rel="noopener">GitHub</a></p>
+<section class="slide" data-title="12-19 收編">
+  <div class="eyebrow">12-19 · 收編 PR</div>
+  <h2>6 支 PR · 工具 273→277</h2>
+  <ul class="pts"><li><span class="pt">建照面積計算：check_area_calculation、update_area_formulas、update_area_cut_lines</span><span class="src">#182 @yunchen-kt</span></li><li><span class="pt">copy_link_display_settings、材質影像重新連結同名檔判定</span><span class="src">#186 @916kevin-gif</span></li><li><span class="pt">標籤引線正交整理</span><span class="src">#185 @CyberPotato0416</span></li><li><span class="pt">室內牆立面展開圖</span><span class="src">#187 @ciszon21-commits</span></li><li><span class="pt">建照求積的外框分割</span><span class="src">#188 @ciszon21-commits</span></li><li><span class="pt">lessons L-096～L-119</span><span class="src">#189 @ciszon21-commits</span></li></ul>
 </section>
 </div>
 <div id="bar"></div>
@@ -385,88 +155,25 @@ h2 { font-size:54px; font-weight:800; line-height:1.2; margin-bottom:36px; }
 <div id="count"></div>
 <script>
 (function(){
-  var DATA = [{"m": "2025-12", "t": 28, "d": 4, "s": 0, "a": true}, {"m": "2026-01", "t": 28, "d": 9, "s": 0, "a": true}, {"m": "2026-02", "t": 33, "d": 14, "s": 0, "a": true}, {"m": "2026-03", "t": 55, "d": 26, "s": 18, "a": true}, {"m": "2026-04", "t": 78, "d": 33, "s": 19, "a": true}, {"m": "2026-05", "t": 84, "d": 40, "s": 20, "a": true}, {"m": "2026-06", "t": 101, "d": 55, "s": 25, "a": false}, {"m": "2026-07", "t": 167, "d": 75, "s": 50, "a": false}, {"m": "2026-08", "t": 192, "d": 83, "s": 61, "a": false}, {"m": "2026-09", "t": 192, "d": 84, "s": 61, "a": false}, {"m": "2026-10", "t": 239, "d": 94, "s": 61, "a": false}, {"m": "2026-11", "t": 249, "d": 95, "s": 61, "a": false}, {"m": "2026-12", "t": 277, "d": 127, "s": 70, "a": false}];
-  var slides = [].slice.call(document.querySelectorAll('.slide'));
-  var cur = 0;
-  function fit(){
-    var s = Math.min(window.innerWidth/1600, window.innerHeight/900);
-    document.getElementById('stage').style.transform = 'translate(-50%,-50%) scale(' + s + ')';
-  }
+  var slides = [].slice.call(document.querySelectorAll('.slide')), cur = 0;
+  function fit(){ var s = Math.min(innerWidth/1600, innerHeight/900); document.getElementById('stage').style.transform = 'translate(-50%,-50%) scale(' + s + ')'; }
   function go(n){
     cur = Math.max(0, Math.min(slides.length-1, n));
     slides.forEach(function(el,i){ el.classList.toggle('active', i===cur); });
     document.getElementById('bar').style.width = ((cur+1)/slides.length*100) + '%';
-    document.getElementById('count').textContent = (cur+1) + ' / ' + slides.length + ' · ' + slides[cur].dataset.title;
+    document.getElementById('count').textContent = (cur+1) + ' / ' + slides.length;
     if (location.hash !== '#' + (cur+1)) history.replaceState(null, '', '#' + (cur+1));
   }
   document.addEventListener('keydown', function(e){
     if (['ArrowRight','PageDown',' ','Enter'].indexOf(e.key) >= 0) { e.preventDefault(); go(cur+1); }
     else if (['ArrowLeft','PageUp','Backspace'].indexOf(e.key) >= 0) { e.preventDefault(); go(cur-1); }
-    else if (e.key === 'Home') go(0);
-    else if (e.key === 'End') go(slides.length-1);
+    else if (e.key === 'Home') go(0); else if (e.key === 'End') go(slides.length-1);
     else if (e.key === 'f' || e.key === 'F') { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); }
   });
-  document.getElementById('stage').addEventListener('click', function(e){
-    if (e.target.closest('a,button,.chart,table')) return;
-    go(e.clientX > window.innerWidth/2 ? cur+1 : cur-1);
-  });
-  window.addEventListener('resize', fit);
-  window.addEventListener('hashchange', function(){ var n = parseInt(location.hash.slice(1),10); if (n) go(n-1); });
-
-  // growth chart: one axis (count), three series, direct end labels + legend, hover crosshair
-  var W = 1408, H = 500, L = 70, R = 150, T = 20, B = 50;
-  var max = 300, n = DATA.length;
-  function x(i){ return L + i*(W-L-R)/(n-1); }
-  function y(v){ return T + (H-T-B)*(1 - v/max); }
-  var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns,'svg');
-  svg.setAttribute('viewBox','0 0 '+W+' '+H); svg.setAttribute('width',W); svg.setAttribute('height',H);
-  svg.setAttribute('role','img'); svg.setAttribute('aria-label','2025-12 到 2026-12 月底工具、Domain、Skills 數量折線圖');
-  function el(tag, attrs, text){ var e = document.createElementNS(ns,tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (text!=null) e.textContent = text; svg.appendChild(e); return e; }
-  [0,100,200,300].forEach(function(v){
-    el('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:'rgba(255,255,255,.08)','stroke-width':1});
-    el('text',{x:L-14,y:y(v)+6,'text-anchor':'end','font-size':16,fill:'rgba(255,255,255,.5)','font-family':'JetBrains Mono'}, v);
-  });
-  DATA.forEach(function(d,i){
-    if (i%2===0 || i===n-1) el('text',{x:x(i),y:H-16,'text-anchor':'middle','font-size':15,fill:'rgba(255,255,255,.5)','font-family':'JetBrains Mono'}, d.m.replace('20','').replace('-','/'));
-  });
-  var S = [{k:'t',c:'#338ced',name:'MCP 工具'},{k:'d',c:'#e76624',name:'Domain'},{k:'s',c:'#00a888',name:'Skills'}];
-  S.forEach(function(s){
-    var solid = [], dash = [];
-    DATA.forEach(function(d,i){
-      var p = x(i)+','+y(d[s.k]);
-      if (s.k==='t' && i<=6) dash.push(p);
-      if (!(s.k==='t' && i<6)) solid.push(p);
-    });
-    if (dash.length) el('polyline',{points:dash.join(' '),fill:'none',stroke:s.c,'stroke-width':2,'stroke-dasharray':'6 6'});
-    el('polyline',{points:solid.join(' '),fill:'none',stroke:s.c,'stroke-width':2,'stroke-linejoin':'round'});
-    var last = DATA[n-1];
-    el('circle',{cx:x(n-1),cy:y(last[s.k]),r:5,fill:s.c,stroke:'#000','stroke-width':2});
-    el('text',{x:x(n-1)+14,y:y(last[s.k])+6,'font-size':18,fill:'#fff','font-family':'Noto Sans TC'}, s.name+' '+last[s.k]);
-  });
-  var cross = el('line',{x1:0,x2:0,y1:T,y2:H-B,stroke:'rgba(255,255,255,.3)','stroke-width':1,visibility:'hidden'});
-  var dots = S.map(function(s){ return el('circle',{r:6,fill:s.c,stroke:'#000','stroke-width':2,visibility:'hidden'}); });
-  var hit = el('rect',{x:L,y:T,width:W-L-R,height:H-T-B,fill:'transparent'});
-  var tip = document.getElementById('tip'), box = document.getElementById('growth');
-  box.appendChild(svg);
-  function hover(ev){
-    var r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
-    var i = Math.max(0, Math.min(n-1, Math.round((sx-L)/((W-L-R)/(n-1))))), d = DATA[i];
-    cross.setAttribute('x1',x(i)); cross.setAttribute('x2',x(i)); cross.setAttribute('visibility','visible');
-    S.forEach(function(s,j){ dots[j].setAttribute('cx',x(i)); dots[j].setAttribute('cy',y(d[s.k])); dots[j].setAttribute('visibility','visible'); });
-    tip.innerHTML = '<div style="font-family:JetBrains Mono;color:rgba(255,255,255,.6);margin-bottom:4px">'+d.m+'</div>' +
-      S.map(function(s){ return '<div class="r"><span class="k"><i style="background:'+s.c+'"></i>'+s.name+'</span><span class="v">'+(s.k==='t'&&d.a?'約 ':'')+d[s.k]+'</span></div>'; }).join('');
-    tip.style.display = 'block';
-    var wr = box.parentNode.getBoundingClientRect(), sc = wr.width / box.parentNode.offsetWidth;
-    var px = (ev.clientX - wr.left)/sc, py = (ev.clientY - wr.top)/sc;
-    tip.style.left = (px > box.offsetWidth*0.7 ? px - 240 : px + 20) + 'px'; tip.style.top = (py - 40) + 'px';
-  }
-  hit.addEventListener('mousemove', hover);
-  hit.addEventListener('mouseleave', function(){ tip.style.display='none'; cross.setAttribute('visibility','hidden'); dots.forEach(function(d){ d.setAttribute('visibility','hidden'); }); });
-  document.getElementById('tblBtn').addEventListener('click', function(){ var t = document.getElementById('tbl'); t.hidden = !t.hidden; });
-
-  fit();
-  var start = parseInt(location.hash.slice(1),10);
-  go(start ? start-1 : 0);
+  document.getElementById('stage').addEventListener('click', function(e){ if (e.target.closest('a')) return; go(e.clientX > innerWidth/2 ? cur+1 : cur-1); });
+  addEventListener('resize', fit);
+  addEventListener('hashchange', function(){ var n = parseInt(location.hash.slice(1),10); if (n) go(n-1); });
+  fit(); var st = parseInt(location.hash.slice(1),10); go(st ? st-1 : 0);
 })();
 </script>
 </body>
