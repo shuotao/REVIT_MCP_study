@@ -37,8 +37,8 @@ These counts must be derived from source, not copied by memory.
 
 | Item | Current Count | Source of Truth |
 |---|---:|---|
-| Runtime MCP tools | 273 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
-| Domain SOP files | 123 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
+| Runtime MCP tools | 277 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
+| Domain SOP files | 127 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
 | Claude skills | 70 | `.claude/skills/*/SKILL.md` |
 
 When these numbers change, update `CLAUDE.md`, `README.md`, `README.zh-TW.md`, `docs/DOCUMENT_AUDIENCE_INVENTORY.md`, and any public site copy that makes grand-total claims. Then run `scripts/verify-qaqc.ps1 -SkipBuild -SkipDeploy`.

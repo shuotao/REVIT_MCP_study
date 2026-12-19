@@ -33,7 +33,7 @@
 | `dependent-view-crop-workflow.md` | dependent-view-crop | 從屬視圖、分區出圖 |
 | `walking-egress-review.md` | walking-egress-review | 步行距離、避難步行距離、第93條、逃生距離 |
 
-### 不需要成為 Skill 的 Domain（36 個，含 README）
+### 不需要成為 Skill 的 Domain（40 個，含 README）
 
 | Domain 文件 | 類型 | 不成為 Skill 的原因 |
 |------------|------|-------------------|
@@ -74,6 +74,8 @@
 | `stair-annotation-replication.md` | 工作流程 | 讀樓梯剖面尺寸標註所參考的面，在另一視圖重新取參考後重建尺寸標註與踏板編號（含連結模型樓梯）；未經維護者實機驗證，無專屬 Skill |
 | `permit-area-decomposition.md` | 方法規格 | 建照求積的外框取得與修復、17 種分割方式與自動挑選、判形與算式、弧邊弓形、對帳、寫回面積邊界與 Area；外框融合、分割、建立 Area 目前沒有對應工具（†），工具出現後可改列 Skill |
 | `interior-unfolded-elevation-workflow.md` | 工作流程 | 大型或不規則空間的室內牆立面展開（沿牆逐段剖面、依牆序左右相鄰排圖）；房間 → 連續牆面規劃、依淨距批次建剖面、依牆序排版目前沒有對應工具，半自動流程只用現有工具；工具出現後可改列 Skill |
+| `tag-leader-orthogonal-alignment.md` | 方法規格 | 標籤引線整理成沿視圖軸的 90 度折線、箭頭端點不動（Revit 2027 範例模型實測：平面、旋轉平面、剖面）；目前沒有對應工具，工具出現後可改列 Skill |
+| `link-display-copy-workflow.md` | 工作流程 | 單一工具 `copy_link_display_settings` 的使用流程（來源、目標、複製範圍與版本限制）；單工具不必開 Skill |
 | `README.md` | 目錄導航 | 本檔案，不是工作流程 |
 
 ---
