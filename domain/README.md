@@ -72,6 +72,7 @@
 | `revit-regenerate-in-subtransaction.md` | 防呆／踩雷 SOP | 不要在 SubTransaction 內為了驗證而 `doc.Regenerate()`、剖面視圖不逐元素 `SetElementOverrides`（Revit 2027 剖面 Key Plan 崩潰，貢獻者回報）；維護者未實機重現，無專屬 Skill |
 | `dwg-double-line-wall-extraction.md` | 工作流程（延伸用法） | 重用 `preview_dwg_beams` 的 `includeGeometry` 取雙線牆中心線，審查後交給 `create_wall`；提案者回報可行、維護者未實機驗證，無專屬 Skill |
 | `stair-annotation-replication.md` | 工作流程 | 讀樓梯剖面尺寸標註所參考的面，在另一視圖重新取參考後重建尺寸標註與踏板編號（含連結模型樓梯）；未經維護者實機驗證，無專屬 Skill |
+| `permit-area-decomposition.md` | 方法規格 | 建照求積的外框取得與修復、17 種分割方式與自動挑選、判形與算式、弧邊弓形、對帳、寫回面積邊界與 Area；外框融合、分割、建立 Area 目前沒有對應工具（†），工具出現後可改列 Skill |
 | `README.md` | 目錄導航 | 本檔案，不是工作流程 |
 
 ---
