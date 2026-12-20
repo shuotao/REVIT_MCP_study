@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -9,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using RevitMCP.Telemetry;
 
 namespace RevitMCP.Agent
 {
@@ -156,14 +158,83 @@ namespace RevitMCP.Agent
             if (string.IsNullOrWhiteSpace(profile.Model))
                 throw new InvalidOperationException("尚未設定 Model 名稱，請先開啟 Agent 設定。");
 
+            Activity activity = RevitMcpTelemetry.StartAgentActivity("llm.chat", ActivityKind.Client);
+            if (activity != null)
+            {
+                activity.SetTag("gen_ai.system", "openai-compatible");
+                activity.SetTag("gen_ai.operation.name", "chat");
+                activity.SetTag("gen_ai.request.model", profile.Model);
+                activity.SetTag("gen_ai.request.stream", true);
+                activity.SetTag("gen_ai.request.temperature", profile.Temperature);
+                if (profile.MaxTokens > 0)
+                    activity.SetTag("gen_ai.request.max_tokens", profile.MaxTokens);
+                if (tools != null)
+                    activity.SetTag("revit_mcp.tool_definitions.count", tools.Count);
+                if (Uri.TryCreate(profile.BaseUrl, UriKind.Absolute, out Uri endpointUri))
+                {
+                    activity.SetTag("server.address", endpointUri.Host);
+                    if (!endpointUri.IsDefaultPort)
+                        activity.SetTag("server.port", endpointUri.Port);
+                }
+            }
+
             try
             {
-                return await SendChatCoreAsync(profile, messages, tools, onContentDelta, includeStreamOptions: true, ct).ConfigureAwait(false);
+                try
+                {
+                    LlmTurnResult result = await SendChatCoreAsync(profile, messages, tools, onContentDelta, includeStreamOptions: true, activity, ct).ConfigureAwait(false);
+                    AnnotateLlmResult(activity, result);
+                    return result;
+                }
+                catch (HttpRequestException ex) when (ex.Message.IndexOf("stream_options", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    // 部分 OpenAI 相容端點不支援 stream_options，自動降級重試
+                    activity?.AddEvent(new ActivityEvent("retry_without_stream_options"));
+                    activity?.SetTag("revit_mcp.llm.retry", true);
+                    LlmTurnResult result = await SendChatCoreAsync(profile, messages, tools, onContentDelta, includeStreamOptions: false, activity, ct).ConfigureAwait(false);
+                    AnnotateLlmResult(activity, result);
+                    return result;
+                }
             }
-            catch (HttpRequestException ex) when (ex.Message.IndexOf("stream_options", StringComparison.OrdinalIgnoreCase) >= 0)
+            catch (OperationCanceledException ex)
             {
-                // 部分 OpenAI 相容端點不支援 stream_options，自動降級重試
-                return await SendChatCoreAsync(profile, messages, tools, onContentDelta, includeStreamOptions: false, ct).ConfigureAwait(false);
+                if (activity != null)
+                {
+                    activity.SetTag("error.type", ex.GetType().FullName);
+                    activity.SetTag("revit_mcp.llm.cancelled", true);
+                    activity.SetStatus(ActivityStatusCode.Error, "cancelled");
+                }
+                throw;
+            }
+            catch (Exception ex)
+            {
+                RevitMcpTelemetry.MarkError(activity, ex);
+                throw;
+            }
+            finally
+            {
+                activity?.Dispose();
+            }
+        }
+
+        private static void AnnotateLlmResult(Activity? activity, LlmTurnResult? result)
+        {
+            if (activity == null || result == null) return;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(result.FinishReason))
+                    activity.SetTag("gen_ai.response.finish_reasons", result.FinishReason);
+                if (result.PromptTokens.HasValue)
+                    activity.SetTag("gen_ai.usage.input_tokens", result.PromptTokens.Value);
+                if (result.CompletionTokens.HasValue)
+                    activity.SetTag("gen_ai.usage.output_tokens", result.CompletionTokens.Value);
+                if (result.TotalTokens.HasValue)
+                    activity.SetTag("gen_ai.usage.total_tokens", result.TotalTokens.Value);
+                activity.SetStatus(ActivityStatusCode.Ok);
+            }
+            catch
+            {
+                // Telemetry must never affect the LLM call flow.
             }
         }
 
@@ -173,6 +244,7 @@ namespace RevitMCP.Agent
             JArray tools,
             Action<string> onContentDelta,
             bool includeStreamOptions,
+            Activity? activity,
             CancellationToken ct)
         {
             string endpoint = BuildEndpoint(profile.BaseUrl);
@@ -210,6 +282,7 @@ namespace RevitMCP.Agent
 
                 using (var resp = await SharedHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
                 {
+                    activity?.SetTag("http.response.status_code", (int)resp.StatusCode);
                     if (!resp.IsSuccessStatusCode)
                     {
                         string errBody = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
