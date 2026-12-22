@@ -317,7 +317,17 @@ namespace RevitMCP.Core.Grading
                 using (_timeline.Measure("邊界點加入與重生"))
                 {
                     EnsurePointLimit(existingPositions.Count + pointsToAdd.Count);
+#if REVIT2025_OR_GREATER
                     editor.AddPoints(pointsToAdd);
+#else
+                    // Revit 2024.0 has no SlabShapeEditor.AddPoints (added in a later 2024 update);
+                    // DrawPoint exists from 2024.0 onward, so add the points one at a time.
+                    // (Found when R24 was pinned to the 2024.0 API baseline; approach from fork alex/main.)
+                    foreach (var addedPoint in pointsToAdd)
+                    {
+                        editor.DrawPoint(addedPoint);
+                    }
+#endif
                     doc.Regenerate();
                 }
             }
@@ -533,12 +543,23 @@ namespace RevitMCP.Core.Grading
             return topZ;
         }
 
+        // SlabShapeVertex.IsValidObject is not in the Revit 2024.0 API; there the vertex
+        // array is read fresh from the editor each time, so a null check is sufficient.
+        private static bool IsUsableVertex(SlabShapeVertex vertex)
+        {
+#if REVIT2025_OR_GREATER
+            return vertex != null && vertex.IsValidObject;
+#else
+            return vertex != null;
+#endif
+        }
+
         private static List<XYZ> CollectVertexPositions(SlabShapeEditor editor)
         {
             var positions = new List<XYZ>();
             foreach (SlabShapeVertex vertex in editor.SlabShapeVertices)
             {
-                if (vertex != null && vertex.IsValidObject)
+                if (IsUsableVertex(vertex))
                 {
                     positions.Add(vertex.Position);
                 }
@@ -576,7 +597,7 @@ namespace RevitMCP.Core.Grading
             var vertices = new List<SlabShapeVertex>();
             foreach (SlabShapeVertex vertex in editor.SlabShapeVertices)
             {
-                if (vertex != null && vertex.IsValidObject)
+                if (IsUsableVertex(vertex))
                 {
                     vertices.Add(vertex);
                 }
@@ -649,7 +670,7 @@ namespace RevitMCP.Core.Grading
             var vertices = new List<SlabShapeVertex>();
             foreach (SlabShapeVertex vertex in editor.SlabShapeVertices)
             {
-                if (vertex != null && vertex.IsValidObject)
+                if (IsUsableVertex(vertex))
                 {
                     vertices.Add(vertex);
                 }

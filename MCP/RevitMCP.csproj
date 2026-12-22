@@ -15,9 +15,28 @@
     </Configurations>
   </PropertyGroup>
 
+  <!--
+    Revit API reference version: every config is pinned to the oldest stable patch of its
+    year that Nice3point.Revit.Api.* publishes (the ".0" baseline). Compiling against the
+    latest patch (e.g. 2024.3) lets code call methods that a Revit 2024.0 install does not
+    have, and the DLL then fails only at runtime with MissingMethodException. Compiling
+    against the baseline makes the compiler catch those calls instead.
+    Note: 2022 has no 2022.0 package on NuGet; 2022.1.1 is the oldest available.
+    (Idea from fork alex/main, 7alexhuang-ux; extended here from R24 to R22..R27.)
+  -->
+  <PropertyGroup>
+    <RevitApiPackageVersion>$(RevitVersion).*</RevitApiPackageVersion>
+    <RevitApiPackageVersion Condition="'$(RevitVersion)' == '2022'">2022.1.1</RevitApiPackageVersion>
+    <RevitApiPackageVersion Condition="'$(RevitVersion)' == '2023'">2023.0.1</RevitApiPackageVersion>
+    <RevitApiPackageVersion Condition="'$(RevitVersion)' == '2024'">2024.0.0</RevitApiPackageVersion>
+    <RevitApiPackageVersion Condition="'$(RevitVersion)' == '2025'">2025.0.2</RevitApiPackageVersion>
+    <RevitApiPackageVersion Condition="'$(RevitVersion)' == '2026'">2026.0.4</RevitApiPackageVersion>
+    <RevitApiPackageVersion Condition="'$(RevitVersion)' == '2027'">2027.0.0</RevitApiPackageVersion>
+  </PropertyGroup>
+
   <ItemGroup>
-    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitVersion).*" />
-    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitVersion).*" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitApiPackageVersion)" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitApiPackageVersion)" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="ClosedXML" Version="0.102.3" />
     <!-- OpenTelemetry only for .NET 8/10 (Revit 2025-2027). Revit 2024 ships DiagnosticSource 4.0.1.0 in its
