@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    AreaPlanLogic.cs has no Revit dependency, so this harness compiles the source file
+    directly instead of loading the built add-in (same pattern as RevitMCP.Tests.AreaDecomposer).
+    Opting out of tests/Directory.Build.props drops the net48 + Revit install requirement.
+  -->
+  <PropertyGroup>
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>RevitMCP.Tests.AreaPlan</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\MCP\Core\AreaPlanLogic.cs" Link="AreaPlanLogic.cs" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

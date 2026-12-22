@@ -3,7 +3,7 @@ name: area-scheme-management
 description: "Revit 面積計畫（Area Scheme）與 Area 元素的建立與維護方法規格：建立必要專案參數、面積健檢與依房間種子自動放置、複製邊界線與面積到其他面積計畫、面積重編號（含互換的兩階段寫法）、依房間邊界／牆（含連結模型）／CAD 圖層產生區域線、清除重複與整批清除（刪前備份）、依戶別×分類的列式輸出與面積清單匯出。當使用者提到面積計畫、Area、區域線、建地平面圖、面積邊界線、依房間種子放置面積、面積重編號、重複面積、牆轉區域線、CAD 轉區域線、面積清單、area scheme、area boundary line、area plan、renumber areas 時使用。"
 metadata:
   version: "1.0"
-  updated: "2026-12-04"
+  updated: "2026-12-22"
   references:
     - "Autodesk Revit API 2026 — Area Class: https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/44ffe200-fb00-b64d-a2fb-6db2299eaef8.htm"
     - "Autodesk Revit API 2026 — BuiltInParameter Enumeration (AREA_TYPE): https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/fb011c91-be7e-f737-28c7-3f1e1917a0e0.htm"
@@ -24,7 +24,7 @@ metadata:
 
 # 面積計畫與 Area 元素管理
 
-> **本文件為方法規格**；目前沒有對應的面積計畫／Area 管理 MCP 工具，供自行實作者與 AI 作為規格依據；文中「工具」指實作者應提供的能力。文中以 snake_case 寫出的工具名稱皆為目前已存在者；標 † 者為目前沒有對應工具的能力描述。標「作者觀察，待查證」者為實務觀察，尚未逐版本驗證 Revit 行為。
+> **本文件為方法規格**；面積計畫／Area 管理的部分步驟已有實驗性 MCP 工具（見 §14；未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1），其餘供自行實作者與 AI 作為規格依據；文中「工具」指實作者應提供的能力。文中以 snake_case 寫出的工具名稱皆為目前已存在者；標 † 者為目前沒有對應工具的能力描述。標「作者觀察，待查證」者為實務觀察，尚未逐版本驗證 Revit 行為。
 
 ## 1. 目的與適用情境
 
@@ -85,7 +85,7 @@ Revit 的 **Area（面積）** 元素放在**面積平面（Area Plan）**，由
 - **分類依 Revit 失敗定義的 GUID（`BuiltInFailures`），不依警告文字**：警告訊息隨介面語系翻譯，文字比對在中文介面下會失效。
 - **API 沒有 `IsRedundant`。** 不要自創「多餘」規則；誠實的訊號是 Revit 自己的警告，原文照列給操作者判斷。
 
-### 4.2 自動放置（依房間種子）†
+### 4.2 自動放置（依房間種子）— `place_areas_from_rooms`（實驗性：未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）；健檢（§4.1）：`get_area_plans_status`（實驗性：未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）
 
 目的：為每個尚未被 Area 覆蓋的房間，在對應面積平面建立 Area 與標籤，編號與名稱可取自房間。
 
@@ -104,7 +104,7 @@ Revit 的 **Area（面積）** 元素放在**面積平面（Area Plan）**，由
 - 面積邊界線的類別是 `OST_AreaSchemeLines`（名稱寫 scheme 而非 boundary，容易找錯）。
 - `ViewPlan.AreaScheme` 在所有平面視圖都存在，但只有面積平面才有意義：以屬性值判斷，不用視圖類型名稱。未封閉者讀封閉輪廓回傳空迴圈：**空結果是資料，不是錯誤**，預覽應據此標示。
 
-## 5. 面積重編號 †
+## 5. 面積重編號 — `renumber_areas`（實驗性：未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）
 
 1. **排序方式**可選：平面位置（左→右／上→下）、現有編號、名稱、面積大小；每層重起或全部連號。
 2. **位置排序用分排**，分排錨點取該排第一個成員的座標、不跟前一筆比較，做法同 `parking-auto-numbering.md` §5（與 `room-numbering-workflow.md` 的 Y 分排同一套）。
@@ -113,7 +113,7 @@ Revit 的 **Area（面積）** 元素放在**面積平面（Area Plan）**，由
 5. **目標編號被「不在本次範圍內」的 Area 占用 → 拒絕**：調整寫入順序無法解決。單一交易；任何一處被拒整批回復。先 dry-run 列出「舊→新」、「不變」、「無法執行（原因）」。
 6. **兩階段寫法（互換時必需）**：Revit 對重複的 Area 編號只警告、不拒絕，直接依序寫入一次互換會暫時同號而照樣提交。判定條件：「某筆的目標編號目前被同一批內**另一筆**持有」。此時先全部改成**暫時編號**、再改成最終編號；暫時編號的標記字串要延長到與任何既有編號都不衝突。
 
-## 6. 區域線（面積邊界線）†
+## 6. 區域線（面積邊界線）— §6.1：`create_area_boundaries_from_rooms`（實驗性：未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）；§6.2–6.4 †
 
 區域線畫在面積平面；畫好之後再放置 Area。三種來源：
 
@@ -146,7 +146,7 @@ Revit 的 **Area（面積）** 元素放在**面積平面（Area Plan）**，由
 
 同位置多條線只留一條。**倖存者取收集順序中第一個**，重跑就沒東西可清。
 
-## 7. 複製面積到其他面積計畫 †
+## 7. 複製面積到其他面積計畫 — `copy_areas_to_area_plan`（實驗性：未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）
 
 `Area.AreaScheme` 唯讀 → 「複製」= 在目標計畫的平面畫同樣的邊界線，再在這些線圍出的區域內放 Area。**順序不能顛倒**（Area 先放會圍不出東西），所以預覽要在必定回復的交易中**把整件事做完**（畫線＋放面積＋量測）再回復。
 
@@ -156,7 +156,7 @@ Revit 的 **Area（面積）** 元素放在**面積平面（Area Plan）**，由
 - **Area 比是否已被覆蓋**：來源 Area 的種子點落在目標計畫既有 Area 內即略過。略過／擋下原因要明說（目標已有相同邊界線、來源有重複線、目標同區域已有面積、讀不到邊界線幾何、來源面積未放置、編號與目標重複、複製後仍未圍出面積）。
 - **限同一樓層**：不同樓層需要 Z 移動，悄悄畫在錯誤高度比拒絕更糟。可選只複製線、只複製面積或兩者。
 
-## 8. 清除重複與整批清除 †
+## 8. 清除重複與整批清除 — `delete_areas`（實驗性：未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）
 
 ### 8.1 重複面積
 
@@ -179,7 +179,7 @@ Revit 的 **Area（面積）** 元素放在**面積平面（Area Plan）**，由
 
 判形、化簡、四捨五入與對帳一律沿用 `permit-floor-area-formula.md`（工具 `create_floor_area_formula`）：來源是 Area／Room；只認矩形與三角形（非直角四邊形、更多頂點、弧邊、內環皆列 `Undecomposed`）；共線化簡 1 mm、角度容差預設 1°；算式以**四捨五入後的邊長**相乘；每項以「算式值 − 幾何面積」的絕對差對帳，面積容差預設 0.05 m²、不接受 0。本文件不另訂容差。
 
-與該工具的差異（實作者擴充，非該工具現有行為）†：
+與該工具的差異（實作者擴充，非該工具現有行為；分組、代號、保留無法列式的列已由 `export_area_list` 的 `includeFormulas` 實作（實驗性：未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1），梯形擴充 †）：
 
 - **分組**：依「戶別 × 分類」分組加總，**代號序號跨戶別連續**（A1 戶居室取 H1–H3、A2 戶接 H4–H6，與印出的計算表一致）。戶別／分類／棟別參數由使用者指定（§3.2）。
 - **分類 → 代號字母**：預設表可改；**未對應的分類仍給一個穩定字母**，不丟掉。
@@ -188,7 +188,7 @@ Revit 的 **Area（面積）** 元素放在**面積平面（Area Plan）**，由
 
 唯讀，可匯出 Excel；數字格式公尺兩位小數。
 
-## 10. 面積清單匯出 †
+## 10. 面積清單匯出 — `export_area_list`（實驗性：未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）
 
 - 多個面積計畫一次匯出，**每個計畫一個分頁，另加依樓層小計的彙總分頁**；欄位可自選（樓層／編號／名稱／面積／周長／面積類型／狀態／Revit 警告／Element ID）。
 - **單位要轉**：Revit 內部是英呎與平方英呎；標題寫「面積(m²)」的欄放平方英呎，數字看起來合理，最容易通過審查。
@@ -224,6 +224,7 @@ Revit 的 **Area（面積）** 元素放在**面積平面（Area Plan）**，由
 
 ## 14. 現有工具對照
 
-- 目前**沒有** Area 元素與面積計畫的管理工具（上文標 † 的建立、放置、複製、重新編號、清除、區域線產生、清單匯出）。以上流程需另行實作，或由人工在 Revit 內以內建功能執行，並以本文件的規則核對。
+- 實驗性工具（實驗性：未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）：健檢 `get_area_plans_status`（§4.1）、依房間放置 `place_areas_from_rooms`（§4.2）、重編號 `renumber_areas`（§5）、依房間邊界畫區域線 `create_area_boundaries_from_rooms`（§6.1）、複製到其他方案 `copy_areas_to_area_plan`（§7）、清除重複與整批清除 `delete_areas`（§8）、面積清單與列式匯出 `export_area_list`（§9、§10）。
+- 目前**沒有**工具的部分（上文仍標 † 者）：建立必要專案參數（§3.2）、依牆／CAD 圖層產生區域線與清理重複區域線（§6.2–6.4）、梯形列式（§9）。這些需另行實作，或由人工在 Revit 內以內建功能執行，並以本文件的規則核對。
 - 對已切好的 Area／Room 列式並對帳：`create_floor_area_formula`（見 `permit-floor-area-formula.md`）。
 - 讀房間與樓層：`get_rooms_by_level`、`get_room_info`、`get_all_levels`；讀牆：`query_walls_by_location`、`get_wall_info`；批次改參數：`modify_element_parameter`；刪除：`delete_element`（**刪 Area 前務必先備份**，見 §8.2）。

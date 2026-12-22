@@ -103,6 +103,8 @@ import { expDwgWallTools } from "./exp-dwg-wall-tools.js";
 import { expMaterialViewParamTools } from "./exp-material-view-param-tools.js";
 // wave T-C1 (#174): room finish tools written from proposal #174
 import { expRoomFinishTools } from "./exp-room-finish-tools.js";
+// wave T-B（proposal #173，@Jacky820507 規格）：面積計畫批次工具
+import { expAreaPlanTools } from "./exp-area-plan-tools.js";
 
 /**
  * 診斷與環境層工具：擷取畫面、填充樣式查詢、視圖範圍、連結顯示設定、文件操作、相機位置、材質圖形。
@@ -166,6 +168,7 @@ const EXPERIMENTAL_MODULES: Tool[][] = [
     expDwgWallTools,
     expMaterialViewParamTools,
     expRoomFinishTools,
+    expAreaPlanTools,
 ];
 
 export const EXPERIMENTAL_ENV = "REVIT_MCP_EXPERIMENTAL";

@@ -1658,6 +1658,29 @@ namespace RevitMCP.Core
                         result = CreateRoomFinishSlabs(parameters);
                         break;
 
+                    // wave T-B (#173)
+                    case "get_area_plans_status":
+                        result = GetAreaPlansStatus(parameters);
+                        break;
+                    case "place_areas_from_rooms":
+                        result = PlaceAreasFromRooms(parameters);
+                        break;
+                    case "renumber_areas":
+                        result = RenumberAreas(parameters);
+                        break;
+                    case "create_area_boundaries_from_rooms":
+                        result = CreateAreaBoundariesFromRooms(parameters);
+                        break;
+                    case "copy_areas_to_area_plan":
+                        result = CopyAreasToAreaPlan(parameters);
+                        break;
+                    case "delete_areas":
+                        result = DeleteAreas(parameters);
+                        break;
+                    case "export_area_list":
+                        result = ExportAreaList(parameters);
+                        break;
+
                     default:
                         throw new NotImplementedException($"未實作的命令: {request.CommandName}");
                 }

@@ -89,6 +89,8 @@ export const DESTRUCTIVE_NAMES: Set<string> = new Set([
     // generate_egress_sheet_note 刪除圖紙上含特定關鍵字的既有 TextNote。
     "audit_room_egress",
     "generate_egress_sheet_note",
+    // (實驗性, wave T-B #173) 刪除 Area（可連同面積邊界線）；實際刪除 Area 前強制寫新的 .xlsx 備份。
+    "delete_areas",
 ]);
 
 type ClassificationHints = Pick<ToolAnnotations, "readOnlyHint" | "destructiveHint"> & {
@@ -178,6 +180,8 @@ export const OVERRIDE: Record<string, ClassificationHints> = {
     export_view_image: { readOnlyHint: false, destructiveHint: false },
     // check_ 前綴但會建立「坵塊限建疊圖」並先刪除自己先前建立的舊疊圖元素（Transaction + doc.Delete）→ 寫入型（實驗性，harvest H5）
     check_grading_parcel_limits: { readOnlyHint: false, destructiveHint: false },
+    // (實驗性, wave T-B #173) 讀 Area、寫新的外部 .xlsx（既有檔拒絕），不開 Transaction → 同其他 export_* 歸類為唯讀
+    export_area_list: { readOnlyHint: true, destructiveHint: false },
 };
 
 /**
