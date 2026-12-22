@@ -1624,6 +1624,26 @@ namespace RevitMCP.Core
                         result = ExportPlanRegionImage(parameters);
                         break;
 
+                    // wave T-C2 (#174 materials/views/params)
+                    case "get_material_usage":
+                        result = ExpGetMaterialUsage(parameters);
+                        break;
+                    case "batch_edit_materials":
+                        result = ExpBatchEditMaterials(parameters);
+                        break;
+                    case "get_room_material_details":
+                        result = ExpGetRoomMaterialDetails(parameters);
+                        break;
+                    case "create_plans_by_level":
+                        result = ExpCreatePlansByLevel(parameters);
+                        break;
+                    case "batch_set_view_scale":
+                        result = ExpBatchSetViewScale(parameters);
+                        break;
+                    case "batch_set_element_parameters":
+                        result = ExpBatchSetElementParameters(parameters);
+                        break;
+
                     default:
                         throw new NotImplementedException($"未實作的命令: {request.CommandName}");
                 }

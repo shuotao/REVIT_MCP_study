@@ -116,6 +116,6 @@ metadata:
 | 圖紙圖名批次改名 | †（上游無此工具） | |
 | 讀視圖／圖紙 | `get_all_views`、`get_all_sheets`、`get_sheet_viewport_details` | |
 | 比例盤點 | `get_all_views`（若含 scale 欄位）、`get_sheet_viewport_details` | 專用盤點 †（上游無此工具） |
-| 批次設定比例 | `batch_set_view_scale` †建議實作，見 Issue #174 | dryRun 預設 |
+| 批次設定比例 | `batch_set_view_scale`（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1） | dryRun 預設 |
 | 改比例後同步視埠標題 | †（上游無此工具） | 方法見 `viewport-type-scale-sync.md` |
 | 換剖面／立面類型 | `change_element_type`（單一元素） | 批次＋`GetValidTypes` 交集預檢 †（上游無此工具） |

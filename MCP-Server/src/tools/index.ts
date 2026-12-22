@@ -99,6 +99,8 @@ import { expJoinTools } from "./exp-join-tools.js";
 import { expSectionByLineTools } from "./exp-section-by-line-tools.js";
 import { expPlanDataTools } from "./exp-plan-data-tools.js";
 import { expDwgWallTools } from "./exp-dwg-wall-tools.js";
+// wave T-C2（2026-12-22）：#174 材質盤點／批次編輯、房間逐面材質、依樓層建平面、視圖比例、參數表批次寫值（規格 @Jacky820507）
+import { expMaterialViewParamTools } from "./exp-material-view-param-tools.js";
 
 /**
  * 診斷與環境層工具：擷取畫面、填充樣式查詢、視圖範圍、連結顯示設定、文件操作、相機位置、材質圖形。
@@ -160,6 +162,7 @@ const EXPERIMENTAL_MODULES: Tool[][] = [
     expSectionByLineTools,
     expPlanDataTools,
     expDwgWallTools,
+    expMaterialViewParamTools,
 ];
 
 export const EXPERIMENTAL_ENV = "REVIT_MCP_EXPERIMENTAL";
