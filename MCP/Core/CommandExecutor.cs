@@ -598,6 +598,14 @@ namespace RevitMCP.Core
                         result = CreateViewSchedule(parameters);
                         break;
 
+                    case "modify_view_schedule":
+                        result = ModifyViewSchedule(parameters);
+                        break;
+
+                    case "sync_curtain_panel_host_level":
+                        result = SyncCurtainPanelHostLevel(parameters);
+                        break;
+
                     case "list_schedules":
                         result = ListSchedules(parameters);
                         break;
