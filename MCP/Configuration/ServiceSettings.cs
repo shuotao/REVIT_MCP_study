@@ -55,6 +55,13 @@ namespace RevitMCP.Configuration
         public bool ExclusiveLock { get; set; } = true;
 
         /// <summary>
+        /// 是否顯示實驗性功能的功能區按鈕（從 fork 收編、尚未經 Revit 實機驗證的介面）。
+        /// 預設關閉；在「MCP 設定」視窗勾選後立即顯示（面板啟動時已預先建立）。只管 Revit 端的按鈕——
+        /// AI 端的實驗性 MCP 工具另由 MCP client 設定的環境變數 REVIT_MCP_EXPERIMENTAL=1 控制。
+        /// </summary>
+        public bool EnableExperimentalFeatures { get; set; } = false;
+
+        /// <summary>
         /// 相機管理停靠面板的本機設定（人視高預設值等）。只存本機，不隨 .rvt 走。
         /// </summary>
         public RevitMCP.Core.CameraManagerSettings CameraManager { get; set; } = new RevitMCP.Core.CameraManagerSettings();
