@@ -78,6 +78,7 @@ import { materialGraphicsTools } from "./material-graphics-tools.js";
 import { rfaFamilyTools } from "./rfa-family-tools.js";
 import { pickTools } from "./pick-tools.js";
 import { expScheduleCurtainTools } from "./exp-schedule-curtain-tools.js";
+import { expRampTools } from "./exp-ramp-tools.js";
 
 /**
  * 診斷與環境層工具：擷取畫面、填充樣式查詢、視圖範圍、連結顯示設定、文件操作、相機位置、材質圖形。
@@ -119,6 +120,7 @@ for (const profileName of Object.keys(PROFILE_MODULES)) {
  */
 const EXPERIMENTAL_MODULES: Tool[][] = [
     expScheduleCurtainTools,
+    expRampTools,
 ];
 
 export const EXPERIMENTAL_ENV = "REVIT_MCP_EXPERIMENTAL";

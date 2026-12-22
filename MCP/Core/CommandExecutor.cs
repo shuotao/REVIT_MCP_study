@@ -606,6 +606,34 @@ namespace RevitMCP.Core
                         result = SyncCurtainPanelHostLevel(parameters);
                         break;
 
+                    case "get_floor_slab_shape":
+                        result = RampSuperelevationTool.GetSlabShape(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
+                    case "set_floor_vertex_offsets":
+                        result = RampSuperelevationTool.SetVertexOffsets(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
+                    case "apply_ramp_superelevation":
+                        result = RampSuperelevationTool.ApplySuperelevation(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
+                    case "check_ramp_slope_compliance":
+                        result = CheckRampSlopeCompliance(parameters);
+                        break;
+
+                    case "check_ramp_transition_geometry":
+                        result = CheckRampTransitionGeometry(parameters);
+                        break;
+
+                    case "check_ramp_turning_radius":
+                        result = CheckRampTurningRadius(parameters);
+                        break;
+
+                    case "generate_ramp_compliance_report":
+                        result = GenerateRampComplianceReport(parameters);
+                        break;
+
                     case "list_schedules":
                         result = ListSchedules(parameters);
                         break;
