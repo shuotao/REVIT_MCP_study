@@ -1,0 +1,163 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "plan_data",
+  "description": "One floor read from a PDF plan, in millimetres, for preview_plan_data / create_floor_from_plan_data and plan_data_overlay.py. Method: domain/pdf-plan-to-model.md. Coordinates are model mm, origin at a grid intersection the reader picks, x to the right, y up (plan north up as drawn).",
+  "type": "object",
+  "required": ["units"],
+  "properties": {
+    "units": { "type": "string", "enum": ["mm", "millimeter", "millimetre", "毫米", "公厘"], "description": "Only millimetres are accepted. Metres or inches are refused rather than guessed." },
+    "level": { "type": "string", "description": "Revit level name. The tool's levelName argument wins over this; if both are empty the active plan view's level is used. A level is never created." },
+    "level_elevation_mm": { "type": "number", "description": "Elevation printed on the drawing, for cross-checking only." },
+    "height_mm": { "type": "number", "exclusiveMinimum": 0, "description": "Default wall height. When missing, 3200 is used and reported as a risk." },
+    "snap_mm": { "type": "number", "minimum": 0, "default": 15, "description": "Wall ends closer than this are merged into one point; a lone end this close to another wall's segment is moved onto it (T junction)." },
+    "min_wall_mm": { "type": "number", "minimum": 0, "default": 50, "description": "Walls shorter than this are dropped and reported." },
+    "skip_inferred": { "type": "boolean", "default": false, "description": "Drop every item marked inferred instead of building it." },
+    "type_map": {
+      "type": "object",
+      "description": "Code on the drawing -> exact Revit type name (\"Family: Type\" or the type name alone). Lookup order: type_map, then the code itself as an exact name. Anything still unmatched stops the whole build; preview_plan_data lists candidates for a person to choose.",
+      "properties": {
+        "walls": { "$ref": "#/definitions/codeMap" },
+        "doors": { "$ref": "#/definitions/codeMap" },
+        "windows": { "$ref": "#/definitions/codeMap" },
+        "columns": { "$ref": "#/definitions/codeMap" },
+        "floors": { "$ref": "#/definitions/codeMap" }
+      },
+      "additionalProperties": false
+    },
+    "pdf_calibration": {
+      "type": "object",
+      "description": "Two grid intersections known both on the PDF page and in the model. Used only by plan_data_overlay.py; the Revit tools ignore it.",
+      "required": ["points"],
+      "properties": {
+        "page": { "type": "integer", "minimum": 1, "default": 1 },
+        "points": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["pdf", "model"],
+            "properties": {
+              "label": { "type": "string", "description": "e.g. A/1" },
+              "pdf": { "$ref": "#/definitions/point", "description": "PDF points, origin top-left, y down (what PyMuPDF reports)." },
+              "model": { "$ref": "#/definitions/point", "description": "Model mm, same frame as every other coordinate in this file." }
+            }
+          }
+        }
+      }
+    },
+    "conflicts": { "type": "array", "items": { "type": "string" }, "description": "Places where the drawing contradicts itself (dimension string vs. scaled length, plan vs. schedule). Each line is repeated in the preview risks." },
+    "notes": { "type": "array", "items": { "type": "string" } },
+    "grids": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["p1", "p2"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string", "description": "Bubble text. A name already used in the model is skipped, not renamed." },
+          "p1": { "$ref": "#/definitions/point" },
+          "p2": { "$ref": "#/definitions/point" },
+          "inferred": { "type": "boolean" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "columns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["center"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "type": "string", "description": "Code or exact type name. Empty = project default for the category." },
+          "kind": { "type": "string", "enum": ["structural", "architectural", "建築", "建築柱"], "default": "structural" },
+          "center": { "$ref": "#/definitions/point" },
+          "width_mm": { "type": "number", "exclusiveMinimum": 0 },
+          "depth_mm": { "type": "number", "exclusiveMinimum": 0 },
+          "rotation_deg": { "type": "number", "default": 0 },
+          "top_level": { "type": "string", "description": "Level the column top attaches to. Without it the top is base level + height_mm (or the plan height)." },
+          "height_mm": { "type": "number", "exclusiveMinimum": 0 },
+          "inferred": { "type": "boolean" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "walls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["p1", "p2"],
+        "properties": {
+          "id": { "type": "string", "description": "Openings refer to walls by this id." },
+          "type": { "type": "string" },
+          "thickness_mm": { "type": "number", "exclusiveMinimum": 0, "description": "Thickness read from the drawing. Used to suggest types; never used to pick one." },
+          "p1": { "$ref": "#/definitions/point", "description": "Wall centre line start." },
+          "p2": { "$ref": "#/definitions/point", "description": "Wall centre line end." },
+          "base_offset_mm": { "type": "number", "default": 0 },
+          "height_mm": { "type": "number", "exclusiveMinimum": 0 },
+          "flip": { "type": "boolean" },
+          "structural": { "type": "boolean" },
+          "inferred": { "type": "boolean", "description": "Not drawn clearly; guessed from context. Listed in the preview risks." },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "openings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["host_wall", "category", "offset_from_p1_mm"],
+        "properties": {
+          "id": { "type": "string" },
+          "host_wall": { "type": "string", "description": "Wall id." },
+          "category": { "type": "string", "enum": ["Doors", "Windows", "door", "doors", "window", "windows", "門", "窗"] },
+          "type": { "type": "string" },
+          "offset_from_p1_mm": { "type": "number", "description": "Distance from the host wall's p1 to the opening centre, along the wall." },
+          "width_mm": { "type": "number", "exclusiveMinimum": 0 },
+          "height_mm": { "type": "number", "exclusiveMinimum": 0 },
+          "sill_height_mm": { "type": "number", "minimum": 0, "description": "Windows: sill height above the level. Without it the tool does not set the sill; the window is placed at level elevation and whatever sill Revit gives it (not yet verified live, possibly 0) is read back and reported." },
+          "facing_flip": { "type": "boolean" },
+          "hand_flip": { "type": "boolean" },
+          "inferred": { "type": "boolean" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "rooms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "center"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "number": { "type": "string" },
+          "center": { "$ref": "#/definitions/point", "description": "A point inside the room, away from walls." },
+          "area_m2": { "type": "number", "exclusiveMinimum": 0, "description": "Area printed on the drawing, compared with Revit's computed area after the build." },
+          "inferred": { "type": "boolean" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "floors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["boundary"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "type": "string" },
+          "thickness_mm": { "type": "number", "exclusiveMinimum": 0 },
+          "boundary": { "type": "array", "minItems": 3, "items": { "$ref": "#/definitions/point" }, "description": "Closed outline, either direction; the last point need not repeat the first." },
+          "inferred": { "type": "boolean" },
+          "note": { "type": "string" }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "point": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+    "codeMap": { "type": "object", "additionalProperties": { "type": "string" } }
+  }
+}

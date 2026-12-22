@@ -33,7 +33,7 @@
 | `dependent-view-crop-workflow.md` | dependent-view-crop | 從屬視圖、分區出圖 |
 | `walking-egress-review.md` | walking-egress-review | 步行距離、避難步行距離、第93條、逃生距離 |
 
-### 不需要成為 Skill 的 Domain（52 個，含 README）
+### 不需要成為 Skill 的 Domain（53 個，含 README）
 
 | Domain 文件 | 類型 | 不成為 Skill 的原因 |
 |------------|------|-------------------|
@@ -88,6 +88,7 @@
 | `ramp-supercar-check.md` | 檢討方法（實驗性） | 車道坡度／曲線半徑（建技 §61）與低底盤車輛幾何衝突判定；數值沿用原作者，未經查證 |
 | `smoke-exhaust-window-planning.md` | 工作流程（實驗性） | 排煙窗改善 plan／apply／undo 三段式流程與 undo 的安全邊界；未經實機驗證 |
 | `walkthrough-package.md` | 工作流程（實驗性） | 走動展示交付包（相機站點、逐格影格、glTF）匯出流程；本專案不含網頁播放器 |
+| `pdf-plan-to-model.md` | 工作流程（實驗性） | PDF 平面圖經 plan_data.json 與疊圖預覽，一次建好一整層（軸網、柱、牆、門窗、樓板、房間） |
 | `README.md` | 目錄導航 | 本檔案，不是工作流程 |
 
 ---

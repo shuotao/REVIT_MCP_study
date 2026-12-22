@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RevitMCP.Tests.PlanData</AssemblyName>
+    <RootNamespace>RevitMCP.Tests.PlanData</RootNamespace>
+  </PropertyGroup>
+</Project>

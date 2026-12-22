@@ -1,0 +1,46 @@
+{
+  "units": "mm",
+  "level": "Level 1",
+  "height_mm": 3200,
+  "notes": [
+    "Sample only: a 20600 x 8600 mm box (wall centre lines) split into two rooms. Type fields are left empty so the project's default types are used; real drawings should fill type_map."
+  ],
+  "pdf_calibration": {
+    "page": 1,
+    "points": [
+      { "label": "A/1", "pdf": [100.0, 500.0], "model": [0, 0] },
+      { "label": "A/2", "pdf": [683.937, 500.0], "model": [20600, 0] }
+    ]
+  },
+  "grids": [
+    { "id": "G1", "name": "1", "p1": [0, -1500], "p2": [0, 10100] },
+    { "id": "G2", "name": "2", "p1": [20600, -1500], "p2": [20600, 10100] },
+    { "id": "GA", "name": "A", "p1": [-1500, 0], "p2": [22100, 0] },
+    { "id": "GB", "name": "B", "p1": [-1500, 8600], "p2": [22100, 8600] }
+  ],
+  "columns": [
+    { "id": "C1", "center": [0, 0], "width_mm": 500, "depth_mm": 500 },
+    { "id": "C2", "center": [20600, 0], "width_mm": 500, "depth_mm": 500 },
+    { "id": "C3", "center": [20600, 8600], "width_mm": 500, "depth_mm": 500 },
+    { "id": "C4", "center": [0, 8600], "width_mm": 500, "depth_mm": 500 }
+  ],
+  "walls": [
+    { "id": "W1", "thickness_mm": 200, "p1": [0, 0], "p2": [20600, 0] },
+    { "id": "W2", "thickness_mm": 200, "p1": [20600, 0], "p2": [20600, 8600] },
+    { "id": "W3", "thickness_mm": 200, "p1": [20600, 8600], "p2": [0, 8600] },
+    { "id": "W4", "thickness_mm": 200, "p1": [0, 8600], "p2": [0, 0] },
+    { "id": "W5", "thickness_mm": 200, "p1": [10300, 0], "p2": [10300, 8600] }
+  ],
+  "openings": [
+    { "id": "D1", "host_wall": "W5", "category": "Doors", "offset_from_p1_mm": 4300, "width_mm": 900, "height_mm": 2100 },
+    { "id": "WN1", "host_wall": "W1", "category": "Windows", "offset_from_p1_mm": 5150, "width_mm": 1800, "height_mm": 1500, "sill_height_mm": 900 },
+    { "id": "WN2", "host_wall": "W1", "category": "Windows", "offset_from_p1_mm": 15450, "width_mm": 1800, "height_mm": 1500, "sill_height_mm": 900 }
+  ],
+  "rooms": [
+    { "id": "R1", "name": "Room West", "number": "101", "center": [5150, 4300], "area_m2": 84.84 },
+    { "id": "R2", "name": "Room East", "number": "102", "center": [15450, 4300], "area_m2": 84.84 }
+  ],
+  "floors": [
+    { "id": "F1", "thickness_mm": 150, "boundary": [[-100, -100], [20700, -100], [20700, 8700], [-100, 8700]] }
+  ]
+}

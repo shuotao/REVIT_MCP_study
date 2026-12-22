@@ -1175,6 +1175,20 @@ namespace RevitMCP.Core
                         result = PlaceViewsOnSheets(parameters);
                         break;
 
+                    // 實驗性收編 wave H6（2026-12-22）：@jw1210 依平面線段建剖面、PDF 平面轉 Revit；@ottina DWG 雙線牆
+                    case "create_section_by_line":
+                        result = CreateSectionByLine(parameters);
+                        break;
+                    case "preview_plan_data":
+                        result = PreviewPlanData(parameters);
+                        break;
+                    case "create_floor_from_plan_data":
+                        result = CreateFloorFromPlanData(parameters);
+                        break;
+                    case "create_walls_from_dwg":
+                        result = DwgWallExecutor.CreateWallsFromDwg(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
                     case "load_family":
                         result = LoadFamily(parameters);
                         break;
