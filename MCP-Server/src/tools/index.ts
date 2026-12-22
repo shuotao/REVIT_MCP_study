@@ -95,6 +95,10 @@ import { expWalkthroughTools } from "./exp-walkthrough-tools.js";
 import { expSheetOutputTools } from "./exp-sheet-output-tools.js";
 import { expFamilyTools } from "./exp-family-tools.js";
 import { expJoinTools } from "./exp-join-tools.js";
+// wave H6（2026-12-22）：@jw1210 剖面與 PDF 平面轉 Revit、@ottina DWG 雙線牆
+import { expSectionByLineTools } from "./exp-section-by-line-tools.js";
+import { expPlanDataTools } from "./exp-plan-data-tools.js";
+import { expDwgWallTools } from "./exp-dwg-wall-tools.js";
 
 /**
  * 診斷與環境層工具：擷取畫面、填充樣式查詢、視圖範圍、連結顯示設定、文件操作、相機位置、材質圖形。
@@ -153,6 +157,9 @@ const EXPERIMENTAL_MODULES: Tool[][] = [
     expSheetOutputTools,
     expFamilyTools,
     expJoinTools,
+    expSectionByLineTools,
+    expPlanDataTools,
+    expDwgWallTools,
 ];
 
 export const EXPERIMENTAL_ENV = "REVIT_MCP_EXPERIMENTAL";

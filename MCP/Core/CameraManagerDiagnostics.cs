@@ -51,6 +51,14 @@ namespace RevitMCP.Core
         private static long _watchUntilUtcTicks;
         private static volatile string _currentOperation;
 
+        // 程序結束中：handler 一律直接返回。ExitProcess 會先強制終止其他執行緒，若某條被終止的
+        // 執行緒正持有 FileLock，最後一條執行緒上的第一機會例外會永遠等不到鎖，Revit 程序就停在
+        // 「只剩 1 條執行緒、沒有視窗」的狀態不結束（issue #194）。
+        private static volatile bool _shuttingDown;
+
+        /// <summary>取鎖最多等這麼久；拿不到就放棄這筆紀錄，診斷絕不能讓程序卡住。</summary>
+        private const int LockTimeoutMs = 250;
+
         [ThreadStatic] private static bool _inHandler;
 
         /// <summary>崩潰紀錄檔完整路徑（給報告／日誌引用）。</summary>
@@ -91,6 +99,33 @@ namespace RevitMCP.Core
             {
                 // 安裝失敗不能影響外掛載入。
             }
+        }
+
+        /// <summary>
+        /// 在 Application.OnShutdown 最前面與 ProcessExit 呼叫：解除訂閱並讓所有 handler 立即返回。
+        /// 可重複呼叫。
+        /// </summary>
+        public static void Uninstall()
+        {
+            _shuttingDown = true;
+            if (!_installed) return;
+            _installed = false;
+            try
+            {
+                AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;
+                AppDomain.CurrentDomain.FirstChanceException -= OnFirstChanceException;
+                TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
+            }
+            catch
+            {
+                // 結束中：解除訂閱失敗也不能拋出（_shuttingDown 已讓 handler 失效）。
+            }
+        }
+
+        private static bool IsShuttingDown()
+        {
+            if (_shuttingDown) return true;
+            try { return Environment.HasShutdownStarted; } catch { return true; }
         }
 
         /// <summary>包住每一個相機管理操作（重新整理、匯出底圖、畫地圖、一鍵 4 視圖…）。
@@ -164,7 +199,7 @@ namespace RevitMCP.Core
 
         private static void OnFirstChanceException(object sender, FirstChanceExceptionEventArgs e)
         {
-            if (_inHandler) return;
+            if (_inHandler || IsShuttingDown()) return;
             _inHandler = true;
             try
             {
@@ -182,11 +217,18 @@ namespace RevitMCP.Core
 
                 Exception ex = e.Exception;
                 string signature = (ex?.GetType().FullName ?? "?") + "|" + (ex?.TargetSite?.DeclaringType?.FullName ?? "?") + "." + (ex?.TargetSite?.Name ?? "?") + "|" + (ex?.Message ?? "");
-                lock (FileLock)
+                bool taken = false;
+                try
                 {
+                    Monitor.TryEnter(FileLock, LockTimeoutMs, ref taken);
+                    if (!taken) return;
                     SignatureCounts.TryGetValue(signature, out int n);
                     if (n >= MaxPerSignature) return;
                     SignatureCounts[signature] = n + 1;
+                }
+                finally
+                {
+                    if (taken) Monitor.Exit(FileLock);
                 }
 
                 string callStack;
@@ -272,16 +314,24 @@ namespace RevitMCP.Core
         {
             try
             {
+                if (IsShuttingDown()) return;
                 string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [{kind}] {text}{Environment.NewLine}";
                 byte[] bytes = Encoding.UTF8.GetBytes(line);
-                lock (FileLock)
+                bool taken = false;
+                try
                 {
+                    Monitor.TryEnter(FileLock, LockTimeoutMs, ref taken);
+                    if (!taken) return;
                     _recordCount++;
                     using (var fs = new FileStream(CrashLogPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite, 4096, FileOptions.WriteThrough))
                     {
                         fs.Write(bytes, 0, bytes.Length);
                         fs.Flush(true);
                     }
+                }
+                finally
+                {
+                    if (taken) Monitor.Exit(FileLock);
                 }
             }
             catch

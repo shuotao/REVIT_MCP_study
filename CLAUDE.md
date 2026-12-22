@@ -40,9 +40,9 @@ These counts must be derived from source, not copied by memory.
 | Item | Current Count | Source of Truth |
 |---|---:|---|
 | Runtime MCP tools | 277 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
-| Domain SOP files | 139 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
+| Domain SOP files | 140 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
 | Claude skills | 70 | `.claude/skills/*/SKILL.md` |
-| Experimental MCP tools (gated, not in the runtime count) | 117 | `registerAllRevitTools()` minus `registerRevitTools()`; listed and callable only with `REVIT_MCP_EXPERIMENTAL=1` (see "Experimental Tools and Fork Harvest") |
+| Experimental MCP tools (gated, not in the runtime count) | 121 | `registerAllRevitTools()` minus `registerRevitTools()`; listed and callable only with `REVIT_MCP_EXPERIMENTAL=1` (see "Experimental Tools and Fork Harvest") |
 
 When these numbers change, update `CLAUDE.md`, `README.md`, `README.zh-TW.md`, `docs/DOCUMENT_AUDIENCE_INVENTORY.md`, and any public site copy that makes grand-total claims. Then run `scripts/verify-qaqc.ps1 -SkipBuild -SkipDeploy`.
 
@@ -401,6 +401,7 @@ Read the matching file before applying a workflow or calculation.
 | (experimental) 土方平衡, 挖填平衡, solve_balanced_elevation | `domain/earthwork-balance.md` |
 | (experimental) 方格法, 土方計算書, export_earthwork_gridsheet | `domain/earthwork-gridsheet.md` |
 | (experimental) 走動展示, 相機站點, walkthrough, glTF, create_camera_stations, export_walkthrough_* | `domain/walkthrough-package.md` |
+| (experimental) PDF 建模, PDF 平面轉 Revit, plan_data, 疊圖預覽, preview_plan_data, create_floor_from_plan_data | `domain/pdf-plan-to-model.md` |
 | 面積計畫, Area Scheme, Area 元素, 面積健檢, area scheme management | `domain/area-scheme-management.md` |
 | 面積分割, 面積計算圖, 矩形三角形梯形分割, area split | `domain/area-split-workflow.md` |
 | 批次輸出 DWG, 批次輸出 PDF, 檔名樣板, batch export dwg pdf | `domain/batch-export-dwg-pdf.md` |

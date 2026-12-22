@@ -9,7 +9,7 @@
   .lg{fill:rgba(255,255,255,.72);font-size:21px}
 </style>
   <rect width="1200" height="1582" rx="0" fill="#0a0a0a"/>
-  <text x="118" y="150" class="num">139</text>
+  <text x="118" y="150" class="num">140</text>
   <text x="120" y="205" class="t">Domain · 知識層</text>
   <text x="120" y="240" class="s">SHARED BIM SOP · 5 CATEGORIES</text>
   <rect class="g" x="120" y="250" width="70" height="70" rx="14" fill="#ef4444" style="animation-delay:0.150s"/>
@@ -112,7 +112,7 @@
   <rect class="g" x="736" y="1042" width="70" height="70" rx="14" fill="#60a5fa" style="animation-delay:4.515s"/>
   <rect class="g" x="824" y="1042" width="70" height="70" rx="14" fill="#60a5fa" style="animation-delay:4.560s"/>
   <rect class="g" x="912" y="1042" width="70" height="70" rx="14" fill="#60a5fa" style="animation-delay:4.605s"/>
-  <rect class="g" x="120" y="1130" width="70" height="70" rx="14" fill="#fbbf24" style="animation-delay:4.650s"/>
+  <rect class="g" x="120" y="1130" width="70" height="70" rx="14" fill="#60a5fa" style="animation-delay:4.650s"/>
   <rect class="g" x="208" y="1130" width="70" height="70" rx="14" fill="#fbbf24" style="animation-delay:4.695s"/>
   <rect class="g" x="296" y="1130" width="70" height="70" rx="14" fill="#fbbf24" style="animation-delay:4.740s"/>
   <rect class="g" x="384" y="1130" width="70" height="70" rx="14" fill="#fbbf24" style="animation-delay:4.785s"/>
@@ -130,7 +130,7 @@
   <rect class="g" x="560" y="1218" width="70" height="70" rx="14" fill="#fbbf24" style="animation-delay:5.325s"/>
   <rect class="g" x="648" y="1218" width="70" height="70" rx="14" fill="#fbbf24" style="animation-delay:5.370s"/>
   <rect class="g" x="736" y="1218" width="70" height="70" rx="14" fill="#fbbf24" style="animation-delay:5.415s"/>
-  <rect class="g" x="824" y="1218" width="70" height="70" rx="14" fill="#4ade80" style="animation-delay:5.460s"/>
+  <rect class="g" x="824" y="1218" width="70" height="70" rx="14" fill="#fbbf24" style="animation-delay:5.460s"/>
   <rect class="g" x="912" y="1218" width="70" height="70" rx="14" fill="#4ade80" style="animation-delay:5.505s"/>
   <rect class="g" x="120" y="1306" width="70" height="70" rx="14" fill="#4ade80" style="animation-delay:5.550s"/>
   <rect class="g" x="208" y="1306" width="70" height="70" rx="14" fill="#4ade80" style="animation-delay:5.595s"/>
@@ -150,9 +150,10 @@
   <rect class="g" x="560" y="1394" width="70" height="70" rx="14" fill="#4ade80" style="animation-delay:6.225s"/>
   <rect class="g" x="648" y="1394" width="70" height="70" rx="14" fill="#4ade80" style="animation-delay:6.270s"/>
   <rect class="g" x="736" y="1394" width="70" height="70" rx="14" fill="#4ade80" style="animation-delay:6.315s"/>
-  <rect class="g" x="824" y="1394" width="70" height="70" rx="14" fill="#a78bfa" style="animation-delay:6.360s"/>
+  <rect class="g" x="824" y="1394" width="70" height="70" rx="14" fill="#4ade80" style="animation-delay:6.360s"/>
+  <rect class="g" x="912" y="1394" width="70" height="70" rx="14" fill="#a78bfa" style="animation-delay:6.405s"/>
   <g transform="translate(120,1522)"><rect width="22" height="22" rx="6" fill="#ef4444"/><text x="32" y="17" class="lg">法規 · 18</text></g>
-  <g transform="translate(320,1522)"><rect width="22" height="22" rx="6" fill="#60a5fa"/><text x="32" y="17" class="lg">流程 · 82</text></g>
+  <g transform="translate(320,1522)"><rect width="22" height="22" rx="6" fill="#60a5fa"/><text x="32" y="17" class="lg">流程 · 83</text></g>
   <g transform="translate(520,1522)"><rect width="22" height="22" rx="6" fill="#fbbf24"/><text x="32" y="17" class="lg">維運 · 18</text></g>
   <g transform="translate(720,1522)"><rect width="22" height="22" rx="6" fill="#4ade80"/><text x="32" y="17" class="lg">MEP · 20</text></g>
   <g transform="translate(920,1522)"><rect width="22" height="22" rx="6" fill="#a78bfa"/><text x="32" y="17" class="lg">外部 · 1</text></g>
