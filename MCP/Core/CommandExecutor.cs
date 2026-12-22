@@ -1644,6 +1644,20 @@ namespace RevitMCP.Core
                         result = ExpBatchSetElementParameters(parameters);
                         break;
 
+                    // wave T-C1 (#174 room finish)
+                    case "apply_room_finish_color_scheme":
+                        result = ApplyRoomFinishColorScheme(parameters);
+                        break;
+                    case "copy_room_finish_values":
+                        result = CopyRoomFinishValues(parameters);
+                        break;
+                    case "create_room_finish_walls":
+                        result = CreateRoomFinishWalls(parameters);
+                        break;
+                    case "create_room_finish_slabs":
+                        result = CreateRoomFinishSlabs(parameters);
+                        break;
+
                     default:
                         throw new NotImplementedException($"未實作的命令: {request.CommandName}");
                 }
