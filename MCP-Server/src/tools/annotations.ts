@@ -78,6 +78,12 @@ export const DESTRUCTIVE_NAMES: Set<string> = new Set([
     "curate_mep_sizes",
     // (實驗性) existingPolicy='replace' 會刪除目標房間內完全包含的天花板與其上燈具後再複製；預設 skip、預設 dryRun。
     "copy_room_ceilings_with_lighting",
+    // (實驗性) 族群文件內刪除元素／參數（rfa_delete_elements 的 dryRun 也是「真的刪再回復」）。
+    "rfa_delete_elements",
+    "rfa_delete_parameter",
+    // (實驗性) undo 會刪除先前 apply 建立的窗，連同 Revit 連帶刪除的依附元素；apply 之後的手動修改也會消失。
+    "undo_smoke_exhaust_window_plan",
+    "undo_smoke_exhaust_window_replacement",
     // 名稱讀起來像檢核／產生說明，但 handler 會提交 Transaction 並刪除不一定由它們自己建立的元素：
     // audit_room_egress 刪除既有 PathOfTravel、附近的 Dimension／詳圖線並重建明細表；
     // generate_egress_sheet_note 刪除圖紙上含特定關鍵字的既有 TextNote。
