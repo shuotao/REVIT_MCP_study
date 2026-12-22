@@ -630,6 +630,78 @@ namespace RevitMCP.Core
                         result = CreateViewSchedule(parameters);
                         break;
 
+                    case "modify_view_schedule":
+                        result = ModifyViewSchedule(parameters);
+                        break;
+
+                    case "sync_curtain_panel_host_level":
+                        result = SyncCurtainPanelHostLevel(parameters);
+                        break;
+
+                    case "get_floor_slab_shape":
+                        result = RampSuperelevationTool.GetSlabShape(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
+                    case "set_floor_vertex_offsets":
+                        result = RampSuperelevationTool.SetVertexOffsets(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
+                    case "apply_ramp_superelevation":
+                        result = RampSuperelevationTool.ApplySuperelevation(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
+                    case "check_ramp_slope_compliance":
+                        result = CheckRampSlopeCompliance(parameters);
+                        break;
+
+                    case "check_ramp_transition_geometry":
+                        result = CheckRampTransitionGeometry(parameters);
+                        break;
+
+                    case "check_ramp_turning_radius":
+                        result = CheckRampTurningRadius(parameters);
+                        break;
+
+                    case "generate_ramp_compliance_report":
+                        result = GenerateRampComplianceReport(parameters);
+                        break;
+
+                    case "plan_smoke_exhaust_window_plan":
+                        result = PlanSmokeExhaustWindowPlan(parameters);
+                        break;
+
+                    case "apply_smoke_exhaust_window_plan":
+                        result = ApplySmokeExhaustWindowPlan(parameters);
+                        break;
+
+                    case "undo_smoke_exhaust_window_plan":
+                        result = UndoSmokeExhaustWindowPlan(parameters);
+                        break;
+
+                    case "plan_smoke_exhaust_window_retrofit":
+                        result = PlanSmokeExhaustWindowRetrofit(parameters);
+                        break;
+
+                    case "apply_smoke_exhaust_window_retrofit":
+                        result = ApplySmokeExhaustWindowRetrofit(parameters);
+                        break;
+
+                    case "undo_smoke_exhaust_window_retrofit":
+                        result = UndoSmokeExhaustWindowRetrofit(parameters);
+                        break;
+
+                    case "plan_smoke_exhaust_window_replacement":
+                        result = PlanSmokeExhaustWindowReplacement(parameters);
+                        break;
+
+                    case "apply_smoke_exhaust_window_replacement":
+                        result = ApplySmokeExhaustWindowReplacement(parameters);
+                        break;
+
+                    case "undo_smoke_exhaust_window_replacement":
+                        result = UndoSmokeExhaustWindowReplacement(parameters);
+                        break;
+
                     case "list_schedules":
                         result = ListSchedules(parameters);
                         break;
