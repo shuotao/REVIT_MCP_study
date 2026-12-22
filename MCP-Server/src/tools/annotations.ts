@@ -155,6 +155,8 @@ export const OVERRIDE: Record<string, ClassificationHints> = {
     check_beam_clear_height: { readOnlyHint: false, destructiveHint: false },
     check_mep_spacing: { readOnlyHint: false, destructiveHint: false },
     export_view_image: { readOnlyHint: false, destructiveHint: false },
+    // check_ 前綴但會建立「坵塊限建疊圖」並先刪除自己先前建立的舊疊圖元素（Transaction + doc.Delete）→ 寫入型（實驗性，harvest H5）
+    check_grading_parcel_limits: { readOnlyHint: false, destructiveHint: false },
 };
 
 /**

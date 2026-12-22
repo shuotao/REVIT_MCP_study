@@ -1,0 +1,7 @@
+<Project>
+  <!--
+    Deliberately empty: this is an NUnit project that source-links only the add-in's pure-math files
+    (no Revit API), so it must NOT inherit tests/Directory.Build.props (Exe + Revit packages + built add-in DLL).
+    It runs offline on any machine with the .NET SDK (and .NET Framework 4.8 runtime for the net48 target).
+  -->
+</Project>
