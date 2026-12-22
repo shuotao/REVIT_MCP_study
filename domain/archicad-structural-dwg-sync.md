@@ -2,8 +2,8 @@
 name: archicad-structural-dwg-sync
 description: "結構 DWG/DXF 進入 Archicad 後的逐層校準、柱梁板比對、Favorite 建模、Property 標記與人工覆核 SOP；適用於設計協調，不取代結構專業判定。"
 metadata:
-  version: "1.2"
-  updated: "2026-09-08"
+  version: "1.3"
+  updated: "2026-12-20"
   created: "2026-09-08"
   references:
     - ".claude/skills/archicad-skill-adapter/references/archicad-runtime-facts.md"
@@ -12,6 +12,8 @@ metadata:
     - "https://github.com/SzamosiMate/tapir-archicad-MCP"
     - "https://github.com/SzamosiMate/multiconn_archicad"
     - "https://github.com/SzamosiMate/tapir-archicad-MCP/issues/24"
+    - "https://github.com/SzamosiMate/tapir-archicad-MCP/blob/v0.7.3/pyproject.toml"
+    - "https://github.com/SzamosiMate/tapir-archicad-MCP/blob/v0.8.0/pyproject.toml"
   related:
     - archicad-adapter-boundary.md
     - archicad-terminology-map.md
@@ -19,6 +21,9 @@ metadata:
     - dwg-column-import.md
     - dwg-beam-import.md
     - ifc-structural-native-sync.md
+    - bim-data-provenance.md
+    - bim-data-sync.md
+    - archicad-runtime-contract.md
   referenced_by: []  # 尚無任何 SKILL.md 引用；待 archicad-skill-adapter 接線
   tags: [archicad, dwg, dxf, structural, property, column, beam, slab, compare]
 ---
@@ -38,6 +43,8 @@ metadata:
 - Archicad 可攜性分級：`docs/integrations/archicad-skill-portability.md`
 
 內容衝突時以上述正本為準。本檔 `referenced_by: []` 是刻意保留的現況：目前沒有任何 `SKILL.md` 真正引用此檔，接線尚待後續 PR。
+
+目前 Tapir 的發布狀態、使用界線與唯讀重測清單以 [Adapter Boundary 的 2026-12-20 版號表](archicad-adapter-boundary.md#tapir-current-version-and-usage) 為唯一正本。設定、識別與結果不明的停損依 [Runtime Contract](archicad-runtime-contract.md)。本節的 E 矩陣是 2026-09-08 歷史證據，不能升級為目前版本的驗證結果。
 
 ## 1. 驗證等級與證據
 
@@ -61,9 +68,9 @@ metadata:
 | E-14 | DXF parser／AutoCAD MCP fallback | approximate mapping | 2026-09-08；流程設計；本次未提供真實結構圖且未接 AutoCAD MCP | ezdxf 與 AutoCAD MCP 皆須另做 fixture／真實圖 pilot，不能視為已驗證輸入。 |
 | E-15 | `classifications_get_classifications_of_elements` | unsupported | 2026-09-08；Archicad 28 build 3001、Tapir MCP 0.5.3；本次實機 | Archicad 回傳形狀與 wrapper schema 不符而觸發 response validation error；不得據此聲稱 classification read-back 成功。 |
 
-### 執行期硬條件
+### 2026-09-08 歷史執行期條件
 
-依 E-01、E-02 與 E-12，每次 run 必須：
+依 E-01、E-02 與 E-12，當日 run 的條件如下。它們保留以解釋矩陣，並非目前建議的設定方式：
 
 1. 以 `uvx --from tapir-archicad-mcp==0.5.3 --with "mcp<2" archicad-server` 啟動。
 2. 在同一 session 先執行 `discovery_list_active_archicads`，再把回傳 port 放進後續呼叫。
@@ -71,6 +78,10 @@ metadata:
 4. 盤點指令或 Property 時走完所有 `page_token`；未走完分頁不得下能力不存在的結論。
 5. 不呼叫已知壞掉的 `elements_get_details_of_elements`。以 `elements_get3_d_bounding_boxes.zMin` 對照 `project_get_stories` 推斷 Story，並在輸出標成 inference。
 6. 若高負載後 discovery 退化成 `[]`，立即停止並回報「Add-On 狀態無法判定」；不得重試迴圈，也不得記成某一指令的能力缺口。
+
+### 目前 run 前的最小確認
+
+任何新 run 先依 [版號表與唯讀重測清單](archicad-adapter-boundary.md#tapir-current-version-and-usage) 查明已發布 wrapper、Add-On 與實際連線狀態，再用 discovery、command schema、分頁與 job 查詢重測。`next_page_token` 只能作同一命令 arguments 的 `page_token`，不可用 discovery 的 `query_id` 代替。若版本、schema、專案或連線無法確認，維持唯讀或人工流程，不把歷史 `params`、API 形狀或 `IsEditable` 行為套到當版。
 
 ## 2. 輸入策略：先 Archicad，後外部解析
 
@@ -187,7 +198,7 @@ Matching 先以明確 source ID／既有對照表，再以 type、story、幾何
 5. 只對核定且可編輯的 changed 元素寫入檢核 Property。
 6. 選取／3D／highlight／fit 作為人工複核入口；依 E-05，此鏈是 F5 的近似映射，不聲稱等同快捷鍵。
 
-`elements_modify_columns` 與 `elements_modify_beams` 在 2026-09-08、Tapir 0.5.3 指令盤點中存在，但本流程未做幾何修改 pilot，狀態是 `approximate mapping`。使用前必須先讀當版 schema 並做小樣。沒有 `elements_modify_zones`；Zone 若被其他流程納入，只能走 Property 路徑，不能假設有幾何 modify 指令。
+`elements_modify_columns` 與 `elements_modify_beams` 在 2026-09-08、Tapir 0.5.3 指令盤點中存在，但本流程未做幾何修改 pilot，狀態是 `approximate mapping`。使用前必須先讀當版 schema 並做小樣。同日 inventory 未見 `elements_modify_zones`。後續版本必須重新 discovery，不可假設 Zone 的幾何 modify 指令存在，也不可把 Property 寫入說成幾何同步。
 
 ## 8. Classification、Property 與 Element ID
 
@@ -210,7 +221,7 @@ STRCHK|REV=DEMO-20260908|STORY=NA|STATUS=TEST|CHANGE=PROPERTY_WRITE|REVIEW=UNREV
 
 ### 8.2 Property 寫入的三道關卡
 
-依 E-11，每次寫入必須全部通過：
+依 E-11，以下是 2026-09-08 實測導出的寫入關卡。當前版本仍須先依當版 schema 和小樣重測 `IsEditable` 相關行為：
 
 1. **Pre-filter**：先取完整目標 GUID 集合，再用 `elements_get_elements_by_type` 的 `filters: ["IsEditable"]` 取得可編輯集合；差集逐筆報為 `SKIPPED_NOT_EDITABLE`。`propertyIsEditable: true` 只描述 Property 定義，不代表元素當下可寫。
 2. **Per-element result**：寫入後逐筆檢查 `executionResults`。任何 failure 都必須進報表；不得把 MCP 工具層「成功」當成批次成功。

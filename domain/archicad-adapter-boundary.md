@@ -2,16 +2,25 @@
 name: archicad-adapter-boundary
 description: "Archicad MCP 轉譯邊界與限制：Revit 預設不變、Archicad opt-in 的架構原則，以及因 API／wrapper 能力落差而必須降級或改道的功能清單。當使用者要把既有 Skill 套到 Archicad、或要判斷某個能力在 Archicad 是否可行時參考。"
 metadata:
-  version: "1.1"
-  updated: "2026-09-08"
+  version: "1.2"
+  updated: "2026-12-20"
   created: "2026-09-08"
   references:
     - "https://github.com/shuotao/REVIT_MCP_study/issues/98"
     - "https://github.com/SzamosiMate/tapir-archicad-MCP/issues/24"
+    - "https://github.com/SzamosiMate/tapir-archicad-MCP/blob/v0.7.3/pyproject.toml"
+    - "https://github.com/SzamosiMate/tapir-archicad-MCP/blob/v0.8.0/pyproject.toml"
+    - "https://github.com/SzamosiMate/tapir-archicad-MCP/blob/v0.7.3/docs/setup-and-configuration.md"
+    - "https://github.com/SzamosiMate/tapir-archicad-MCP/blob/v0.8.0/docs/setup-and-configuration.md"
+    - "https://pypi.org/simple/tapir-archicad-mcp/"
+    - "https://github.com/ENZYME-APD/tapir-archicad-automation/releases/tag/3.0.0"
   related:
     - archicad-terminology-map.md
     - archicad-portability-matrix.md
     - tool-capability-boundary.md
+    - bim-data-provenance.md
+    - bim-data-sync.md
+    - archicad-runtime-contract.md
   referenced_by: []  # 尚未被任何 SKILL.md 引用；接線待 archicad-skill-adapter 更新
   contributors:
     - "Archwiz-boss"
@@ -34,7 +43,7 @@ metadata:
 
 本檔與上列任一檔衝突時，**以上列正本為準**，並回報差異。
 
-## 實測基準
+## 2026-09-08 歷史實測基準
 
 本檔的能力判斷來自下列環境的實機測試。換版本必須重測。**各節的證據日期不同**，沿用先前觀察的部分已於該節標明。
 
@@ -46,19 +55,48 @@ metadata:
 | 測試日期 | 2026-09-08 |
 | 測試專案 | 單機專案，計算單位 Meter／2 位小數／DecimalDegree |
 
+<a id="tapir-current-version-and-usage"></a>
+
+## 2026-12-20 Tapir 版號與使用狀態
+
+下表是文件更新日查核到的發行狀態，不是本 repo 的安裝或實機驗證，也不改變上節的歷史結果。
+
+| 項目 | 狀態與可用範圍 |
+|---|---|
+| Tapir Add-On | [3.0.0](https://github.com/ENZYME-APD/tapir-archicad-automation/releases/tag/3.0.0) 已發布，日期為 2026-12-14。 |
+| MCP wrapper 已發布版 | [PyPI 0.7.3](https://pypi.org/project/tapir-archicad-mcp/0.7.3/) 已發布。其 [PyPI simple index](https://pypi.org/simple/tapir-archicad-mcp/) 於查核日仍以 0.7.3 為最新。範例啟動方式為 `uvx --from tapir-archicad-mcp==0.7.3 archicad-server`。此為上游範例，未在本 repo 測試。其 tagged 設定目標是 Add-On 2.2.0 與 `multiconn-archicad==0.11.1`。 |
+| GitHub v0.8.0 | [v0.8.0 tag](https://github.com/SzamosiMate/tapir-archicad-MCP/releases/tag/v0.8.0) 已存在，日期為 2026-12-16 UTC，目標為 Add-On 3.0.0 與 `multiconn-archicad==0.11.2`。其 853 個 offline commands 不是 MCP tools，也不保證 live backend 能力。發行流程標示為 publishing blocked，PyPI 尚無 0.8.0。因此不可提供 `uvx` 的 0.8.0 安裝指令，也不可承諾 0.7.3 與 Add-On 3.0.0 相容。 |
+| 共通 runtime | [0.7.3 設定](https://github.com/SzamosiMate/tapir-archicad-MCP/blob/v0.7.3/pyproject.toml) 與 [v0.8.0 設定](https://github.com/SzamosiMate/tapir-archicad-MCP/blob/v0.8.0/pyproject.toml) 都宣告 Python `>=3.12,<3.15`、`mcp>=2,<3`，entry point 為 `archicad-server`。 |
+
+本 repo 預設仍是 Revit-only。Tapir 是使用者另行選用的外部 backend。ArchwizPF Lite 或完整 APX 是獨立實作，不能由任何 Tapir 版號或指令推論能力。設定、識別與停損依 [Runtime Contract](archicad-runtime-contract.md)。資料來源與寫入結果的證據欄位依 [BIM 資料可信度與溯源](bim-data-provenance.md)，跨系統同步前後的確認要求依 [BIM 資料同步](bim-data-sync.md)。
+
 ## 1. 架構原則（Revit-first, Archicad opt-in）
 
 - **隔離執行**：Revit MCP 與 Archicad MCP 的 backend 完全獨立。git 內的 `.mcp.json` 與 `.vscode/mcp.json` 維持 Revit-only，Archicad 由使用者主動加入；停用只需移除 `archicad-mcp` 項。
 - **識別碼不共用**：禁止將 Revit `ElementId` 與 Archicad `GUID` 互相傳遞、比較或混入同一 payload。不同 Archicad instance port 的資料同樣不可混用。
 - **不改 Revit 側**：不修改 Revit MCP 原始碼、Add-in、port `8964`、build 或部署腳本。
 
-## 2. 執行前提（不滿足就不要開始）
+## 2. 執行前提與版本化使用方式
 
-這三項在 2026-09-08 實測中都會造成「看起來像能力不存在」的假象：
+### 2026-09-08 歷史行為
+
+這三項是 2026-09-08、wrapper 0.5.3 的實測，會造成「看起來像能力不存在」的假象，不能當成目前版本的設定指令：
 
 1. **wrapper 啟動需要 pin `mcp<2`。** `uvx --from tapir-archicad-mcp==0.5.3 archicad-server` 在目前的依賴解析下會抓到 `mcp` 2.x，而 `0.5.3` 仍 import v1 的 `mcp.server.fastmcp`，server 直接以 `ModuleNotFoundError` 結束。可行的啟動參數需加 `--with "mcp<2"`。
 2. **同一個 MCP session 內必須先呼叫 `discovery_list_active_archicads`。** 未先呼叫時，即使 port 正確，`archicad_call_tool` 也會回 `Port <n> is not an active Archicad connection`。discovery 不只是取得 port，它同時建立這個 session 的連線註冊。
 3. **參數要包在 `params` 裡。** `0.5.3` 的 `archicad_call_tool` arguments 形狀是 `{port, params:{…}, page_token?}`。把指令參數平放在 arguments 頂層，會被 pydantic 以 `extra_forbidden` 連同 `port` 一起拒絕，錯誤訊息指向 `port`，容易誤判成 port 有問題。
+
+### 2026-12-20 受控 discovery 與唯讀重測
+
+新 run 先確認所選 backend 與實際版本，並依當版 [0.7.3 setup 文件](https://github.com/SzamosiMate/tapir-archicad-MCP/blob/v0.7.3/docs/setup-and-configuration.md) 或 [v0.8.0 setup 文件](https://github.com/SzamosiMate/tapir-archicad-MCP/blob/v0.8.0/docs/setup-and-configuration.md) 與 schema 執行。以下是唯讀重測清單，不是假定固定 payload。舊有 0.4.3 pin 與 `archicad_discover_tools` 名稱是 legacy 記錄，不能拿來設定新 run。
+
+1. 用 `discovery_list_active_archicads` 取得 active 或 unavailable 狀態、port 與版本 warning。選定 port 和專案後，專案或連線改變時再次確認。
+2. 用 `archicad_list_commands` 依 keyword 或 group 列出候選，再以 `archicad_get_command_schema(command_name)` 取得當版欄位。v0.7.3 的 command search 是 offline。v0.8.0 的 fresh chain 未帶 port 時也回 offline discovery。一般 follow-up 可由 `query_id` 繼承 chain 上最後一個 port，但只要 group 明確包含 `menu`，不論單獨、混合或 follow-up 都必須顯式傳入 port，才能列入 Add-On 3.0.0 以上的 live menu。列出 menu 不會執行 menu action。細節依 [command discovery 文件](https://github.com/SzamosiMate/tapir-archicad-MCP/blob/v0.8.0/docs/command-discovery.md)。
+3. `archicad_call_tool(name, arguments)` 一律傳入已確認的 port。`params` 只在當版 schema 要求時傳入。回傳 `next_page_token` 時，把它放回同一次呼叫的 arguments 作為 `page_token`，不能拿 `query_id` 代替分頁。
+4. 回傳 `jobHandle` 或 `running` 時，以 `archicad_get_job(job_handle)` 追蹤，遺失 handle 才查近期 job。用戶端逾時或取消不等於後端已取消，部分結果要獨立記錄。
+5. 只讀重測應記錄 wrapper 與 Add-On 版號、port、專案識別、命令與 schema、頁數，以及 token 類型、是否存在和頁序。原始 `query_id`、`page_token` 與 job handle 只供目前 chain 使用，不寫入報告。若需關聯，保存遮罩或雜湊值。對 issue #24 路徑先做最小讀取測試，不把舊故障或已修復當成既成事實。
+
+寫入需要明確授權、逐目標 read-back 和 [同步 SOP](bim-data-sync.md) 的未知結果處理。曖昧寫入不得自動重試。
 
 ## 3. 能力落差與降級策略
 
@@ -109,7 +147,7 @@ metadata:
 - 「無 Zone 界定」必須與「確實無邊界」分開回報，不可省略、不可當成外牆。
 - 空的 relations 結構同樣要與「有結構但無 wallParts」分開回報。
 
-**`GetDetailsOfElements` 仍然壞著，但不影響這條路線**：實測回 522 個 validation error（上游 [tapir-archicad-MCP#24](https://github.com/SzamosiMate/tapir-archicad-MCP/issues/24)，仍 open）。值得注意的是 **`flipped` 已被 `0.5.3` 接受**，仍被拒的是 `referenceLineLocation`、`profileType`、`slantAlpha`／`slantBeta`、`topOffset`、`visibility`、`zoneRel` 等 14 個欄位。這是 wrapper 回應模型過期造成的，**不是 Archicad 的 API 缺口**——資料一直都在，錯誤訊息本身就夾帶了那些值。
+**2026-09-08 的 `GetDetailsOfElements` 歷史觀察**：wrapper 0.5.3 實測回 522 個 validation error。當時上游 [tapir-archicad-MCP#24](https://github.com/SzamosiMate/tapir-archicad-MCP/issues/24) 仍未關閉。`flipped` 已被 0.5.3 接受，仍被拒的是 `referenceLineLocation`、`profileType`、`slantAlpha`／`slantBeta`、`topOffset`、`visibility`、`zoneRel` 等 14 個欄位。這是當時 wrapper 回應模型過期的證據，不是 Archicad API 缺口的普遍結論。維護者在 [issue 註記](https://github.com/SzamosiMate/tapir-archicad-MCP/issues/24#issuecomment-5640476266) 提及 PR #39 已改變 response validation，這不證明此處的舊缺陷仍存在或已解決。使用目前版本前須依前節做最小唯讀重測。
 
 ### D. 分頁與大量列舉
 
@@ -150,7 +188,7 @@ Archicad 的 property 寫入有一個會讓人誤判成功的失敗模式，**�
 
 **其他寫入注意事項**：
 
-- **沒有 `elements_modify_zones`。** Wall／Column／Beam／Door／Object 等都有對應的 `elements_modify_*`，Zone 沒有。Zone 的資料修改只能走 property 寫入。
+- **2026-09-08 的 command inventory 未見 `elements_modify_zones`。** 當時 Wall／Column／Beam／Door／Object 等有對應的 `elements_modify_*`。後續版本須以 discovery 和 schema 重查，不可假設 Zone 有或沒有幾何 modify 指令。若當版未找到受支援的修改指令，改採唯讀或人工流程，不以 Property 路徑冒充幾何修改。
 - **原子性未知。** 無法假設批次寫入具備交易或 rollback 保證，使用最小可驗證批次，並在寫入前就向使用者聲明這個限制。
 - **同名屬性可能互為鏡像。** `區域/區域號碼` 與 `ID和類別/區域號碼` 指向同一份底層資料（寫入前 105/105 相同、寫入後 42/42 相同）。寫任一個看似等價，但要用讀取確認鏡像關係，不要假設。
 

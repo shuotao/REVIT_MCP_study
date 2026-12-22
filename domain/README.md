@@ -33,7 +33,7 @@
 | `dependent-view-crop-workflow.md` | dependent-view-crop | 從屬視圖、分區出圖 |
 | `walking-egress-review.md` | walking-egress-review | 步行距離、避難步行距離、第93條、逃生距離 |
 
-### 不需要成為 Skill 的 Domain（40 個，含 README）
+### 不需要成為 Skill 的 Domain（43 個，含 README）
 
 | Domain 文件 | 類型 | 不成為 Skill 的原因 |
 |------------|------|-------------------|
@@ -42,6 +42,9 @@
 | `room-boundary.md` | 技術概念文件 | 說明 Room 邊界處理的兩種方案（Area Scheme / Offset），是 `building-compliance` Skill 的背景知識，非獨立工作流程 |
 | `session-context-guard.md` | AI 內部守衛 | 定義 AI 互動安全等級（L1-L3），是所有 Skill 的通用行為規範，不由使用者觸發 |
 | `tool-capability-boundary.md` | 工具邊界定義 | 定義 MCP 工具能力與限制，防止 AI 嘗試超出能力的操作；[L11 的 ArchwizPF Lite 接入與能力邊界](tool-capability-boundary.md#archwizpf-lite)整理商品入口、Archicad 25／26／27／28、26 個工具及知識編排路徑，是 meta-reference |
+| `bim-data-provenance.md` | 跨 BIM 資料可信度 SOP | 定義數值來源、單位、狀態、覆蓋率、截斷與可重現報告的處理，不綁定單一工具或 backend |
+| `bim-data-sync.md` | 跨 BIM 同步與回讀 SOP | 定義同步鍵、預覽、revision 衝突、寫入後回讀、部分結果與結果不明的保守處理，尚無專屬 Skill |
+| `archicad-runtime-contract.md` | Archicad 執行期契約 | 定義 opt-in 設定、識別範圍、schema 確認、逐項回讀與停損，不宣稱安裝或實機能力 |
 | `path-maintenance-qa.md` | 內部維護指南 | 目錄重構後的路徑交叉參照檢查清單，是開發者維護用文件 |
 | `core-reload-boundary.md` | 開發流程知識（opt-in） | 定義 Loader/Core 熱重載邊界、重啟條件與效率估算；對應 opt-in 開發分支，非 main 單一 csproj 架構，供進階開發者引用 |
 | `skill-authoring-standard.md` | Skill 品質規範 | 定義 Skill 編寫標準與品質要求，是 meta-reference |
