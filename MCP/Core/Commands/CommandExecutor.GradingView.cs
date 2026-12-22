@@ -1528,7 +1528,7 @@ namespace RevitMCP.Core
                     gradeParameters["compactionFactor"] = ledger.Value<double>("CompactionFactor");
                 }
 
-                gradeResult = GradeToposolidToFloors(gradeParameters);
+                gradeResult = GradeToposolidToFloorsScheme(gradeParameters);
             }
 
             return new

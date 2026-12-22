@@ -257,6 +257,17 @@ namespace RevitMCP.Core
 
                 foreach (var contour in contours)
                 {
+#if REVIT2027_OR_GREATER
+                    // Revit 2027 replaced Curve.Intersect(curve, out IntersectionResultArray) with a result object.
+                    var intersect = edge.Intersect(contour, CurveIntersectResultOption.Detailed);
+                    if (intersect != null && intersect.Result == SetComparisonResult.Overlap)
+                    {
+                        foreach (var overlap in intersect.GetOverlaps())
+                        {
+                            if (overlap.Type == CurveOverlapPointType.Intersection) total++;
+                        }
+                    }
+#else
                     IntersectionResultArray results;
                     var comparison = edge.Intersect(contour, out results);
 
@@ -264,6 +275,7 @@ namespace RevitMCP.Core
                     {
                         total += results.Size;
                     }
+#endif
 
                     // Subset / Superset / Equal 皆代表共線重疊 → 依 domain §3.3 不計。
                 }

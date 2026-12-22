@@ -64,7 +64,7 @@ namespace RevitMCP.Commands
                 }
             }
 
-            return Run(uiApp, "grade_toposolid_to_floors", parameters, "整地");
+            return Run(uiApp, "grade_toposolid_scheme", parameters, "整地");
         }
 
         /// <summary>經 CommandExecutor 執行任意 MCP 命令並回報結果。</summary>

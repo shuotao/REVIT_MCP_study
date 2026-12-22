@@ -1084,6 +1084,11 @@ namespace RevitMCP.Core
                         break;
 
 #if REVIT2024_OR_GREATER
+                    // Internal (not an MCP tool): ribbon "new grading scheme" path with scheme recording on.
+                    case "grade_toposolid_scheme":
+                        result = GradeToposolidToFloorsScheme(parameters);
+                        break;
+
                     case "get_toposolid_contour_settings":
                         result = GetToposolidContourSettings(parameters);
                         break;
