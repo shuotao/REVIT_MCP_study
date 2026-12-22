@@ -289,7 +289,7 @@ TAIL = """    </tbody>
 <!-- ============================================ -->
 <section data-collapse class="bim-section bim-anchor" id="why-not-merge">
   <div class="bim-section-eyebrow">RATIONALE · 為什麼不每個 Domain 都升級成 Skill</div>
-  <h2 class="bim-section-title">@@N@@ Skill vs 127 Domain — 為什麼數量不同？</h2>
+  <h2 class="bim-section-title">@@N@@ Skill vs @@D@@ Domain — 為什麼數量不同？</h2>
 
   <div class="bim-grid bim-grid-2">
     <div class="bim-card bim-card-bad">
@@ -381,7 +381,13 @@ def render(m):
             f'<td>{esc(s["quick"]["purpose"])}</td><td>{esc(s["quick"]["domain"])}</td></tr>'
         )
     page = HEAD + body + MID + "\n".join(rows) + "\n" + TAIL
-    return page.replace("@@N@@", str(n))
+    # Domain 數與 CLAUDE.md 計數表同一定義：domain/*.md（不含 README.md）＋ domain/references/*.md。
+    # 以前寫死在模板裡，domain 增加時這頁就跟著過期（2026-12-22 改為推導）。
+    def md_count(sub):
+        d = os.path.join(ROOT, *sub)
+        return sum(1 for f in os.listdir(d) if f.endswith(".md") and f != "README.md")
+    domains = md_count(["domain"]) + md_count(["domain", "references"])
+    return page.replace("@@N@@", str(n)).replace("@@D@@", str(domains))
 
 
 def main():

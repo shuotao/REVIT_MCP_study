@@ -38,7 +38,7 @@ These counts must be derived from source, not copied by memory.
 | Item | Current Count | Source of Truth |
 |---|---:|---|
 | Runtime MCP tools | 277 | `registerRevitTools()` from `MCP-Server/src/tools/index.ts` |
-| Domain SOP files | 127 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
+| Domain SOP files | 139 | `domain/*.md` except `domain/README.md`, plus `domain/references/*.md` |
 | Claude skills | 70 | `.claude/skills/*/SKILL.md` |
 
 When these numbers change, update `CLAUDE.md`, `README.md`, `README.zh-TW.md`, `docs/DOCUMENT_AUDIENCE_INVENTORY.md`, and any public site copy that makes grand-total claims. Then run `scripts/verify-qaqc.ps1 -SkipBuild -SkipDeploy`.
@@ -377,6 +377,43 @@ Read the matching file before applying a workflow or calculation.
 | Regenerate, SubTransaction, 0xc0000005, Revit 2027 崩潰, 剖面 Key Plan, SetElementOverrides, GRep, 交易內 Regenerate | `domain/revit-regenerate-in-subtransaction.md` |
 | DWG 建牆, CAD 雙線牆, 牆中心線, 女兒牆翻模, includeGeometry, centerlines, rawLines, 從圖面建牆 | `domain/dwg-double-line-wall-extraction.md` |
 | 樓梯剖面標註, 樓梯尺寸標註, 踏板編號, 梯跑, 連結模型樓梯, get_view_dimension_references, get_linked_stairs, get_element_faces_in_view, create_dimensions_from_references, create_stair_tread_numbers | `domain/stair-annotation-replication.md` |
+| archicad runtime contract, archicad 執行期契約, opt-in 設定, 版本固定, 寫入回讀 | `domain/archicad-runtime-contract.md` |
+| 資料可信度, 來源追溯, data provenance, 覆蓋率, 數值來源 | `domain/bim-data-provenance.md` |
+| 資料同步, 寫入驗證, data sync, revision 衝突, 結果不明 | `domain/bim-data-sync.md` |
+| (experimental) 排煙窗改善, plan_smoke_exhaust_window_*, apply_smoke_exhaust_window_*, undo_smoke_exhaust_window_* | `domain/smoke-exhaust-window-planning.md` |
+| (experimental) 車道坡度, 曲線半徑, 超跑, ramp superelevation, check_ramp_* | `domain/ramp-supercar-check.md` |
+| (experimental) 室裝審查, 室內裝修審查圖說, 面積計算圖, 天花數量, create_interior_area_plan | `domain/interior-review-drawings.md` |
+| (experimental) 坵塊法, 平均坡度, 第261條, parcel slope, create_parcel_slope_map | `domain/parcel-slope-analysis.md` |
+| (experimental) 六級坡, 坡度熱區, 坡度分級, create_slope_heatmap | `domain/grading-slope-classification.md` |
+| (experimental) 山坡地, 基地檢討, 整地方案, hillside site review | `domain/hillside-site-review.md` |
+| (experimental) 土方平衡, 挖填平衡, solve_balanced_elevation | `domain/earthwork-balance.md` |
+| (experimental) 方格法, 土方計算書, export_earthwork_gridsheet | `domain/earthwork-gridsheet.md` |
+| (experimental) 走動展示, 相機站點, walkthrough, glTF, create_camera_stations, export_walkthrough_* | `domain/walkthrough-package.md` |
+| 面積計畫, Area Scheme, Area 元素, 面積健檢, area scheme management | `domain/area-scheme-management.md` |
+| 面積分割, 面積計算圖, 矩形三角形梯形分割, area split | `domain/area-split-workflow.md` |
+| 批次輸出 DWG, 批次輸出 PDF, 檔名樣板, batch export dwg pdf | `domain/batch-export-dwg-pdf.md` |
+| CAD 詳圖淨化, 詳圖匯入製圖視圖, 轉單色, CTB 色彩對應 | `domain/cad-detail-purify-and-layout.md` |
+| CAD 樓板對位, 柱線對位, 多視圖對位, dwg floor grid align | `domain/dwg-floor-grid-align-import.md` |
+| 樓地板面積取數, 詳圖項目明細表, 備註篩選面積 | `domain/floor-area-from-filtered-schedules.md` |
+| 樓層排序, Level 名稱解析, 棟別判別, floor level ordering | `domain/floor-level-ordering.md` |
+| 網格尺寸標註, 軸線尺寸鏈, grid dimension, 網格整理 | `domain/grid-dimension-and-alignment.md` |
+| 室內立面展開, 牆立面展開圖, unfolded elevation | `domain/interior-unfolded-elevation-workflow.md` |
+| 複製連結顯示設定, Copy Links Display, copy_link_display_settings | `domain/link-display-copy-workflow.md` |
+| 材質盤點, 材質反查, 未使用材質, 材質批次改名 | `domain/material-inventory-batch-edit.md` |
+| 模型一致性檢核, 牆頂貼附樓板, 群組偏移一致性, model consistency | `domain/model-consistency-checks.md` |
+| PDF 圖說比對, 新舊版差異, 修訂雲, pdf drawing diff | `domain/pdf-drawing-diff-revision-cloud.md` |
+| 建照求積, 基地面積分割, 建築面積分割, 17 種分割 | `domain/permit-area-decomposition.md` |
+| 批次建立平面視圖, 天花板平面, 房間立面, view creation | `domain/plan-and-room-elevation-view-creation.md` |
+| RC 牆體積, 牆體積扣除, rc wall volume takeoff | `domain/rc-wall-volume-takeoff.md` |
+| 既有 Excel 活頁簿, 活頁簿合約, workbook update, 就地更新 | `domain/revit-excel-workbook-update.md` |
+| 裝修元件, 裝修牆, 依房間邊界建裝修, room finish element | `domain/room-finish-element-modeling.md` |
+| 空間表同步, 預算 Excel, UniqueId 同步, room space table | `domain/room-space-table-sync.md` |
+| 明細表批次, 批量建立明細表, 批量加欄位, schedule batch | `domain/schedule-batch-management.md` |
+| 圖紙重編號, 插入後綴, 跳號, 圖框批次, sheet renumber | `domain/sheet-renumber-and-placeholder.md` |
+| 標籤引線正交, 引線 90 度, tag leader alignment | `domain/tag-leader-orthogonal-alignment.md` |
+| 裁剪框鎖定標高, 剖面框上下緣, 標高加偏移, crop box level lock | `domain/view-crop-and-section-box-level-locking.md` |
+| 視圖批次改名, 圖紙圖名, 視圖比例批次, view sheet naming | `domain/view-sheet-naming-and-scale-management.md` |
+| 視圖放上圖紙, 預排計畫, 視圖圖紙配對, view to sheet placement | `domain/view-to-sheet-placement-plan.md` |
 
 Meta and governance domain files:
 

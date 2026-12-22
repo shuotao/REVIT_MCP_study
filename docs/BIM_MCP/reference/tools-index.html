@@ -98,11 +98,11 @@
   <h2 class="bim-section-title">先看懂三個標記</h2>
   <p>每張卡右上角的標記來自 <code>annotations.ts</code> 集中產生的 <code>annotations</code>，不是這一頁另外標的。</p>
   <ul>
-    <li><strong>唯讀</strong>（105 個）——設計上不寫入 Revit 模型（<code>export_*</code>、<code>capture_view_image</code> 與 <code>audit_dwg_import</code> 會另外寫出外部或暫存檔案）。</li>
-    <li><strong>會寫入</strong>（166 個）——會在 Transaction 裡改模型，但不刪除既有內容。可以 Undo，但會進 Revit 的復原堆疊。</li>
-    <li><strong>破壞性</strong>（6 個）——刪除或不可逆地取代既有內容：<code>audit_room_egress · curate_mep_sizes · dedup_detail_elements_in_view · delete_element · generate_egress_sheet_note · import_excel_to_drafting_views</code>。這份名單是白名單，程式碼裡多一個就會被閘門擋下。</li>
+    <li><strong>唯讀</strong>（128 個）——設計上不寫入 Revit 模型（<code>export_*</code>、<code>capture_view_image</code> 與 <code>audit_dwg_import</code> 會另外寫出外部或暫存檔案）。</li>
+    <li><strong>會寫入</strong>（255 個）——會在 Transaction 裡改模型，但不刪除既有內容。可以 Undo，但會進 Revit 的復原堆疊。</li>
+    <li><strong>破壞性</strong>（11 個）——刪除或不可逆地取代既有內容：<code>audit_room_egress · copy_room_ceilings_with_lighting · curate_mep_sizes · dedup_detail_elements_in_view · delete_element · generate_egress_sheet_note · import_excel_to_drafting_views · rfa_delete_elements · rfa_delete_parameter · undo_smoke_exhaust_window_plan · undo_smoke_exhaust_window_replacement</code>。這份名單是白名單，程式碼裡多一個就會被閘門擋下。</li>
   </ul>
-  <p style="color:var(--text-muted);font-size:13px;">以上三個標記的數量涵蓋頁面上的全部卡片（含實驗性）。另有 0 個實驗性工具（預設停用，需 REVIT_MCP_EXPERIMENTAL=1），它們不計入標題與各處的工具總數，卡片列在最後一類並帶「實驗性」標記。</p>
+  <p style="color:var(--text-muted);font-size:13px;">以上三個標記的數量涵蓋頁面上的全部卡片（含實驗性）。另有 117 個實驗性工具（預設停用，需 REVIT_MCP_EXPERIMENTAL=1），它們不計入標題與各處的工具總數，卡片列在最後一類並帶「實驗性」標記。</p>
   <p style="color:var(--text-muted);font-size:13px;">「唯讀」是工具作者的宣告，不是執行時的沙箱。它告訴你這支工具<em>設計上</em>不寫入，不是保證它<em>不可能</em>寫入。</p>
 </section>
 
@@ -121,6 +121,7 @@
         <tr><td><strong><a href="#cat-F">F</a></strong></td><td>視圖與圖紙</td><td class="num">42</td><td>建視圖、裁剪、圖紙配置、視埠定位、跨專案複製。</td></tr>
         <tr><td><strong><a href="#cat-G">G</a></strong></td><td>標註與詳圖</td><td class="num">34</td><td>尺寸、詳圖元件、填充區域、圖例、明細表、文字。</td></tr>
         <tr><td><strong><a href="#cat-H">H</a></strong></td><td>視覺化</td><td class="num">34</td><td>上色、覆寫、隱藏顯示，也含材質與 Type 建構。</td></tr>
+        <tr><td><strong><a href="#cat-X">X</a></strong></td><td>實驗性（未經實機驗證）</td><td class="num">117</td><td>收編自 fork、尚未在本專案 Revit 實機驗證的工具；預設停用，需 REVIT_MCP_EXPERIMENTAL=1。</td></tr>
     </tbody>
   </table>
   <p style="color:var(--text-muted);font-size:13px;">分類是 61 個來源模組的一個分割——每個模組恰好屬於一類，八類加總等於 277。這一頁由 <code>scripts/gen-tools-index.py</code> 從 <code>registerAllRevitTools()</code> 產生，不是手寫的。</p>
@@ -2948,6 +2949,1180 @@
       </div>
       <div>
         <div class="tool-desc">在指定視圖中取消隱藏元素。使用 View.UnhideElements() API，支援單一或批次操作。</div>
+      </div>
+    </div>
+    <div data-search-group="X">
+    <h3 id="cat-X" class="cat-header">X · 實驗性（未經實機驗證）（117 個）</h3>
+    <p class="cat-blurb">這些工具預設不註冊、也不可呼叫（呼叫會被拒絕）；設定環境變數 REVIT_MCP_EXPERIMENTAL=1 才會出現在 tools/list。描述最前面有固定的「實驗性」標記。</p>
+    </div>
+    <div class="tool-card" id="annotate_grading_scheme" data-tool="annotate_grading_scheme" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">annotate_grading_scheme</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】整地方案標高標註：在鎖定 3D 方案視圖為控制樓板頂面（中心＋角點內縮 300mm）與設計地形 daylight 取樣點建立 Spot Elevation；逐點容錯並回報成敗數。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="annotate_revision_clouds" data-tool="annotate_revision_clouds" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">annotate_revision_clouds</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-revision-pdf-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】在指定修訂的每個雲形線右上角外側加文字與直線引線。文字內容依雲形線所在圖紙的圖號從 notes 取得；視圖沒放在圖紙上、或圖號不在 notes 裡的雲形線會略過並說明原因。雲形線「備註」已有內容者視為已標註而略過；標註後會把說明寫入備註作為記號，重跑不會重複標註。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="apply_camera_stations" data-tool="apply_camera_stations" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">apply_camera_stations</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-walkthrough-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】把外部工具（例如離線網頁的站點編輯模式）調整過、匯出成 stations.json 的相機站點（眼點/朝向/上方向）寫回 Revit 的 WALK-NN 透視視圖。來源是網頁下載的 stations.json（每筆 {name, eye, fwd, up}），不是手動編的資料。預設 mode=&quot;preview&quot;：只計算並回報每站的位移量（moveMeters/heightDeltaMeters/headingDeltaDeg），不改動 Revit 模型；確認位移合理後再以 mode=&quot;apply&quot; 呼叫一次才會真的改視圖方位。寫回後，交付包裡已匯出的影格與路徑資料是舊的（相機已變但影格沒重繪），必須重新執行 export_walkthrough_package 再重跑 export_walkthrough_frames，否則網頁畫面與新相機不符。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="apply_ramp_superelevation" data-tool="apply_ramp_superelevation" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">apply_ramp_superelevation</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-ramp-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】套用車道橫向超高，內建中心線平順化、端點保護與 ±90mm 變形限制。可選擇提供 targetElevations（絕對高程表）一次性精確寫入；或提供 sectionDistances（每個斷面的內/外側到中心線距離）以支援不對稱車道幾何。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="apply_smoke_exhaust_window_plan" data-tool="apply_smoke_exhaust_window_plan" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">apply_smoke_exhaust_window_plan</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-smoke-window-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Creates all Windows from a stored smoke exhaust plan in one Revit transaction. A failed placement rolls back the complete plan.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="apply_smoke_exhaust_window_replacement" data-tool="apply_smoke_exhaust_window_replacement" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">apply_smoke_exhaust_window_replacement</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-smoke-window-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Atomically replaces the planned fixed Windows without cross-Family ChangeTypeId. Only a ReplacementSafe PASS plan can be applied; checker revalidation is part of the transaction.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="apply_smoke_exhaust_window_retrofit" data-tool="apply_smoke_exhaust_window_retrofit" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">apply_smoke_exhaust_window_retrofit</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-smoke-window-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Applies a validated PASS plan in one Revit transaction, duplicating the source Window FamilySymbol when needed, setting only the duplicate&#x27;s Width/Height, and changing exactly two existing Windows. Preserves each ElementId, Host Wall, XY, Window Inset value/global associations, and facing/hand; any failure rolls back all model changes.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="backfill_comments_from_cad" data-tool="backfill_comments_from_cad" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">backfill_comments_from_cad</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-concrete-callout-cad-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】從 CAD 文字圖層批次回填柱/梁/樓板的「備註」編號：配對邏輯與 preview_comments_from_cad 相同，並在單一 Transaction 內批次寫入參數（Revit 可一鍵復原）。預設不覆蓋已有值的備註（overwrite=false 時略過並回報）。執行前必須先跑 preview_comments_from_cad 並取得使用者確認，不可跳過預覽直接寫入。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="batch_annotate_sections" data-tool="batch_annotate_sections" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">batch_annotate_sections</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】單次交易批量建立多張剖面或立面的原生文字引線及線性／連續尺寸。材料文字左端對齊請給同一欄相同的 u，斜引線為 45°，side 為文字相對於標的的位置。尺寸依模型參照量測。重送相同 key 及內容會沿用既有標註。任一項失敗則整批回滾。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="calculate_concrete_quantity" data-tool="calculate_concrete_quantity" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">calculate_concrete_quantity</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-concrete-callout-cad-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】混凝土數量統計（唯讀）：掃描結構體五類（柱 column / 梁 beam / 樓板 floor / 結構牆 structuralWall / 基礎 foundation），讀 Revit 幾何淨體積（Volume 參數，已扣接合與開口），依 樓層×品類×類型（含結構材料）分組加總 m³，另回傳逐樓層、逐品類小計。口徑依 domain/concrete-quantity-takeoff.md：不含損耗/搭接加成、不依材料過濾（材料只回報供人工確認）、樓板與牆預設只算勾「結構」者。exportExcel=true 時另存 xlsx（彙總+明細兩表）到專案資料夾。連結模型元件不在範圍。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="check_grading_parcel_limits" data-tool="check_grading_parcel_limits" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">check_grading_parcel_limits</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】把坵塊法（第261/262條）算出的限建坵塊疊到整地方案的控制樓板上，檢查樓板壓到多少「限空地」（30~55%）與「不得計入法定空地」（&gt;55%）面積。只回幾何事實（哪塊樓板、壓到哪幾格、各多少平方公尺、該格坡度與分級），不輸出可否開發建築之結論（§262 但書需人工判讀地形）。坵塊法每次即時重算（不讀快取），坵塊參數與 preview_parcel_slope／create_parcel_slope_map 同名可沿用。drawOverlay=true 時會在整地方案的 3D 方案視圖畫出被壓到的限建坵塊外框（限空地橘線、不計入空地紅線）並標註面積，重跑會先清除本方案先前的疊圖。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="check_ramp_slope_compliance" data-tool="check_ramp_slope_compliance" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">check_ramp_slope_compliance</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-ramp-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】掃描指定車道元素（Floor 或 Ramp）的縱向坡度，對比建技規 §61 之 1:6（9.46°）上限。回傳每段坡度的百分比、角度（°）、1:N 比例與法規合規狀態（Pass/Warning/Fail），並以圖形覆蓋著色：合規為綠色、介於 1:8~1:6 為黃色警告、超過 1:6 為紅色。當使用者提到車道坡度、坡道法規、是否超過1:6、ramp slope 時呼叫。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="check_ramp_transition_geometry" data-tool="check_ramp_transition_geometry" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">check_ramp_transition_geometry</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-ramp-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】分析車道各段坡度的連接點（轉折點），計算轉折角（Δθ），並對比指定超跑的進入角（Approach Angle）與跨越角（Breakover Angle）。轉折點分為兩類：起坡點 Sag（平地→下坡，前保桿風險）與坡頂 Crest（上坡→平地，車底卡底風險）。回傳每個轉折點的類型、轉折角、與超跑幾何的安全餘裕（°），以及建議的緩和坡坡度、最小緩和坡長度（mm）。當使用者提到進入角、跨越角、緩和坡、前保桿會不會撞、坡頂卡底 時呼叫。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="check_ramp_turning_radius" data-tool="check_ramp_turning_radius" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">check_ramp_turning_radius</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-ramp-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】量測車道轉彎段的內側曲線半徑，並以簡化阿克曼轉向模型估算指定超跑的最大掃掠寬度，對比法規 §61 之 5m 最小內側半徑，以及車道寬度內的剩餘側向淨空。回傳每個轉彎段的實際內側半徑（m）、法規合規狀態、超跑掃掠外側半徑（m）、掃掠寬度（mm）與牆面（路緣）側向淨空（mm）。當使用者提到轉彎半徑、曲線半徑、轉彎會不會撞牆、掃掠軌跡 時呼叫。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="clone_elevation_views_to_plans" data-tool="clone_elevation_views_to_plans" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">clone_elevation_views_to_plans</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-elevation-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create new native ElevationMarker/Elevation views on target floor plans using the XY position, direction, elevation view type, scale, and optionally view template of source elevation views. Use dryRun=true first. Existing view names are skipped.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="copy_elements_to_levels" data-tool="copy_elements_to_levels" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">copy_elements_to_levels</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】把同一樓層的一組元素（直線牆、門窗、模型群組等，帶主體的元件必須連同主體一起給）原位複製到其他樓層：依樓層標高差垂直平移，牆的底部樓層改成目標樓層並保留原底部偏移，頂部約束移到相同落差的樓層；模型群組改參考樓層並保留原偏移；還原來源牆端點的 Disallow Join 狀態與精確定位線。階段：給 phaseCreated/phaseDemolished 時統一套用（群組套到每個成員），否則每個複本（含群組成員）沿用各自來源的建立/拆除階段（CopyElements 本身不保留拆除階段）。目標樓層已有同類型同位置的元素時整批拒絕（allowOverlap 可略過）。每層逐一核對樓層、主體、定位線後才提交，任一問題整層回滾。預設 dryRun 試算後回滾。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="copy_room_ceilings_with_lighting" data-tool="copy_room_ceilings_with_lighting" data-search-item data-effect="destructive" data-search-in="X">
+      <div>
+        <div class="tool-name">copy_room_ceilings_with_lighting</div>
+        <div class="tool-flags"><span class="tool-badge destructive">破壞性</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-room-ceiling-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Copy native ceilings that lie inside a source Room, together with the fixtures hosted on those ceilings (default OST_LightingFixtures), to target Rooms on other levels, e.g. A-206 -&gt; A-306, A-406. Translation per pair = target minus source finish-boundary centre in XY, and target minus source level elevation in Z; the two room boundaries must be congruent under that translation (shapeToleranceMm) or the pair is refused. Room numbers are resolved deterministically (placed rooms only; phaseName filter; main-model rooms unless allowDesignOptionRooms; roomIdOverrides for explicit ids) and any unknown/ambiguous number aborts the call before anything changes. Level-exact discovery: a ceiling belongs to a room only if its Level is the room&#x27;s Level, a fixture only via its host ceiling&#x27;s Level (own level only when not hosted on a ceiling); verticalToleranceMm widens the search band but never admits elements of another level. Only ceilings fully inside the source room (boundaryToleranceMm, room vertical extent) are copied; a ceiling that straddles the boundary refuses that mapping. Each ceiling is copied with its hosted fixtures in one ElementTransformUtils.CopyElements call so the copies stay hosted on the copied ceiling; the copied ceiling is re-levelled to the target room level with an offset that keeps the world height, then host, position, level and containment are verified before commit. Requested-category fixtures in the room that are not hosted on a copied ceiling are reported, never copied. Duplicate prevention: a target room that already contains level-exact ceilings or requested fixtures present in its phase (New/Existing/Temporary; Demolished/Past/Future are only reported as ignoredInTarget) is skipped (existingPolicy=&#x27;skip&#x27;, default) or failed (&#x27;fail&#x27;). DESTRUCTIVE opt-in existingPolicy=&#x27;replace&#x27; (only when the caller explicitly asks): deletes ONLY target ceilings fully contained in the target room on its level (phase New, not grouped, not in a design option, not pinned) and the requested-category fixtures hosted on them; every dependent is inspected first, and a straddling/shared ceiling, any unrequested hosted or dependent element (tags, other categories...) or a requested fixture the plan cannot remove refuses that target. replacePlan lists exactly what would be deleted; deletion and copy share one transaction, Revit&#x27;s actual deletion set must match the inspected scope, and afterwards the target must hold only the new copies. dryRun=true (default) previews and, with verifyInDryRun, performs the trial delete+copy+verification that is always rolled back. atomic=true (default) rolls the whole run (deletions and copies) back if any target fails. Execution requires the Main Model to be the active design option.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_area_calculation_drafting_view" data-tool="create_area_calculation_drafting_view" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_area_calculation_drafting_view</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create a Drafting View area-calculation drawing (室裝審查 A2 面積計算 / A3 天花材料數量計算): single-line boundary + split lines (Detail Lines), a piece number at each piece centre drawn as a Detail Line circle + centred number Text Note (no Unicode circled digits; or a Generic Annotation family if given), edge lengths as rotated Text Notes (m with 2 decimals), a `局部面積詳圖` table under the drawing for pieces whose dimensions do not fit (each dimension is labelled once, either in the drawing or in the table), and one calculation Text Note: title, `1. 12.00*8.50=102.00` …, `申請面積合計：xxx.xx ㎡` (rooms) or per Ceiling Type `&lt;Type&gt; 面積計算：` … `合計：xx.xx㎡` + `天花面積合計：xxx.xx ㎡` (plus `SheetFormulas` for placing on A3 sheets). source=room also draws the whole level (other rooms of the same level/phase, or those visible in contextViewId) as single-line wall-centre outlines, with non-application rooms filled by the `室裝_非申請範圍` hatch Filled Region (includeContextRooms, default true). source=wallCenterline (A2 rule): the whole view&#x27;s wall centrelines are the single-line base; each areaGroups entry (faces from get_view_wall_centerline_faces) is unioned into one closed polyline and decomposed; non-application faces get the hatch. source=ceiling (A3 rule): follows the same decomposition, m labels, detail table, opposite cancellation, additive-only deduction merging and Crop View rotation as A2, omitting Area Plan and wall-centre auto-joining/patching — drawing single lines directly from Ceiling boundaries (non-application ceilings drawn as unlabelled single-line outlines). The drawing is rotated to match the Crop View direction of the source Floor/Ceiling Plan (pass its id as viewId, also with source=area): base lines, split lines, hatch, numbers and edge labels rotate together, text stays readable, and areas are still computed from unrotated geometry. Pieces are numbered from top-left to bottom-right of the rotated drawing (rows by top edge, then left to right) across all Areas/Rooms of the level (or within each Type for source=ceiling). Use dryRun=true to preview the formula text without touching the model.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_callout_view" data-tool="create_callout_view" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_callout_view</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-concrete-callout-cad-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】在父視圖（平面/剖面/立面/詳圖）上建立詳圖索引（Callout）視圖，作為大樣圖的起點。範圍二選一：minPoint/maxPoint（模型座標 mm，會投影到父視圖平面取矩形）或 elementIds（取元素 BoundingBox 外擴 paddingMm）。可指定詳圖類型、比例、名稱、視圖樣版。寫入在 Transaction 內、可 Undo；dryRun=true 只回傳將建立的範圍。觸發條件：使用者提到詳圖索引、callout、大樣、局部放大、出大樣圖。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_camera_stations" data-tool="create_camera_stations" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_camera_stations</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-walkthrough-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】讓 AI 直接在 Revit 裡從零建立人視高透視相機站點（WALK-NN），不需要使用者先手動排站。每筆站點給眼點（公尺）與朝向（target 目標點或 fwd 方向向量，二擇一）即可；名稱未指定時依 stationPrefix/startNumber 自動編號兩位數（WALK-01…）。視角由 fovYDeg/aspect 換算成裁剪框（近似值，實際以出圖影格比例為準）。overwrite=false（預設）時同名視圖已存在會略過並在 skipped 說明原因；overwrite=true 會改寫既有視圖的相機方位。建完站點務必接著呼叫 get_camera_stations 檢查排站規則（間距、眼高、視角一致、跳號），再進 export_walkthrough_package。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_ceiling_legend" data-tool="create_ceiling_legend" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_ceiling_legend</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Build a Legend view table (圖例｜說　明) for a post-renovation CEILING plan: rows 申請範圍 (Filled Region Type `室裝_申請範圍`) → 非申請範圍 (`室裝_非申請範圍`) → 既有天花 (swatch = empty frame only, detail lines; includeExistingCeilingRow / existingCeilingText) → one row per ceiling type visible in the view (Ceilings on the view level, plus non-Ceiling family instances whose family name contains `天花`; 原有 types first, then 新設 = created in the view phase). Ceiling swatches are Filled Regions of a per-type FilledRegionType `&lt;swatchTypePrefix&gt;&lt;type&gt;` (default prefix `室裝_天花圖例_`) whose foreground/background pattern and colour copy the SURFACE patterns of the material seen in the ceiling plan: Ceilings use the lowest downward face; non-Ceiling families take candidates from Type/Instance material parameters plus downward-face materials and pick the one WITH a surface pattern and the largest downward projected area (MaterialCandidates/MaterialSource are returned for review); swatchMaterials {typeName: materialName} overrides. Materials and ceiling types are never changed. Rows report Material/PatternInfo and warn when the material has no surface pattern. Text = type Description, else type name without the leading code (typeCodeStripRegex, default `^[A-Za-z]+_[A-Za-z]?\d+(-\d+)?_`), prefixed 原有/新設; textOverrides {typeName: text} replaces it. Duplicates an existing Legend (Revit API cannot create legends); reruns clear and redraw the same-named legend. Run dryRun=true first.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_ceiling_quantity_review" data-tool="create_ceiling_quantity_review" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_ceiling_quantity_review</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】A3 天花材料數量計算（圖紙呈現文字）：讀取申請範圍內 Ceiling（依邊界分割，省略 Area Plan 與補線），分 Ceiling Type 產出純計算式 Text Note（Type 名稱、各塊算式以 + 串接、自動換行、=合計㎡，不列圓圈編號；Drafting View 不放上圖紙），放置於目標 A3 Sheet 或天花平面視圖（並包成 Group `&lt;樓層&gt;_天花材料數量計算`）。先 dryRun=true 預覽。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_cutfill_heatmap" data-tool="create_cutfill_heatmap" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_cutfill_heatmap</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】挖填熱區圖：在方案視圖上以 AVF 為設計地形頂面著色，值＝原地形Z−設計Z（公尺，正=挖紅、負=填藍）。僅視覺化定位挖填集中區，土方量以登記簿為準。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_door_window_brief_schedules" data-tool="create_door_window_brief_schedules" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_door_window_brief_schedules</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create per-level door/window brief schedules (2 columns 編號｜說明): one Schedule per Type Mark prefix (D, W, DW; D excludes DW) that occurs on the level, filtered by Type Mark prefix and Level, not itemized, sorted by Type Mark, phase = phaseName. 說明 = type Description (or descriptionParameterName). Reports types whose description is empty. Run dryRun=true first.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_egress_walking_distance_review" data-tool="create_egress_walking_distance_review" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_egress_walking_distance_review</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Automatic walking-distance review (室裝審查 A2 步行距離、重複步距) with no hand-drawn paths. In a floor plan view: rooms with the Yes/No parameter `室裝申請範圍`=Yes and `居室`=Yes in the visible plan are the start rooms; exits = doors with the instance Yes/No parameter `逃生門`=Yes (the route ends where it first touches the door on the approach side — it never passes through the door and turns back) plus stairs per stairDirection: auto (default) = none on the evacuation level (1FL: doors only), head of a DOWN-run on floors above it, foot of an UP-run on floors below it. Ignores furniture and furniture systems and draws straight line segments. Uses Revit Path of Travel (FindShortestPaths) from room boundary corners (inset) to find each room&#x27;s farthest point and its shortest route to the nearest exit door; repeated distance = path segments inside or crossing the start room. Draws Detail Lines (style `步行距離_主路徑`), an arrow toward the second exit (style `步行距離_方向箭頭`), an `L&lt;n&gt;` tag, groups each path as `&lt;樓層&gt;_步行距離L&lt;n&gt;(&lt;房號&gt;往&lt;出口&gt;)` and places the review Text Note. Run dryRun=true first.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_fire_compartment_review" data-tool="create_fire_compartment_review" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_fire_compartment_review</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Fire-compartment area review text (建技規 §79, 室裝審查 A2 防火區劃檢討). For each compartment, takes either Filled Region ids (boundary is split automatically into ① pieces labelled `①` + `&lt;長&gt;*&lt;寬&gt;=&lt;面積&gt;㎡`, edge lengths in m) or manual piece areas, and produces `ⓐ=①+②…` / `=a+b…` / `=合計㎡`, `區劃一ⓐ=850.00㎡≦1500㎡.....OK` and `本層申請區劃為區劃X.....OK` as Text Notes. placeTextNote=false returns the text only.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_floor_plan_type" data-tool="create_floor_plan_type" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_floor_plan_type</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】複製既有 Floor Plan 的 ViewFamilyType，建立指定名稱的樓層平面視圖類型。可用來源類型名稱或來源平面圖 ID，回傳新類型 ID 供 change_element_type 使用。同名時回報衝突。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_grading_comparison_sheet" data-tool="create_grading_comparison_sheet" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_grading_comparison_sheet</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】整地方案總比較圖紙（C-00c）：一欄一方案（3D/坡度熱區/正剖面/剖面立體），底部方案比較明細表（挖方/填方/淨土方/挖填總量/最大挖深填高/擾動面積/鬆實方三本帳），並輸出 PDF 與 Excel。剖面與剖立體優先依方案建立時的樓板幾何快照裁切到樓板及周邊整地變化。titleBlockId=-1 代表空白圖紙；未指定時自動找 A0/第一個圖框，找不到也會用空白圖紙，不因缺圖框中止。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_grading_extent_lines" data-tool="create_grading_extent_lines" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_grading_extent_lines</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】整地範圍線：在方案視圖建模型線環標示「動過地的範圍」。footprint 只畫樓板投影邊界；offset/slope 另畫外圈放坡外緣（坡腳線，圓角）。純標示，擾動面積以登記簿為準。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_grading_presentation" data-tool="create_grading_presentation" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_grading_presentation</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】整地各別出圖：對登記簿每個方案建方案視圖＋挖填熱區＋坡度熱區＋範圍線＋標高，一案一張排圖，合併匯出 PDF 並匯出 Excel。titleBlockId=-1 代表空白圖紙；未指定時自動找 A0/第一個圖框，找不到也會用空白圖紙，不因缺圖框中止。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_grading_scheme_view" data-tool="create_grading_scheme_view" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_grading_scheme_view</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】為整地方案建立鎖定 3D 視圖：保留模型內容，但只顯示本方案設計地形與本方案控制樓板，隱藏原地形、其他方案設計地形與其他方案樓板變體；鎖定方位（可放 Spot Elevation）、可選匯出 PNG 截圖；視圖 ID 與截圖路徑回寫方案記錄，視圖即方案書籤。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_grid_range_elevations" data-tool="create_grid_range_elevations" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_grid_range_elevations</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-elevation-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create four exterior elevations around the rectangle bounded by four grids (two constant-X, two constant-Y, e.g. H/M and 16/17). One single-view ElevationMarker per side is placed markerOffsetMm outside the rectangle looking inward; each view is cropped to the rectangle plus sideMarginMm, far clip covers the rectangle depth plus depthMarginMm, and the vertical crop follows the walls/floors/roofs/columns/framing inside the rectangle (or bottomZmm/topZmm). Views are named namePrefix + 北向立面/南向立面/東向立面/西向立面 (facade facing that direction). Optionally applies a view template and sets the view Phase. Use dryRun=true first; aborts if any target name exists.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_interior_area_plan" data-tool="create_interior_area_plan" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_interior_area_plan</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Build the faces of a plan view&#x27;s room-bounding wall / curtain-wall centrelines (columns bridged, same rules as get_view_wall_centerline_faces) and create them as Areas in the Area Plan of the Area Scheme `室內裝修執照申請面積` for that level (Area Plan created if missing): area boundary lines on every closed centreline, one Area per face named/numbered from the Room(s) whose location point is inside, Area parameter `室裝申請範圍` set from the room (Yes if any room in the face is Yes), and the `室裝_非申請範圍` hatch Filled Region over every non-application Area. Use dryRun=true first (lists faces, names, application flags, parameter binding status). 室裝審查 A2 面積計算; then create_area_calculation_drafting_view source=area.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_parcel_slope_map" data-tool="create_parcel_slope_map" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_parcel_slope_map</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】產生坵塊圖：執行坵塊法計算並在平面視圖畫出坵塊網格線，每格中央標註編號／交點數 n／平均坡度 S%，受第262條限制者加標示並上色（30~55% 橘、&gt;55% 紅）。注意：工具不自動劃分均質區、不輸出可否開發建築之結論（§262 但書需人工判讀地形）。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_partition_wall_review" data-tool="create_partition_wall_review" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_partition_wall_review</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】In a post-renovation floor plan: pick partition walls (every wall type by default, narrowed by includeTypeKeywords/excludeTypeKeywords/excludeTypeNames — pass the same excludeTypeNames as create_scope_wall_legend for finish layers / trim boards; type-name suffixes `__WallCut/__WallCustom/__WallGray…` are stripped for grouping), created in the view&#x27;s phase (newOnly) and bordering a room with `室裝申請範圍`=Yes. Places a dimension per straight wall between the wall&#x27;s own two end faces (net length; lengthMode net, default; no reference lines) and the calculation uses the same net lengths and one Text Note per level: per type `&lt;說明&gt;：`, `(11.58+2.43)*3.84=53.88㎡*2=107.76㎡` (double-sided; single-sided keywords skip *2), `合計：xx.xx㎡`. 說明 = Wall Type Description or the type name. Run dryRun=true first.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_revision_clouds" data-tool="create_revision_clouds" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_revision_clouds</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-revision-pdf-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】在圖紙或 2D 視圖畫矩形修訂雲形線。雲形線掛到既有修訂（revisionId，用 list_revisions 查）或新建一筆修訂（newRevision）；兩者擇一。已發佈的修訂不能再加雲形線。座標為視圖平面 mm：u 向右、v 向上，以視圖原點為準；在圖紙上就是圖紙 mm。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_room_interior_elevations" data-tool="create_room_interior_elevations" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_room_interior_elevations</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-elevation-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Place one 4-way ElevationMarker at a room&#x27;s location point, create the four interior elevation views (named namePrefix+1..4) of the given elevation ViewFamilyType (default &#x27;Interior Elevation&#x27;), and crop each view to the room&#x27;s finish boundary and height. Use dryRun=true first; fails if any target view name already exists.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_rooms_in_empty_regions" data-tool="create_rooms_in_empty_regions" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_rooms_in_empty_regions</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Place a Room in every enclosed region of a floor plan&#x27;s level that has no room yet, using that view&#x27;s phase (Document.PlanTopology circuits; a circuit is skipped if a room already exists there in that phase, or if it is smaller than minAreaM2). Each new room gets roomName and an automatic number. Revit&#x27;s automatic room tags (which it drops into some plan view of that level, not necessarily this one) are removed; place tags with tag_rooms_in_view. dryRun=true (default) only lists the circuits. Writes run in one transaction (Ctrl+Z reverts).</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_scope_wall_legend" data-tool="create_scope_wall_legend" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_scope_wall_legend</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Build a Legend view table (圖例｜說　明): rows 申請範圍 (Filled Region Type `室裝_申請範圍`) → 非申請範圍 (`室裝_非申請範圍`) → ONE row 既有隔間牆 for all existing walls (any type; swatch is a Legend Component overridden in the legend view to solid gray RGB 160, no type/material change) → one row per 新設 wall type used in the plan view (every type whose walls were created in the view phase; narrow with includeTypeKeywords/excludeTypeKeywords). NewWallTypes lists each new type with WidthMm, Layers, Function, Description and ThinCandidate (width &lt;= thinWidthMm, default 50) so the agent can judge pure finish layers / trim boards and drop them via excludeTypeNames (record the judgement). Region swatches are Filled Regions; new-wall swatches copy an existing Legend Component and switch it to the wall type actually used in the plan (plan view), so hatch comes from the project&#x27;s Wall Type settings. New walls also get a per-element view override in the plan view (and the same on their legend swatches): cut BACKGROUND = solid fill RGB(255,128,0) (overrideNewWallBackground/newWallBackgroundColor); types and materials are never changed. New-wall rows list only types whose Wall Function is in newWallFunctions (default [&quot;Interior&quot;]; others are reported in FunctionExcludedTypes and any earlier orange cut-background override on them is cleared). Cut pattern check: each new wall type&#x27;s principal-layer material cut FOREGROUND pattern must be set and differ in FORM between types (form = line angles + solid/dashed; the same form at a different spacing, density or colour counts as a duplicate); results in CutPatternCheck/DuplicateCutPatterns. If the check fails the legend is not created (Blocked=true) unless allowDuplicateCutPatterns=true — ask the user to set patterns or, with consent, run set_wall_type_cut_patterns (patternMode Hatch or Custom cutForeground). Text = Wall Type Description or type name, prefixed 新設. Duplicates an existing Legend as the new view (Revit API cannot create legends from nothing); reruns clear and redraw. Run dryRun=true first.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_slope_heatmap" data-tool="create_slope_heatmap" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_slope_heatmap</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】坡度熱區圖：在方案視圖上以 AVF 為設計地形頂面依「台灣水土保持技術規範六級坡」著色（一級坡≤5%…六級坡&gt;55%，離散色帶）。坡度由面法線求得；僅視覺化，坡度統計權威值以正式計算書為準。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_stair" data-tool="create_stair" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_stair</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】以 Revit 原生樓梯（Stairs by component，StairsEditScope）建立單一直跑梯段。頂部樓層設為「無」，高度 = riserCount × riserHeight；選實心／現場澆置 (Cast-In-Place / Monolithic) 類型即為整體式樓梯。只能在專案 (.rvt) 中執行。回傳實際級數、級高、踏深、寬度、外框與 Revit 警告。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_walking_distance_review" data-tool="create_walking_distance_review" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_walking_distance_review</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Walking-distance / repeated-distance review (室裝審查 A2 步行距離、重複步距). Reads Detail Groups named `步行距離L&lt;n&gt;` in the view, sums their main-path Detail Line lengths (m), finds the start room (the chain end not in an exit/stair room) and counts segments inside or crossing that room as the repeated distance. Produces `L1(往B梯): 12.00+15.50+8.25=35.75&lt;50M.....OK` and `L1: 12.00&lt;25M.....OK` as a Text Note (placeTextNote=false returns the text only).</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_wall_face_finish" data-tool="create_wall_face_finish" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_wall_face_finish</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】沿直線、垂直基本牆的實際側面建立獨立單層覆層牆。可指定牆 ID 或使用目前選取，指定內側、外側或雙面以及從宿主牆底起算的高度。矩形門窗開口和可驗證的鄰牆交疊會從覆層範圍扣除，必要時分成多段並保留低隔板上方的覆層。覆層沿用宿主樓層、階段與作用中設計選項，非結構、不作為房間邊界。無法確認的輪廓或重疊會阻擋整批，完全符合的既有覆層會略過。預設提交試建交易、回讀驗證並回滾整個交易群組，正式執行也會在驗證通過後才保留。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="duplicate_floor_draft" data-tool="duplicate_floor_draft" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">duplicate_floor_draft</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】樓板草稿複製：複製指定樓板，並在目前視圖隱藏原本的樓板（僅該視圖，不影響其他視圖），方便在複製出來的樓板上調整下一個方案的範圍/形狀。這是準備下一版樓板草稿的暫存動作，不寫入整地方案登記簿。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="export_earthwork_gridsheet" data-tool="export_earthwork_gridsheet" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">export_earthwork_gridsheet</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】方格法土方計算書：固定格徑對原/設計地形取樣，輸出原GL、設計GL、挖填深三張矩陣工作表與總表；方格法加總與 Revit 正式 CUT/FILL 並列、差額（離散誤差）誠實揭露。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="export_family_previews" data-tool="export_family_previews" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">export_family_previews</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】匯出 Revit 族群（.rfa）每個類型的預覽圖：平面、立面、3D（Realistic）各一張 PNG，並在 outputDir 寫 manifest.json。族群以獨立族群文件開啟並於結束後不存檔關閉，不會載入或修改目前專案。單一類型或單一族群失敗只記錄並繼續。適用於在網頁上檢視植栽等族群在 Revit 內的實際樣貌。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="export_grading_comparison" data-tool="export_grading_comparison" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">export_grading_comparison</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】把整地方案登記簿匯出為 Excel 比較表（.xlsx，一列一方案，含鬆實方三本帳欄位與方案截圖）；未指定 outputPath 時存於專案目錄。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="export_model_gltf" data-tool="export_model_gltf" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">export_model_gltf</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-walkthrough-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】匯出目前可見模型為 glTF binary（.glb，只含材質顏色，不含貼圖）存至 packageDir，並可選擇同時嵌入 data.js（embedInDataJs=true，預設）讓離線網頁不需額外載入 model.glb 即可顯示 3D 模型。預設 bounds=&quot;path&quot; 會依交付包的相機路徑自動算出剖面框只匯出走動看得到的範圍，這是大模型撞三角面上限時的首選解法——用空間裁切換取「類別完整」，不要改用只含部分類別的來源視圖（那會讓 3D 視窗失去門窗與家具，看不出室內外）。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="export_plan_region_image" data-tool="export_plan_region_image" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">export_plan_region_image</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Export a plan view or region (or, with mode=&#x27;isometric3d&#x27;, an isometric 3D image of the active project/family) to PNG for remote preview. Plan mode supports floor, ceiling, structural and area plans. Does not change the model: a temporary dependent duplicate is cropped to the region + margin (crop frame hidden), exported with ImageExportOptions, and the whole TransactionGroup is rolled back; only the PNG in outputDir remains. Region (at most one): grids {x:[a,b], y:[c,d]} = rectangle bounded by those grid lines (vertical/horizontal decided from geometry; swapped with a warning if given the other way), roomNumber / roomId, areaId, or bboxMm {minX,minY,maxX,maxY} in project internal coordinates (mm). Omitted = the view&#x27;s current crop (marginMm then defaults to 0). Annotations (grid heads, dimensions, tags) extend past the model crop and widen what Revit exports; in that case the view is re-exported larger so the region + margin gets about pixelWidth px (total export capped at 15000 px, with a warning) and the PNG is cropped to it, so the image always covers the region + margin. Response (lengths in mm): imagePath, pixelWidth, pixelHeight (of the final PNG), view {id,name,levelName,scale}, crop {minX,minY,maxX,maxY} = the extent the image covers (the model crop snapped to whole pixels after cropping), modelCrop = crop box actually set, exportedExtent = the extent Revit&#x27;s export covered before cropping (diagnostic), viewRight / viewUp, mapping = &#x27;px = (x - crop.minX) / (crop.maxX - crop.minX) * pixelWidth; py = (crop.maxY - y) / (crop.maxY - crop.minY) * pixelHeight&#x27;, mappingCheck {status: cropped_to_model_crop | outline_matches_crop | outline_extends_crop | aspect_mismatch | unverified, exportPixelSize, cropPixelRect, gridPixelCheck {grid, expectedPx, observedPx, offsetPx, result: ok | offset | inconclusive}}, region {type,label,outline}, origin {x,y,label} (grids: top-left grid intersection in image space, e.g. &#x27;C/4&#x27;; otherwise top-left of the region bbox), grids [{name,start,end}] clipped to crop, warnings. For an unrotated view these are project internal XY. If the view is rotated, crop/outline/origin/grids are in the view-aligned frame x&#x27; = X*viewRight.x + Y*viewRight.y, y&#x27; = X*viewUp.x + Y*viewUp.y (a warning says so) and cropWorldCorners gives the extent in internal XY. mode=&#x27;isometric3d&#x27; instead exports an isometric 3D image of the whole active document (project or family .rfa): a temporary isometric View3D is created, oriented from isoDirection (default SE), set to displayStyle and Fine detail with annotations hidden, exported fit-to-page and rolled back. viewName/viewId/region/marginMm/annotations are ignored or rejected in this mode. File name: fileName or &#x27;&lt;document title&gt;_ISO_&lt;dir&gt;.png&#x27; (an existing file gets a _n suffix, never overwritten). Response: imagePath, pixelWidth, pixelHeight, document, isFamilyDocument, isoDirection, displayStyle, warnings.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="export_sheets" data-tool="export_sheets" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">export_sheets</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-sheet-output-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】將指定 Revit 圖紙批次匯出為 PDF、DWG，支援依圖紙編號或 Element ID 選取、合併 PDF 與既有 DWG 匯出設定。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="export_sheets_pdf" data-tool="export_sheets_pdf" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">export_sheets_pdf</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-revision-pdf-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】依圖號批次輸出 PDF，每張圖紙一個檔。檔名為「圖號{separator}圖名.pdf」，檔名不合法的字元會換成底線。使用 Revit 原生 PDF 匯出（Revit 2022+），套用各圖紙自己的紙張尺寸。已存在的檔案預設略過（overwrite=false）。張數多時可能需要數分鐘，建議分批。只寫外部檔案，不修改 Revit 模型。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="export_walkthrough_frames" data-tool="export_walkthrough_frames" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">export_walkthrough_frames</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-walkthrough-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】逐格設定相機並匯出交付包的路徑影格 PNG（存至 packageDir/frames/&lt;variant&gt;/）。exportAll=true（預設）時 MCP server 會自動分批呼叫直到全部完成；若中斷可用 startIndex 從中斷處續跑。Revit 在匯出期間會暫時無回應，屬預期行為。呼叫前需先用 export_walkthrough_package 建立 packageDir。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="export_walkthrough_package" data-tool="export_walkthrough_package" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">export_walkthrough_package</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-walkthrough-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】建立走動展示交付包資料夾（平面/剖面 PNG、manifest.json、data.js；本專案不附離線網頁檢視器）：讀取 stationPrefix 排定的站點串成路徑，依 framesPerSegment 在每兩站之間取樣。本工具不匯出逐格影格與 3D 模型，需分別呼叫 export_walkthrough_frames 與 export_model_gltf。回傳的 packageDir 供後續兩個工具使用。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="find_host_at_point" data-tool="find_host_at_point" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">find_host_at_point</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】找平面點 (x, y) 的放置主體（唯讀）。hostKind=&#x27;ceiling&#x27;：對每片天花板的底面、&#x27;floor&#x27;：對每片樓板的頂面，從 (x, y) 作鉛直線求交——與 place_family_instances 帶 hostId 時的判定相同，命中者就能以 hostId 放置；天花板依底面高度由低到高、樓板由高到低排序，未命中但外框在 searchRadiusMm 內的列在後面（containsPoint=false，多半是開口、縫隙或邊界外）。hostKind=&#x27;wall&#x27;：計算 (x, y) 到每面牆位置線的平面距離，回傳 isStraight、isCurtainWall、withinSegment（投影點落在牆段內而非端點）、side（相對 Wall.Orientation 為 exterior／interior）、distanceToCenterlineMm、distanceToFaceMm、facePoint；placeable=true 表示直線、非帷幕、投影在牆段內且點不在中心線上——place_family_instances 的牆主體放置只接受這種牆。排序：可放置者優先，再依到牆面距離。levelName（精確名稱，不做模糊比對）或 viewId（取視圖的樓層）限定樓層：天花板／樓板取 LevelId 相符者，牆取底部約束為該樓層、或高度範圍跨過樓層標高 +1000 mm 者；兩者都省略則搜尋所有樓層並在 warnings 註明。回傳 recommendedHostId（第一個可放置者，沒有則 null）、level {name, id, projectElevationMm}（ProjectElevation，與 place_family_instances 的 z 同一基準，可用來算依樓層放置的 z）、candidates（最多 maxResults 筆）與 note。座標為專案內部座標，單位 mm。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="generate_grading_analysis" data-tool="generate_grading_analysis" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">generate_grading_analysis</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】產生分析圖：對單一方案一次備妥各別出圖／比較出圖都需要的視覺內容——方案視圖、挖填熱區、坡度熱區、範圍線、標高標註，另加方案專屬的正剖面＋剖面立體。已建立過就沿用更新，沒有就新建（比照 create_grading_scheme_view 的邏輯）。產生結果的視圖 ID 與時間戳回寫方案記錄（AnalysisGeneratedAt 等），供方案總覽判斷「已產生／尚未產生」狀態。注意：本工具目前不會讓 create_grading_presentation／create_grading_comparison_sheet 自動重用這裡建立的視圖，兩者仍會各自建立自己需要的視圖。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="generate_ramp_compliance_report" data-tool="generate_ramp_compliance_report" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">generate_ramp_compliance_report</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-ramp-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】彙整車道坡度合規（check_ramp_slope_compliance）、轉折點幾何衝突（check_ramp_transition_geometry）、轉彎半徑分析（check_ramp_turning_radius）三項結果，批次套用圖形覆蓋（綠/黃/紅），並回傳結構化的超跑車道適宜性評估報告。報告包含：整體通過/警告/失敗判定、各類衝突點清單、設計建議（緩和坡長度、建議最大坡度、豎曲線參數）。當使用者提到出報告、綜合檢查、車道適宜性報告、能不能停超跑 時呼叫。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_camera_stations" data-tool="get_camera_stations" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_camera_stations</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-walkthrough-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】列出命名為「前綴＋數字」（預設 WALK-，例如 WALK-01、WALK-02）的 3D 透視視圖站點，依數字排序，回傳每站的眼點/方向/視角與排站相關 warnings（例如缺號、視圖非透視）。用於出包前檢查站點是否排好，不會匯出任何檔案。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_ceiling_boundaries" data-tool="get_ceiling_boundaries" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_ceiling_boundaries</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Read Ceiling element boundaries (Ceiling.SketchId sketch profile, Revit 2022+; falls back to the bottom face edges), filter by `室裝申請範圍`=Yes rooms by default (unless ceilingIds are given), and optionally split them into rectangles / triangles / trapezoids / sectors (cancelling opposite pairs and absorbing deductions per Type). Results are grouped by Ceiling Type with per-type totals, Drafting View formula lines (`合計：xx.xx㎡`), and sheet-ready formula text (`SheetFormulaText`) for 室裝審查 A3 天花材料數量計算. Read-only.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_element_overrides" data-tool="get_element_overrides" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_element_overrides</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】唯讀查詢指定視圖中逐元件設定的圖形覆寫，包含表面與剖切填滿、投影與剖切線、透明度、半色調和詳細程度。未設定的顏色回傳 null。視圖篩選器與類別覆寫不在此查詢範圍。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_floor_slab_shape" data-tool="get_floor_slab_shape" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_floor_slab_shape</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-ramp-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】讀取指定樓板（Floor）的 SlabShapeEditor 子元素頂點清單，回傳每個頂點的索引、X/Y/Z 座標（mm）、當前 Z 偏移量（mm）及頂點類型。用於在呼叫 apply_ramp_superelevation 前，先診斷目前的板面形狀，確認哪些頂點屬於向心側（內側）或離心側（外側）。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_join_status" data-tool="get_join_status" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_join_status</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-join-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】檢查元素配對的幾何接合狀態（唯讀，不開 Transaction）。輸入二擇一：pairs（明確配對，最多 500 對）或 elementIds（兩兩全配對，上限 60 個元素；省略則用目前選取）。逐對回報是否已接合、誰切誰、BoundingBox 間距、階段是否相同、是否有共同材料，並給出「接合了線卻沒消失」的成因判定（未接合／階段不同／材料不同／不共平面屬正常）。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_painted_areas" data-tool="get_painted_areas" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_painted_areas</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-painted-area-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】讀取元件面上的「油漆」（用油漆工具 / Document.Paint 塗在面上的材料）面積，依材料與元件彙總，單位 m²。唯讀。範圍優先序：elementIds → 目前選取 → 整份作用中文件（整份時先用 GetMaterialIds(true) 快篩，只讀有油漆的元件的幾何）。每個材料回傳兩種值：FaceSumM2＝逐面 IsPainted/GetPaintedMaterial 後加總 Face.Area；GetMaterialAreaM2＝官方 Element.GetMaterialArea(id, true)；DiffM2 為兩者差。注意：兩種值都等於 Revit 實體面的面積，不是「外露可見」面積。會扣除的：門窗開口、Join Geometry 切掉的部分（例如樓板切牆）、Split Face 分割出的其他區域（分割區逐塊判斷）。不會扣除的：牆對牆 L/T 接合時，頂在貫通牆面上的接觸帶（牆厚 × 接觸高度）仍算在面內；L 角若由上漆的牆吃下轉角，面會多算外伸的半個牆厚；未接合、只是貼著的鄰居也不扣。要算外露面積須另外扣接觸帶。觸發條件：使用者問油漆面積、塗裝面積、paint area、哪些面有上漆、上漆的材料有哪些。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_parcel_contour_layers" data-tool="get_parcel_contour_layers" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_parcel_contour_layers</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】坵塊法前置：列出目前平面視圖中各 DWG 圖層的曲線數量，供辨認哪一層是等高線（曲線數多者通常為等高線層）。等高線來源一律為 DWG 圖層。方法見 domain/parcel-slope-analysis.md。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_room_area_decomposition" data-tool="get_room_area_decomposition" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_room_area_decomposition</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Read rooms&#x27; wall-centre boundaries (SpatialElementBoundaryOptions = Center by default) and split each polygon into rectangles / triangles / trapezoids, arcs into sectors (π*r*r*θ/360) or segments. Returns per piece: vertices (mm), dimensions (m, 2 decimals), area (㎡, computed from the rounded dimensions so the formula checks on a calculator), and a formula line like `1. 12.00*8.50=102.00`. Read-only. Used for 室裝審查 A2 面積計算 / A1 申請面積. See domain/interior-review-drawings.md.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_site_coordinates" data-tool="get_site_coordinates" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_site_coordinates</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-site-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】讀取作用中文件的高程與座標基準（唯讀）：內部原點、專案基準點、測量點各自的內部座標與共用座標（mm，未經顯示精度捨入）、測量點是否 Clipped、作用中位置的 E/W、N/S、Elevation 與正北角度，以及每個樓層的內部高程、專案高程、共用高程與其類型的 Elevation Base。排查「等高線或高程標籤帶奇怪小數（例如 X.048）」、「連結模型高程對不上」、「Elev 參數看起來是 0 但不確定是否被捨入」時使用。觸發條件：使用者提到測量點、專案基準點、內部原點、共用座標、shared coordinates、survey point、project base point、高程基準、樓層高程對不上。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_toposolid_contour_settings" data-tool="get_toposolid_contour_settings" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_toposolid_contour_settings</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-site-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】讀取 Toposolid 的等高線設定（唯讀，Revit 2024+）：每個 Toposolid 的類型、主體樓層（內部與共用高程）、Height Offset From Level，以及類型 Contour Display 的每一列 Start / Stop / Step / 子品類。另外針對每一列，分別假設等高線從內部原點、專案基準點、測量點、主體樓層、主體樓層+偏移起算，算出第一條線的共用高程與對間距的尾數(mm)，讓你拿畫面標籤的尾數去比對 Revit 實際用哪個基準。省略 toposolidId 時列出文件內全部 Toposolid。觸發條件：使用者提到等高線、contour、等高線不是整數、等高線標籤小數、contour display、等高線起點、Start、Interval。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_toposolid_points" data-tool="get_toposolid_points" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_toposolid_points</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-site-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】讀取單一 Toposolid 的形狀點高程（唯讀，Revit 2024+）：形狀點總數、共用高程最小/最大值、所有點共用高程對 stepMm 的尾數分佈（找出整個地形面是否帶同一個系統性位移，例如每點都多 48 mm），以及均勻抽樣的點（內部座標 mm、共用高程 mm、點類型）。用來判斷「地形面本身高程對不對」，而不是只看等高線怎麼畫。觸發條件：使用者提到地形點高程、地形高度對不對、地形整體偏移、toposolid points、地形是不是低了。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_view_wall_centerline_faces" data-tool="get_view_wall_centerline_faces" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_view_wall_centerline_faces</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Read-only. Collect the wall centrelines of a plan view (walls cut by the view, current view phase; location lines offset to the wall centre), room separation lines and Agent-added lines, extend unjoined wall ends to the nearest centreline, split at all intersections and build the closed faces of the planar graph. Each placed Room of the view phase is mapped to the face containing its location point. Returns faces (FaceId, area m², rooms, Application/NonApplication/Mixed/NoRoom status, sliver flag, neighbours, wall ids, optional outline), rooms (face, face area vs room wall-centre area, notes), SuggestedAreaGroups (contiguous application faces), free ends, extensions, thin walls and excluded walls. The Agent decides how to combine faces (areaGroups) or adds lines, then calls create_area_calculation_drafting_view with source=wallCenterline and the same centreline parameters (室裝審查 A2 面積計算).</div>
+      </div>
+    </div>
+    <div class="tool-card" id="join_elements" data-tool="join_elements" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">join_elements</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-join-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】對元素做幾何接合 (JoinGeometry)。輸入二擇一：pairs（明確配對 [{elementIdA, elementIdB}]，最多 500 對；任一對無效整批拒絕且不改模型；atomic 預設 true＝任一對失敗整批回滾），或 elementIds／目前選取（上限 60 個元素；只接合『外框相接且尚未接合』的配對，atomic 預設 false＝失敗的配對被略過、其餘照做）。已接合者回報 AlreadyJoined 不重做。dryRun 預設 true：實際接合並提交驗證（AreElementsJoined）後整組回滾並確認回滾，回報 WouldJoin；設 dryRun=false 才實際套用，套用後同樣逐對驗證。單一交易群組，可用 Revit 復原。建議先用 get_join_status 檢查。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="list_fill_pattern_grids" data-tool="list_fill_pattern_grids" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">list_fill_pattern_grids</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Read-only: list fill patterns in the document (Id, Name, Target Drafting/Model, IsSolid, and each grid&#x27;s angle / offset spacing / shift in mm). Use to pick an existing pattern (e.g. a wider-spaced diagonal) before setting a FilledRegionType&#x27;s Foreground Fill Pattern by Id.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="list_grading_schemes" data-tool="list_grading_schemes" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">list_grading_schemes</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】列出目前模型的整地方案登記簿：每筆含方案名稱、時間、模式與參數、元素 ID、CUT/FILL/淨土方、最大挖深/填高、擾動面積、樓板指標與警告。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="list_revisions" data-tool="list_revisions" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">list_revisions</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-revision-pdf-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】列出專案所有修訂（Revision）。回傳每筆的 ElementId、順序、描述、日期、發佈者、發佈對象、是否已發佈，以及掛在該修訂下的雲形線數量。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="load_family" data-tool="load_family" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">load_family</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】從磁碟上的 .rfa 載入族群到已開啟的專案（Document.LoadFamily，不開族群編輯器）。familyPath 由呼叫端提供絕對路徑。可用 typeNames 只載入指定類型（LoadFamilySymbol）。專案內已有同名族群（Revit 以檔名為族群名）時預設沿用、不視為失敗（status=&#x27;already_loaded&#x27;）；overwrite=true 才從檔案重新載入（status=&#x27;reloaded&#x27;），overwriteParameterValues=true 另外以檔案值覆蓋既有類型參數值（僅在 overwrite=true 時有效）。Revit 判定內容相同未載入時 status=&#x27;unchanged&#x27;。targetProject（標題或完整路徑）指定目標專案，省略時用作用中專案，作用中是族群檔時只有一個開啟專案才自動選用；目標不是作用中文件時預設不切換（activateProject=true 才切換，放置工具都作用在作用中文件；從未存檔的專案無法切換，會列在 Warnings）。回傳 FamilyId、FamilyName、Category、PlacementType（OneLevelBased／OneLevelBasedHosted＝需 hostId／WorkPlaneBased）、HostingBehavior、Symbols（每個類型含 ElementId、Name、IsActive、LengthParams＝類型層級長度參數 mm）。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="match_rooms_across_phases" data-tool="match_rooms_across_phases" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">match_rooms_across_phases</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Compare rooms between two phases (default 使照階段 → 規劃階段) on each level by overlap area, to propagate the Yes/No parameter `室裝申請範圍` from pre-renovation rooms to post-renovation rooms. For every target-phase room: overlap with source rooms that are Yes / target room area = ratio; ratio ≥ threshold → proposal Yes, reviewMin ≤ ratio &lt; threshold → 需確認, else No. Also reports source Yes rooms that are not ≥95% covered by target rooms. Read-only unless apply=true.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="modify_view_schedule" data-tool="modify_view_schedule" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">modify_view_schedule</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-schedule-curtain-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】修改既有明細表的欄位、格式、排序群組與篩選。可加入／移除欄位、改欄位標題、隱藏、對齊、加總、數字格式（單位、精度、不顯示單位符號）、欄位順序、排序／群組、篩選、逐項列舉、總計、包含連結檔、改名。只傳 scheduleId／scheduleName 不帶其他參數時為唯讀，回傳目前定義。欄位以參數名稱比對，找不到再比對欄位標題；不在表上的欄位會自動加入。sortGroupFields 與 filters 有傳就整組取代（空陣列＝清除）。全部在一個交易內完成，可用 Ctrl+Z 復原。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="place_views_on_sheets" data-tool="place_views_on_sheets" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">place_views_on_sheets</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-sheet-output-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】批次將視圖或明細表放到圖紙上（支援多張圖紙）。每筆 placement 為 { viewId, sheetId, xMm?, yMm?, leftMm?, topMm? }：給 xMm/yMm（圖紙座標 mm，需成對）就放在該處；都沒給時，同一張圖紙上未指定位置的視圖會在圖框寬度內由左至右等分、垂直置中；明細表未指定座標時以圖框左上角內縮 leftMm/topMm（預設 15）放置。已在同張圖紙上的視圖預設略過（moveExisting=true 才移動）；已放在其他圖紙的模型視圖會拒絕並說明在哪張圖紙。單筆失敗不影響其他筆。dryRun=true 會實際試放後回滾，只回報結果不改模型。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="plan_smoke_exhaust_window_plan" data-tool="plan_smoke_exhaust_window_plan" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">plan_smoke_exhaust_window_plan</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-smoke-window-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Read only: finds up to the requested number of legal candidate placements on the selected Room&#x27;s largest outer boundary loop, prioritizing exterior Walls and avoiding existing Windows and boundary ends. Stores a plan only when every requested placement is found.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="plan_smoke_exhaust_window_replacement" data-tool="plan_smoke_exhaust_window_replacement" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">plan_smoke_exhaust_window_replacement</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-smoke-window-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Read only: selects fixed Room Windows by host geometry and spacing, snapshots instance/global-parameter state, checks target-family parameter compatibility, and predicts checker effective area. Stores a short-lived plan only.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="plan_smoke_exhaust_window_retrofit" data-tool="plan_smoke_exhaust_window_retrofit" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">plan_smoke_exhaust_window_retrofit</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-smoke-window-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Read only: simulates creating or reusing a larger Type within the two existing Windows&#x27; current Family, then changing their Type and Sill Height without moving or rehosting them. Returns a ProposedTypeSpec, original/proposed snapshots, checker-rounded opening areas, ceiling validation, and an applyable PASS plan.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="preview_comments_from_cad" data-tool="preview_comments_from_cad" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">preview_comments_from_cad</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-concrete-callout-cad-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】【乾跑預覽】讀取 CAD 文字圖層的編號（C1、B2、S1…），依空間位置配對目前視圖中已建好的柱/梁/樓板，回傳「元件 ↔ 編號」對照表、配不到的孤兒文字、沒有編號的元件清單與偵測到的 CAD 單位。此工具不修改模型。執行 backfill_comments_from_cad 前必須先呼叫本工具，把對照表摘要（配對數、單位、警告）複述給使用者確認後才能寫入。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="preview_parcel_slope" data-tool="preview_parcel_slope" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">preview_parcel_slope</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】坵塊法平均坡度計算（只算不畫）：依建築技術規則建築設計施工編第261條，劃 ≤25m 正方格坵塊，數等高線與坵塊四邊交點數 n，以 S(%)=n×3.14×h/(8×L)×100 求各格平均坡度，再依第262條分段（&gt;30% 限空地、&gt;55% 不得計入法定空地）。先用本工具確認參數與統計合理，再用 create_parcel_slope_map 繪圖。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="redraw_room_ceilings_with_lighting" data-tool="redraw_room_ceilings_with_lighting" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">redraw_room_ceilings_with_lighting</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-room-ceiling-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Redraw (rebuild, never copy) native ceilings and their ceiling-hosted fixtures (default OST_LightingFixtures) in target Rooms from data extracted from a source Room. No ElementTransformUtils.CopyElements, copy/paste or duplication is used: each ceiling is a new Ceiling.Create(profile loops, source CeilingType, target level) and each fixture a new NewFamilyInstance against the NEW target ceiling (face reference for face/work-plane-based families, host element for ceiling-based OneLevelBasedHosted ones). Source extraction is level- and phase-exact and only takes ceilings fully inside the source room; profiles come from the native ceiling sketch (all loops incl. holes, bound lines and arcs only). Translation is the room finish-boundary centre difference in XY; the target room level replaces the source level and Height Offset From Level, Phase Created and safe writable instance parameters (Mark and IFC GUIDs excluded) are reproduced. Fixtures reproduce symbol, host face side, position, rotation and hand/facing flips. Refused instead of approximated: straddling/sloped/shape-edited/free-form ceilings, extra sketch elements (slope arrows), unsupported curves or placement types, non-point locations, nested components, grouped/design-option/pinned/other-user-owned or demolished elements, MEP-connected fixtures, any unrequested hosted or dependent element (openings, tags, other categories), requested fixtures hosted on a source ceiling but outside the source room, and (unless ignoreNonCeilingHostedFixtures) requested fixtures in the room that are not on a redrawable ceiling. Every new element is verified (type/symbol, exact level, loop/hole counts, curve-by-curve profile, height, bounding box, area, containment, host = new ceiling and host face, position, full orientation/flip/mirror state, phase, parameters) before commit. Never deletes: a target that already holds level-exact current-phase ceilings or requested fixtures fails (existingPolicy=&#x27;fail&#x27;, default) or is skipped (&#x27;skip&#x27;). dryRun=true (default) with verifyInDryRun performs the full create+verify inside a transaction group that is always rolled back (trial ids are not reported); atomic=true (default) commits only if every target passes; created ids are reported only after commit. Requires Main Model as the active design option.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="remove_grading_scheme" data-tool="remove_grading_scheme" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">remove_grading_scheme</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】刪除整地方案（破壞性，須 confirm=true）：刪設計地形與方案相關視圖、移除登記簿記錄；登記簿清空時解除原地形的拆除階段設定。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="restore_grading_scheme" data-tool="restore_grading_scheme" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">restore_grading_scheme</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】方案還原：把方案記錄的樓板「自標高偏移」寫回模型（僅支援樓板高程不同型方案；輪廓不同型會拒絕並引導 Design Option）；可選重跑整地落成新方案。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_create_connector" data-tool="rfa_create_connector" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_create_connector</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create MEP connectors on family forms. Each item places one pipe, duct, electrical, conduit or cable tray connector at the center of a planar face of an existing form (extrusion, blend, sweep, revolution, swept blend) in the active family document, so the family can connect to pipes, ducts or circuits in a project. The face is chosen by faceNormal (its outward direction, matched within about 1 degree); when several faces share that normal, facePointMm picks the one whose plane is closest to the point (without it the outermost face is used) and a warning reports the choice. If no planar face matches, the item&#x27;s error lists the normals and origins (mm) of the form&#x27;s planar faces so you can retry. systemType is a member name of PipeSystemType (default Global), DuctSystemType (default Global) or ElectricalSystemType (default PowerBalanced), case-insensitive; an invalid name lists the valid ones. It does not apply to conduit and cable tray. shape (duct only) is round (default), rectangular or oval. Size: diameterMm for round connectors (pipe, conduit, round duct); widthMm + heightMm for rectangular/oval duct and cable tray. associate binds connector size parameters to existing length family parameters: keys diameter, radius, width, height (a connector may expose only one of diameter/radius; the warning says which). flowDirection (in, out, bidirectional) is applied to pipe and duct connectors; for other domains it is ignored with a warning. Each item runs in its own sub-transaction, so a failing item (e.g. a connector domain the family category does not accept; Revit&#x27;s message and the category are reported) rolls back alone. Returns createdCount, created (index, id, domain, systemType used, systemClassification read back, shape, hostElementId, faceNormal, faceOriginMm, directionVector, originMm, diameterMm or widthMm/heightMm read back, sizeParametersSet, associated, flowDirection), errors (index, error), warnings and familyCategory. Use rfa_get_document_info to find form ids and list existing connectors.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_create_material" data-tool="rfa_create_material" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_create_material</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create materials in the active family document. Forms and material parameters can only reference materials that already exist in the family file; this adds them. Each item creates a blank material or duplicates an existing one (duplicateFrom), then applies the shading color [r, g, b] 0-255, transparency 0-100 and materialClass. Existing names are skipped, or updated in place with updateExisting: true. Returns created / updated / skipped / errors (values read back from Revit) and the sorted list of every material now in the family document.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_create_revolution" data-tool="rfa_create_revolution" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_create_revolution</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create a revolution in the active family document. Spins a solid or void from one or more closed 2D profiles (extra loops inside the first become holes) around an axis line. Sketch on plane XY/XZ/YZ (+ planeOffsetMm) or on a named reference plane. The axis is given in the SAME 2D [u, v] mm coordinates as the profiles, so it always lies in the sketch plane (e.g. on plane XZ, axis {start: [0, 0], end: [0, 1000]} is the vertical Z axis). Every profile must stay on one side of the axis; touching the axis is allowed (that is how you get a solid with no centre hole). A profile that crosses the axis is rejected before Revit is called, with the loop index and how far it crosses. startAngleDeg/endAngleDeg default to 0/360; the span must be between 0.01° and 360°. Returns the angles read back from the element and its bounding box in mm as a self-check. Optionally assign a material and bind startAngle/endAngle/material/visible to existing family parameters.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_create_swept_blend" data-tool="rfa_create_swept_blend" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_create_swept_blend</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create a swept blend in the active family document. Lofts from startProfile to endProfile (one closed loop each, any shapes) along ONE path curve (transitions, tapered ducts, horns, curved tapering arms). Path: exactly one of path ({line: {start, end}} or {arc: {start, mid, end}}, [x, y, z] mm in family coordinates) or pathReferenceLineId (one reference line from rfa_create_reference_line, so the form follows the line when parameters move it). A swept blend path is a single curve: for a polyline or multi-segment path, split it into several swept blends. Profiles are drawn in 2D [u, v] mm around the origin, like rfa_create_sweep profiles, and Revit places each one perpendicular to the path at its own end. The tool verifies which profile Revit actually put at the path start and, if Revit swapped them, recreates the form the right way round (reported in warnings). Returns path start/end/length, the curve makeup Revit has at each end (startProfileCurves / endProfileCurves, e.g. &quot;4 Line&quot; or &quot;2 Arc&quot;), the placement evidence, and the bounding box in mm as a self-check. Optionally assign a material and bind material/visible to existing family parameters.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_create_symbolic_line" data-tool="rfa_create_symbolic_line" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_create_symbolic_line</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create a symbolic line (straight line or 3-point arc) in the active family document, and constrain it to reference planes. Symbolic lines are the family&#x27;s 2D representation (door elevation swing, plan swing arc); they show only in views parallel to hostPlane. Constraints work like rfa_create_reference_line: align a part to a plane, or dimension it with a length parameter, so the line follows the family parameters. Constraints on an existing symbolic line cannot be re-hosted through the API — to change what a line follows, delete it (rfa_delete_elements) and redraw it here. As with reference lines, an unconstrained end is held by Revit&#x27;s automatic sketch dimensions to nearby planes and may move with them; constrain both ends when it matters. Batch form: pass `polylines` instead of line/arc to draw many outlines (e.g. a furniture plan) in ONE call and ONE transaction — each consecutive point pair becomes one straight symbolic line on hostPlane; segments shorter than max(0.5 mm, Revit&#x27;s short-curve tolerance) are skipped and counted; at most 2000 segments per call; if any segment fails the whole batch is rolled back and the error names the polyline/segment index. Batch form takes no constraints and returns totalCreated, skipped, ids per polyline and the bounding box (mm) of everything drawn. Single arcs can carry radiusParameter (current value must equal the arc radius) so a plan circle follows a parameter; combine with a center constraint to keep it in place.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_cut_geometry" data-tool="rfa_cut_geometry" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_cut_geometry</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Make void forms cut other geometry in the active family document (Revit&#x27;s Modify &gt; Cut Geometry). Voids created by the rfa_* tools do not cut anything on their own: neither the template host (the reference wall / ceiling / floor / roof of a hosted template) nor solid forms. cuttingIds = the void forms. targetIds = elements to cut; omit it to try the template host elements (Walls, Ceilings, Floors, Roofs in the family file). Observed on Revit 2027 (2026-11-30): void -&gt; template host wall is REFUSED by the API with CutNotAppropriateForElements; the user must apply Modify &gt; Cut Geometry (host first, then void) by hand in the family editor, after which the host&#x27;s solid volume drops by the void&#x27;s overlap — read it back with get_element_geometry (solid) to confirm. Each pair is checked with SolidSolidCutUtils.CanElementCutElement; pairs Revit refuses are listed in errors with the CutFailureReason, existing cuts are reported as alreadyCut. remove: true removes existing cuts instead. Runs in one transaction; nothing changes when no pair was added or removed. Returns executed, pairs (cuttingId, targetId, action), volumes per target (volumeBeforeMm3, volumeAfterMm3, deltaMm3 — a negative delta confirms the cut), errors and warnings.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_delete_elements" data-tool="rfa_delete_elements" data-search-item data-effect="destructive" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_delete_elements</div>
+        <div class="tool-flags"><span class="tool-badge destructive">破壞性</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Delete elements from the active family document. Targets forms, reference planes, reference lines, symbolic lines, dimensions and alignments, connectors, nested family instances. Defaults to a dry run (dryRun: true): the delete is performed inside a transaction that is rolled back, so the report lists exactly what Revit would delete along with the requested elements (sketches, sketch planes, dimensions, alignments, hosted forms) and nothing changes. Always refused, even with force: views, levels, families, type elements, materials, parameter elements, subcategory styles, sketches, reference planes that define the family origin, elements Revit cannot delete, and any request whose collateral would remove one of those. With dryRun: false the same probe runs first; if the collateral contains anything significant (a labelled dimension, or a form, reference plane, reference line or symbolic line that was not requested and is not part of a deleted form&#x27;s sketch, a connector, a nested instance) the whole call is refused unless force is true. Unlabelled dimensions, alignments, sketches and sketch planes of requested elements are expected collateral and do not need force. Returns dryRun, force, executed, deleted and requested (id, kind, name, label; dimensions/alignments add a compact constraint with id, kind, label, valueMm or angleDeg; deleted is empty on a dry run or refusal), collateral (non-significant items carry only id, kind, name, label, significant and are capped at 40, with collateralTruncated giving the number omitted; significant items also carry constraint and significantReason), collateralCounts (kind → count over all collateral), refused (id, reason), notFound, requiresForce, significantCollateral (ids only; details are in collateral), totalDeletedByRevit and warnings. Use rfa_list_constraints and rfa_get_document_info to find ids first.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_delete_parameter" data-tool="rfa_delete_parameter" data-search-item data-effect="destructive" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_delete_parameter</div>
+        <div class="tool-flags"><span class="tool-badge destructive">破壞性</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Delete family parameters from the active family. Defaults to a dry run (dryRun: true) that changes nothing and returns a usage report per name: other parameters whose formula references it, element parameters associated to it (element id, kind, parameter), dimensions labelled with it (dimension id, view), its own formula, isShared and isBuiltIn, plus wouldDelete. With dryRun: false it deletes only parameters that are not in use; a parameter still referenced by a formula, an element association or a dimension label is refused unless force is true (forced deletion makes Revit drop the referencing formulas, associations and labels; sideEffects lists them). A parameter used only by another parameter in the same request is deleted once that one is gone. Built-in parameters are never removed. Returns dryRun, deleted, refused (name, reason, usage), notFound, errors and reports.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_import_cad" data-tool="rfa_import_cad" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_import_cad</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Import a CAD file into the active family document. Brings SAT, 3DM, DWG or DXF geometry into the family as an ImportInstance (non-parametric imported geometry that does not flex with family parameters), e.g. a Rhino Brep exported as SAT for a furniture family. filePath must be an absolute path to an existing .sat / .3dm / .dwg / .dxf. SAT must contain Brep solids/surfaces: Rhino meshes cannot be exported to SAT and must be converted to Brep first (reduce the mesh before converting; a mesh-derived Brep is heavy). units sets the source file units (default auto lets Revit guess; give it explicitly, e.g. centimeter for a Rhino model in cm). placement origin (default) maps the file origin to the family origin; center centres the geometry on it. viewName picks the view used for the import; by default a non-perspective 3D view, else a floor plan. thisViewOnly defaults to false so 3D geometry becomes part of the family (true is refused for 3D views). The import runs in one transaction that is rolled back on any failure (project document active, missing file, unsupported extension, Import returning false or no element). Returns id, elementClass, category, format, unitsUsed, placement, view, boundingBoxMm {min, max}, sizeMm [x, y, z] — compare it with the expected size to verify units — geometry (solidCount, faceCount, meshCount, curveCount, solidVolumeM3) and warnings.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_list_constraints" data-tool="rfa_list_constraints" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_list_constraints</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】List dimensions and alignments in the active family. Read-only: opens no transaction and changes nothing. Locked alignments are Dimension elements in the Revit API; each item is classified as linear, angular, radial, diameter, alignment, implicit or other, and classifiedBy says how. implicit = Revit&#x27;s automatic sketch dimensions (category Automatic Sketch Dimensions): unlabelled, created and re-created by Revit&#x27;s solver (ids change between calls) to hold unconstrained line ends at their distance from nearby reference planes; they are hidden by default (count in implicitHiddenCount) because they are not authored constraints, but they explain why a free line end moves with a plane. Each item returns id, kind, view (owner view name; in family documents the owner is usually unreadable, so it falls back to the single view that shows the dimension; null when none or several), shownInViews (names of every view that shows it, found by collecting dimensions per view; null when no view shows it — always the case for alignments and implicit dimensions, which no view collects), label (family parameter name or null), valueMm or angleDeg (null when not readable or for alignments), segmentsMm for multi-segment dimensions, isLocked, areSegmentsEqual (EQ), and references (elementId, elementKind such as ReferencePlane, ReferenceLine, Extrusion, Blend, Sweep, Revolution, SweptBlend, SymbolicCurve, name for reference planes, referenceType, stableRepresentation). A field that cannot be read is null instead of failing the call. Also returns total, counts by kind and labelledCount. Use it before editing an existing family: find what a form or reference plane is constrained by, then rebuild with rfa_delete_elements and the rfa_create_* tools.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_load_into_project" data-tool="rfa_load_into_project" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_load_into_project</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Load the active family into an open project. Equivalent to the family editor&#x27;s Load into Project: the active family document is loaded into a project (.rvt) already open in the same Revit session. targetProject matches a project title (with or without &quot;.rvt&quot;) or full path; when omitted, the only open project is used and the error lists the candidates if there are none or several. If a family with the same name and category already existed in the project it is reloaded (wasReload: true); Revit may give the reloaded family a new element id (familyIdChanged: true) while type ids stay the same. overwriteParameterValues decides whether existing type parameter values are replaced. Returns the family name and id in the project, its types and category. The family editor stays the active document unless activateProject is true. A family that was never saved loads under its temporary title (e.g. &quot;Family1&quot;); use rfa_save_as first to give it a proper name.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_modify_parameter" data-tool="rfa_modify_parameter" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_modify_parameter</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Rename or convert family parameters. Works on existing parameters of the active family document; nothing is deleted. renameTo renames a family parameter (refused when the new name already exists; built-in and shared parameters cannot be renamed and Revit&#x27;s message is reported); formulas that referenced the old name are updated by Revit, and formulasNowReferencing lists the parameters whose formula now mentions the new name. isInstance switches between instance and type (reported as unchanged when it already matches). replaceWithShared replaces the parameter with a shared parameter looked up BY NAME (default: the parameter&#x27;s own name) in sharedParameterFile or Revit&#x27;s configured shared parameter file, keeping its group and instance/type state (or isInstance when given); Revit re-points formulas and dimension labels to the new parameter. The shared parameter file is never modified. renameTo and replaceWithShared cannot be combined. Each item runs in its own sub-transaction, so a failing item rolls back alone. Returns modified (name, previousName, changes, formulasNowReferencing, guid, parameter), unchanged and errors.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_new_family" data-tool="rfa_new_family" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_new_family</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create a new family document from a template. Builds the family from a .rft, saves it to savePath, then opens it as the active document so the other rfa_* tools work on it. Give exactly one of templatePath (absolute .rft path) or templateName (file name searched under Revit&#x27;s family template folder, e.g. &quot;Metric Generic Model&quot;); when the name is not found the error lists available templates. savePath must be an absolute path in an existing folder; an existing file is refused unless overwrite is true, and a file currently open in Revit is always refused. If Revit cannot activate the new document, the error says whether the file was saved so it can be opened by hand.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_open_family" data-tool="rfa_open_family" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_open_family</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Open a family file as the active document. Opens an existing .rfa in Revit (or switches to it when it is already open) so the other rfa_* tools work on it. Returns category, placement type, types and wasAlreadyOpen. filePath must be an absolute path to an existing .rfa.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_place_nested_family" data-tool="rfa_place_nested_family" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_place_nested_family</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Load and place a nested family in the active family. Source is exactly one of familyPath (absolute path of an .rfa to load into the active family document; reload/overwriteParameterValues control what happens when it is already loaded, and an already-loaded family is reused with wasAlreadyLoaded: true) or familyName (a family already loaded in the family document; see nestedFamilies in rfa_get_document_info). The active family&#x27;s own file cannot be nested into itself. typeName picks the type (default: first by name; the error lists available types). Each item in instances is placed at locationMm [x, y, z] with an optional rotationDeg about the vertical axis through that point; instances may be omitted to only load the family and/or bind parameters. Supported placement types: OneLevelBased (hosted on the family&#x27;s level whose elevation is at or below z), WorkPlaneBased that is not face-based, and ViewBased 2D families (detail items / annotations, placed in viewName or a plan view). Face-based, wall/floor/ceiling-hosted, line-based, two-level and adaptive families are rejected per item with the placement type named. associate maps NESTED parameter name -&gt; HOST family parameter name (e.g. {&quot;Width&quot;: &quot;Handle Width&quot;, &quot;visible&quot;: &quot;Show Handle&quot;}); each key is looked up on the instance first, then on the type (type parameters are bound once on the type and only to host type parameters); the key &quot;visible&quot; is the instance&#x27;s built-in Visible parameter. applyToExisting also binds existing instances of that type. Binding problems are reported in warnings naming both sides and never abort. Returns family (name, id, category, placementType, wasAlreadyLoaded, reloaded), type, availableTypes, placed (id, locationMm and rotationDeg read back), associated, nestedParameters (editable instance / type parameter names of the nested family), errors (per instance index) and warnings. Limitation: placed instances sit at fixed coordinates and are NOT constrained to reference planes, so they do not move when the host family flexes unless the nested family is driven through associated parameters.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_save_as" data-tool="rfa_save_as" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_save_as</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Save the active family document to a .rfa file. The active document then points at that file. filePath must be an absolute path in an existing folder; an existing file is refused unless overwrite is true. Use it to keep the original family untouched by saving the edited one under a new name.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="rfa_set_form_visibility" data-tool="rfa_set_form_visibility" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">rfa_set_form_visibility</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-rfa-family-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Set subcategory and visibility of family forms. Works on forms (extrusion, blend, sweep, revolution, swept blend) in the active family document. subcategory assigns the forms to a subcategory of the family category, creating it when missing (unless createSubcategory: false); an empty string clears the assignment back to the family category. subcategoryStyle sets the subcategory&#x27;s line color, projection/cut line weights and material (the material must already exist in the family document; create it with rfa_create_material) — it modifies an existing subcategory too, which affects every element on it. visibility sets the Family Element Visibility Settings: detail levels (coarse, medium, fine) and view directions (planRcp, frontBack, leftRight, whenCutInPlanRcp); fields not given keep the form&#x27;s current value. Each form is processed on its own; invalid combinations (e.g. void forms, or whenCutInPlanRcp on a category that does not support it) are reported per id in errors or warnings without aborting the others. Returns the subcategory (name, id, created, style read back), updated forms with subcategory and visibility read back from Revit (when clearing, clearMethod names the API route that worked), subcategoryCleared (true only if at least one form was actually cleared), errors, the sorted available subcategories and warnings. Use rfa_get_document_info to find form ids.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="set_floor_edge_slope" data-tool="set_floor_edge_slope" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">set_floor_edge_slope</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】V3 邊坡率政策：以 (x,y) 公尺座標指定樓板最近的一條邊界邊用例外放坡坡率（如臨路無障礙 1:12），其餘邊用整地時預設坡率；政策存於樓板、放坡（slope_transition）時生效並快照進登記簿。clear=true 清空該板政策。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="set_floor_elevations" data-tool="set_floor_elevations" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">set_floor_elevations</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】V3 板高程/斜板：批次設定控制樓板——平板偏移（offsetMeters）、斜板（slope：低側邊參考點 x/y 公尺＋slopeRatio 1:n，低側邊維持原高其餘抬升）、還原平板（reset）。逐板容錯。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="set_floor_vertex_offsets" data-tool="set_floor_vertex_offsets" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">set_floor_vertex_offsets</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-ramp-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】批次修改指定樓板子元素頂點的 Z 軸偏移量（mm）。適合精細控制單一頂點的超高調整，或在 apply_ramp_superelevation 後做局部微調。若樓板尚未啟用子元素形狀，會自動嘗試啟用。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="set_project_information" data-tool="set_project_information" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">set_project_information</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Write Project Information parameters for the 室裝審查 A1 基本資料 sheet. `fields` maps parameter name → value; 起造人/Owner → built-in Client Name, 申請位置/Address → built-in Project Address, other names (地號、原核准使用執照號碼、簽證建築師 …) are looked up by name and, when missing and createMissing=true, created as Text project parameters bound to Project Information. dryRun=true reports what would change.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="set_wall_location_lines" data-tool="set_wall_location_lines" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">set_wall_location_lines</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】批次修改直牆定位線的起訖點（公釐），可同時調整牆的位置與長度。全部成功才提交，預設 dryRun 試算後回滾；保留 Z 與牆方向，拒絕釘選、群組內、弧形牆及超過 maxShiftMm 的位移。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="set_wall_type_cut_patterns" data-tool="set_wall_type_cut_patterns" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">set_wall_type_cut_patterns</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】為指定樓層平面視圖中、建立階段（Phase Created）完全相符的基本牆，每個來源牆類型配一個固定且彼此不同、出圖可讀的製圖（Drafting）剖切前景填充。只改主體層材質：結構層優先，其次核心邊界內各層，再其次最厚層；複製來源材質（含 &lt;依品類&gt; 解析為牆品類材質）保留外觀與其他設定，只改剖切前景圖案與顏色，實心剖切背景會清除。類型若被範圍外的實例使用（全文件檢查）則複製為「{類型}__WallCut」並只改目標牆。群組內需換類型的牆、疊層牆成員、他人借出元素、名稱衝突皆列為阻擋，整批不改；執行在單一 Transaction 內，任何錯誤全部回滾。重跑時已處理的類型不會重複建立。預設 dryRun。patternMode=GraySolid 時改為：範圍為建立階段有效且「不等於」phaseName 的基本牆（建立階段未知/無效的牆不處理，列於 InvalidPhaseWalls）；所有非薄膜且有厚度的層改用「{來源材質}__WallGray」複本，剖切前景＝內建實心填滿、RGB 160 灰，清除剖切背景；目標類型的粗略填充圖案/顏色同樣設為實心填滿 RGB 160（粗略視圖可見）；隔離複本命名「{類型}__WallGray」；內建實心填滿不會被修改；提交後逐牆回讀驗證。patternMode=Custom（通用「編輯類型 &gt; 結構 &gt; 材料 &gt; 圖形 &gt; 剖切圖案」）：範圍＝viewIds 各樓層平面中可見基本牆、wallIds 指定牆、wallTypeIds 指定基本牆類型的全部實例（無實例也直接改類型）三者聯集，再套用選填的 phaseName（建立階段完全相符）與 typeNames/typeNameRegex 類型篩選；層選擇 layers=Structure/Core/Primary/All 或 layerIndices（0 起算）；cutForeground/cutBackground 各自 set（製圖填充名稱完全相符、patternId 或 solidFill 內建實心填滿，選填 RGB）/preserve/clear，名稱不存在或重名即阻擋。已符合的層不動；其餘複製材質為「{來源材質}__WallCustom_{雜湊}」只改指定通道；共用類型複製為「{類型}__WallCustom_{雜湊}」只換目標牆；不建立或修改任何填充圖案；交易提交前後皆回讀驗證，任何差異整批回滾；相同請求重跑為 AlreadyApplied。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="show_grading_terrain" data-tool="show_grading_terrain" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">show_grading_terrain</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】整地檢視：在專用「整地檢視」3D 視圖顯示指定地形（原地形或某方案成果），保留樓板等現有元素、隱藏其他地形，視圖標題含編號＋名稱。designToposolidId 省略或 0＝顯示原地形（拆除前）。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="solve_balanced_elevation" data-tool="solve_balanced_elevation" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">solve_balanced_elevation</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-grading-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】平衡高程反求：以二分法試算控制樓板的統一升降量，使整地淨土方逼近目標（預設 0＝挖填平衡）。提供鬆實方係數時，求解基準自動改為實質淨土方（FILL/壓實係數−CUT）；未提供則為自然方淨值（FILL−CUT），回傳的 netBasis 欄位標明採用哪一種。每次試算完整跑整地管線後回滾、不留痕；apply=true 且收斂時把偏移寫入樓板並落成方案（含登記簿）。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="sync_curtain_panel_host_level" data-tool="sync_curtain_panel_host_level" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">sync_curtain_panel_host_level</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-schedule-curtain-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】把每片帷幕嵌板（含以基本牆充當的嵌板，例如鋁板）所屬帷幕牆的樓層名稱，寫進嵌板上的指定參數（預設「牆樓層」），讓帷幕板明細表可以依樓層分組。帷幕板品類本身沒有樓層欄位。可重跑：值已相同會跳過，模型更新後再執行一次即可同步。預設 dryRun=true 只回報數量；嵌板位於模型群組內時，該共用參數須設為「值可依群組實體變化」，否則會計入 Failed。一般嵌板寫入所屬帷幕牆的樓層，以基本牆充當的嵌板（鋁板等）寫入它自己的底部約束；都不是推算值。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="sync_elevation_view_extents" data-tool="sync_elevation_view_extents" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">sync_elevation_view_extents</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-elevation-extent-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Synchronize elevation crop extents from source views to target views. Width and depth follow the source crop/far clip. Vertical limits are translated using the source crop bottom/top offsets relative to the source plan level and the target plan level elevation. Use dryRun=true first.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="tag_doors_windows_in_view" data-tool="tag_doors_windows_in_view" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">tag_doors_windows_in_view</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-interior-review-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Tag doors and windows in a floor plan view with the project&#x27;s door/window tag (default type of the tag category, or doorTagTypeName / windowTagTypeName). By default only openings whose From/To room (view phase) has `室裝申請範圍`=Yes, skipping already-tagged ones. Reports Type Marks that are empty or not D/W/DW + number. Run dryRun=true first.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="tag_rooms_in_view" data-tool="tag_rooms_in_view" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">tag_rooms_in_view</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-model-edit-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Place a room tag at each room&#x27;s location point in a plan view. Rooms: roomIds, or every placed room on the view&#x27;s level in the view&#x27;s phase. Rooms already tagged in that view are skipped (skipTagged). Tag type: tagTypeId, else the most used room tag type in matchTagTypeFromViewId (e.g. the matching view on another floor), else Revit&#x27;s default. dryRun=true (default) only lists what would be tagged. Writes run in one transaction (Ctrl+Z reverts).</div>
+      </div>
+    </div>
+    <div class="tool-card" id="undo_smoke_exhaust_window_plan" data-tool="undo_smoke_exhaust_window_plan" data-search-item data-effect="destructive" data-search-in="X">
+      <div>
+        <div class="tool-name">undo_smoke_exhaust_window_plan</div>
+        <div class="tool-flags"><span class="tool-badge destructive">破壞性</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-smoke-window-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Reverses one successful smoke exhaust Window plan by deleting only its recorded Window ElementIds in one Revit transaction.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="undo_smoke_exhaust_window_replacement" data-tool="undo_smoke_exhaust_window_replacement" data-search-item data-effect="destructive" data-search-in="X">
+      <div>
+        <div class="tool-name">undo_smoke_exhaust_window_replacement</div>
+        <div class="tool-flags"><span class="tool-badge destructive">破壞性</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-smoke-window-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Atomically removes replacement Windows and recreates the original Family Types, hosts, locations, parameters, orientations, and global-parameter associations from the operation snapshot.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="undo_smoke_exhaust_window_retrofit" data-tool="undo_smoke_exhaust_window_retrofit" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">undo_smoke_exhaust_window_retrofit</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-smoke-window-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Restores the original Type and Sill Height of two retrofitted Windows in one Revit transaction without deleting or rehosting them. Deletes the operation-created Type only when no FamilyInstances use it; otherwise retains it. Rechecks the original Room result.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="write_revision_notes" data-tool="write_revision_notes" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">write_revision_notes</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-revision-pdf-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】把修正說明寫進各圖紙圖框的「修訂內容」欄。做法是在圖紙上新增文字註記（TextNote），依欄寬自動換行並優先在「、，；」處斷行。寫入位置由 titleBlocks 提供：每種圖框類型一組座標（mm，相對圖框插入點）。修訂欄範圍內已有文字、圖框類型沒設定座標、或換行後超過行數上限的圖紙會略過並說明原因。</div>
       </div>
     </div>
 
