@@ -2,14 +2,20 @@
 name: parking-clearance-check
 description: "Check if the clearance of parking spaces meets the requirement based on **parking type** (建技規 §62 + 土地使用分區管制). Different..."
 metadata:
-  version: "1.0"
-  updated: "2026-04-16"
+  version: "1.1"
+  updated: "2026-12-07"
   created: "2026-02-10"
   contributors:
     - "HunKue"
     - "shuotao"
-  references: []  # TODO: 月小聚補法規條號或外部依據
-  related: []  # TODO: 月小聚補相關 domain（檔名）
+  references:
+    - "建技規建築設計施工編 §60"
+    - "建技規建築設計施工編 §61"
+    - "建技規建築設計施工編 §62"
+    - "建築物無障礙設施設計規範"
+    - "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070115"
+  related:
+    - parking-space-review.md
   referenced_by:
     - building-compliance
     - parking-check
@@ -23,7 +29,7 @@ metadata:
 | 條號 | 內容 |
 |:-----|:-----|
 | **§60** | 停車位尺寸：寬 2.5m × 長 5.5m（角度 ≤ 30° 時長 6m） |
-| **§61** | 車道寬度：單車道 ≥ 3.5m、雙車道 ≥ 5.5m |
+| **§61** | 車道之寬度、坡度及曲線半徑：<br>一、寬度：(一) 單車道 ≥ 3.5m；(二) 雙車道 ≥ 5.5m；(三) 停車位角度超過 60° 者，其停車位前方應留設深 6m、寬 5m 以上之空間<br>二、坡度不得超過 1:6，表面應用粗面或其他不滑材料<br>三、車道內側曲線半徑 ≥ 5m<br>（車道檢討方法見 `parking-space-review.md`「車道檢討（§61）」） |
 | **§62** | 停車空間樓層淨高 ≥ 2.1m（210cm） |
 | 無障礙設施設計規範 | 無障礙車位尺寸 3.5m × 5.5m（非建技規，另定規範） |
 
@@ -63,8 +69,9 @@ Check if the clearance of parking spaces meets the requirement based on **parkin
 
 3. **Validation Logic**:
    - 根據車位種類查表取得對應最低淨高（見 §1.1）
-   - `Clearance > 最低淨高` -> Pass (Color: Green or Default)
-   - `Clearance <= 最低淨高` -> Fail (Color: Red)
+   - `Clearance >= 最低淨高` -> Pass (Color: Green or Default)——法規為「≥」，恰等於標準值（如一般車位 210cm）即合格
+   - `Clearance < 最低淨高` -> Fail (Color: Red)
+   - 比較前先將淨高四捨五入至 mm，避免單位換算的浮點誤差把恰好等於標準值者誤判為不合格
    - 若有 `zoningRules` 參數，優先使用使用者指定的淨高標準
 
 4. **Visualization**:
