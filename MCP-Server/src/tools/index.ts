@@ -84,6 +84,11 @@ import { expConcreteCalloutCadTools } from "./exp-concrete-callout-cad-tools.js"
 import { expScheduleCurtainTools } from "./exp-schedule-curtain-tools.js";
 import { expRampTools } from "./exp-ramp-tools.js";
 import { expSmokeWindowPlanTools } from "./exp-smoke-window-plan-tools.js";
+import { expModelEditTools } from "./exp-model-edit-tools.js";
+import { expInteriorReviewTools } from "./exp-interior-review-tools.js";
+import { expElevationTools } from "./exp-elevation-tools.js";
+import { expElevationExtentTools } from "./exp-elevation-extent-tools.js";
+import { expRoomCeilingTools } from "./exp-room-ceiling-tools.js";
 
 /**
  * 診斷與環境層工具：擷取畫面、填充樣式查詢、視圖範圍、連結顯示設定、文件操作、相機位置、材質圖形。
@@ -131,6 +136,11 @@ const EXPERIMENTAL_MODULES: Tool[][] = [
     expScheduleCurtainTools,
     expRampTools,
     expSmokeWindowPlanTools,
+    expModelEditTools,
+    expInteriorReviewTools,
+    expElevationTools,
+    expElevationExtentTools,
+    expRoomCeilingTools,
 ];
 
 export const EXPERIMENTAL_ENV = "REVIT_MCP_EXPERIMENTAL";

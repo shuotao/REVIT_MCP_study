@@ -1345,6 +1345,114 @@ namespace RevitMCP.Core
                         result = SetViewportTitlePosition(parameters);
                         break;
 
+                    // === 實驗性工具（收編自 cwlin fork；需 REVIT_MCP_EXPERIMENTAL=1，未經 Revit 實機驗證）===
+                    case "batch_annotate_sections":
+                        result = BatchAnnotateSections(parameters);
+                        break;
+                    case "clone_elevation_views_to_plans":
+                        result = CloneElevationViewsToPlans(parameters);
+                        break;
+                    case "copy_elements_to_levels":
+                        result = CopyElementsToLevels(parameters);
+                        break;
+                    case "copy_room_ceilings_with_lighting":
+                        result = CopyRoomCeilingsWithLighting(parameters);
+                        break;
+                    case "create_area_calculation_drafting_view":
+                        result = CreateAreaCalculationDraftingView(parameters);
+                        break;
+                    case "create_ceiling_legend":
+                        result = CreateCeilingLegend(parameters);
+                        break;
+                    case "create_ceiling_quantity_review":
+                        result = CreateCeilingQuantityReview(parameters);
+                        break;
+                    case "create_door_window_brief_schedules":
+                        result = CreateDoorWindowBriefSchedules(parameters);
+                        break;
+                    case "create_egress_walking_distance_review":
+                        result = CreateEgressWalkingDistanceReview(parameters);
+                        break;
+                    case "create_fire_compartment_review":
+                        result = CreateFireCompartmentReview(parameters);
+                        break;
+                    case "create_floor_plan_type":
+                        result = CreateFloorPlanType(parameters);
+                        break;
+                    case "create_grid_range_elevations":
+                        result = CreateGridRangeElevations(parameters);
+                        break;
+                    case "create_interior_area_plan":
+                        result = CreateInteriorAreaPlan(parameters);
+                        break;
+                    case "create_partition_wall_review":
+                        result = CreatePartitionWallReview(parameters);
+                        break;
+                    case "create_room_interior_elevations":
+                        result = CreateRoomInteriorElevations(parameters);
+                        break;
+                    case "create_rooms_in_empty_regions":
+                        result = CreateRoomsInEmptyRegions(parameters);
+                        break;
+                    case "create_scope_wall_legend":
+                        result = CreateScopeWallLegend(parameters);
+                        break;
+                    case "create_stair":
+                        result = CreateStair(parameters);
+                        break;
+                    case "create_walking_distance_review":
+                        result = CreateWalkingDistanceReview(parameters);
+                        break;
+                    case "create_wall_face_finish":
+                        result = CreateWallFaceFinish(parameters);
+                        break;
+                    case "find_host_at_point":
+                        result = ExpFindHostAtPoint(parameters);
+                        break;
+                    case "get_ceiling_boundaries":
+                        result = GetCeilingBoundaries(parameters);
+                        break;
+                    case "get_element_overrides":
+                        result = GetElementOverrides(parameters);
+                        break;
+                    case "get_room_area_decomposition":
+                        result = GetRoomAreaDecomposition(parameters);
+                        break;
+                    case "get_view_wall_centerline_faces":
+                        result = GetViewWallCenterlineFaces(parameters);
+                        break;
+                    case "list_fill_pattern_grids":
+                        result = ListFillPatternGrids(parameters);
+                        break;
+                    case "match_rooms_across_phases":
+                        result = MatchRoomsAcrossPhases(parameters);
+                        break;
+                    case "redraw_room_ceilings_with_lighting":
+                        result = RedrawRoomCeilingsWithLighting(parameters);
+                        break;
+                    case "set_project_information":
+                        result = SetProjectInformation(parameters);
+                        break;
+                    case "set_wall_location_lines":
+                        result = SetWallLocationLines(parameters);
+                        break;
+                    case "set_wall_type_cut_patterns":
+                        result = SetWallTypeCutPatterns(parameters);
+                        break;
+                    case "sync_elevation_view_extents":
+                        result = SyncElevationViewExtents(parameters);
+                        break;
+                    case "tag_doors_windows_in_view":
+                        result = TagDoorsWindowsInView(parameters);
+                        break;
+                    case "tag_rooms_in_view":
+                        result = TagRoomsInView(parameters);
+                        break;
+
+                    case "export_plan_region_image":
+                        result = ExportPlanRegionImage(parameters);
+                        break;
+
                     default:
                         throw new NotImplementedException($"未實作的命令: {request.CommandName}");
                 }

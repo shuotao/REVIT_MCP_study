@@ -76,6 +76,8 @@ export const DESTRUCTIVE_NAMES: Set<string> = new Set([
     // 會從 MEP 尺寸目錄移除項目。雖然預設 dryRun、會擋下模型仍在使用的尺寸、
     // 且偵測到誤刪會自動復原，但「移除」本身仍應對 host 誠實標示，讓它有機會加確認關卡。
     "curate_mep_sizes",
+    // (實驗性) existingPolicy='replace' 會刪除目標房間內完全包含的天花板與其上燈具後再複製；預設 skip、預設 dryRun。
+    "copy_room_ceilings_with_lighting",
     // 名稱讀起來像檢核／產生說明，但 handler 會提交 Transaction 並刪除不一定由它們自己建立的元素：
     // audit_room_egress 刪除既有 PathOfTravel、附近的 Dimension／詳圖線並重建明細表；
     // generate_egress_sheet_note 刪除圖紙上含特定關鍵字的既有 TextNote。
@@ -105,6 +107,8 @@ type ClassificationHints = Pick<ToolAnnotations, "readOnlyHint" | "destructiveHi
 export const OVERRIDE: Record<string, ClassificationHints> = {
     export_families: { readOnlyHint: true, destructiveHint: false },
     export_clash_report: { readOnlyHint: true, destructiveHint: false },
+    // (實驗性) 只做幾何查詢（鉛直線求交、到牆位置線距離），不開交易；find_ 不在唯讀前綴表。
+    find_host_at_point: { readOnlyHint: true, destructiveHint: false },
     export_smoke_review_excel: { readOnlyHint: true, destructiveHint: false },
     // 讀圖紙、寫外部 PDF 檔，不異動 Revit 模型（無 Transaction）→ 同其他 export_* 歸類為唯讀
     export_sheets_pdf: { readOnlyHint: true, destructiveHint: false },

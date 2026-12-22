@@ -36,6 +36,8 @@ export function registerAllRevitTools(): Tool[] {
  * 依命令名稱決定 Node 端等待 Revit 回應的逾時（毫秒）。
  */
 export function commandTimeoutMs(commandName: string): number {
+    // (實驗性) 大批次複製／批次標註／改定位線可能超過 120 秒，沿用 fork 的 600 秒。
+    if (["set_wall_location_lines", "copy_elements_to_levels", "batch_annotate_sections", "export_plan_region_image"].includes(commandName)) return 600000;
     // 跨文件命令需要較長 timeout（開啟 .rvt/.rfa 檔案較費時）
     const CROSS_DOC_COMMANDS = new Set(["rfa_new_family", "rfa_open_family", "rfa_load_into_project", "rfa_place_nested_family", "rfa_import_cad", "read_source_file_sheets", "copy_sheets_from_file", "sync_sheet_parameters_from_source", "inject_green_material_into_family"]);
 
