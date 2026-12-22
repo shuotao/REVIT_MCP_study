@@ -98,11 +98,11 @@
   <h2 class="bim-section-title">先看懂三個標記</h2>
   <p>每張卡右上角的標記來自 <code>annotations.ts</code> 集中產生的 <code>annotations</code>，不是這一頁另外標的。</p>
   <ul>
-    <li><strong>唯讀</strong>（129 個）——設計上不寫入 Revit 模型（<code>export_*</code>、<code>capture_view_image</code> 與 <code>audit_dwg_import</code> 會另外寫出外部或暫存檔案）。</li>
-    <li><strong>會寫入</strong>（258 個）——會在 Transaction 裡改模型，但不刪除既有內容。可以 Undo，但會進 Revit 的復原堆疊。</li>
-    <li><strong>破壞性</strong>（11 個）——刪除或不可逆地取代既有內容：<code>audit_room_egress · copy_room_ceilings_with_lighting · curate_mep_sizes · dedup_detail_elements_in_view · delete_element · generate_egress_sheet_note · import_excel_to_drafting_views · rfa_delete_elements · rfa_delete_parameter · undo_smoke_exhaust_window_plan · undo_smoke_exhaust_window_replacement</code>。這份名單是白名單，程式碼裡多一個就會被閘門擋下。</li>
+    <li><strong>唯讀</strong>（133 個）——設計上不寫入 Revit 模型（<code>export_*</code>、<code>capture_view_image</code> 與 <code>audit_dwg_import</code> 會另外寫出外部或暫存檔案）。</li>
+    <li><strong>會寫入</strong>（272 個）——會在 Transaction 裡改模型，但不刪除既有內容。可以 Undo，但會進 Revit 的復原堆疊。</li>
+    <li><strong>破壞性</strong>（12 個）——刪除或不可逆地取代既有內容：<code>audit_room_egress · copy_room_ceilings_with_lighting · curate_mep_sizes · dedup_detail_elements_in_view · delete_areas · delete_element · generate_egress_sheet_note · import_excel_to_drafting_views · rfa_delete_elements · rfa_delete_parameter · undo_smoke_exhaust_window_plan · undo_smoke_exhaust_window_replacement</code>。這份名單是白名單，程式碼裡多一個就會被閘門擋下。</li>
   </ul>
-  <p style="color:var(--text-muted);font-size:13px;">以上三個標記的數量涵蓋頁面上的全部卡片（含實驗性）。另有 121 個實驗性工具（預設停用，需 REVIT_MCP_EXPERIMENTAL=1），它們不計入標題與各處的工具總數，卡片列在最後一類並帶「實驗性」標記。</p>
+  <p style="color:var(--text-muted);font-size:13px;">以上三個標記的數量涵蓋頁面上的全部卡片（含實驗性）。另有 140 個實驗性工具（預設停用，需 REVIT_MCP_EXPERIMENTAL=1），它們不計入標題與各處的工具總數，卡片列在最後一類並帶「實驗性」標記。</p>
   <p style="color:var(--text-muted);font-size:13px;">「唯讀」是工具作者的宣告，不是執行時的沙箱。它告訴你這支工具<em>設計上</em>不寫入，不是保證它<em>不可能</em>寫入。</p>
 </section>
 
@@ -121,7 +121,7 @@
         <tr><td><strong><a href="#cat-F">F</a></strong></td><td>視圖與圖紙</td><td class="num">42</td><td>建視圖、裁剪、圖紙配置、視埠定位、跨專案複製。</td></tr>
         <tr><td><strong><a href="#cat-G">G</a></strong></td><td>標註與詳圖</td><td class="num">34</td><td>尺寸、詳圖元件、填充區域、圖例、明細表、文字。</td></tr>
         <tr><td><strong><a href="#cat-H">H</a></strong></td><td>視覺化</td><td class="num">34</td><td>上色、覆寫、隱藏顯示，也含材質與 Type 建構。</td></tr>
-        <tr><td><strong><a href="#cat-X">X</a></strong></td><td>實驗性（未經實機驗證）</td><td class="num">121</td><td>收編自 fork、尚未在本專案 Revit 實機驗證的工具；預設停用，需 REVIT_MCP_EXPERIMENTAL=1。</td></tr>
+        <tr><td><strong><a href="#cat-X">X</a></strong></td><td>實驗性（未經實機驗證）</td><td class="num">140</td><td>收編自 fork、尚未在本專案 Revit 實機驗證的工具；預設停用，需 REVIT_MCP_EXPERIMENTAL=1。</td></tr>
     </tbody>
   </table>
   <p style="color:var(--text-muted);font-size:13px;">分類是 61 個來源模組的一個分割——每個模組恰好屬於一類，八類加總等於 277。這一頁由 <code>scripts/gen-tools-index.py</code> 從 <code>registerAllRevitTools()</code> 產生，不是手寫的。</p>
@@ -2040,7 +2040,7 @@
         <div class="tool-module">sheet-tools</div>
       </div>
       <div>
-        <div class="tool-desc">取得專案中所有的圖紙清單，包含 ID、編號與名稱。</div>
+        <div class="tool-desc">取得專案中所有的圖紙清單，包含 ID、編號、名稱與 IsPlaceholder（是否為佔位圖紙：由圖紙清單明細表建立、有圖號但沒有圖框與視埠；佔位圖紙同樣佔用圖號）。</div>
       </div>
     </div>
     <div class="tool-card" id="get_camera_info" data-tool="get_camera_info" data-search-item data-effect="readonly" data-search-in="F">
@@ -2952,7 +2952,7 @@
       </div>
     </div>
     <div data-search-group="X">
-    <h3 id="cat-X" class="cat-header">X · 實驗性（未經實機驗證）（121 個）</h3>
+    <h3 id="cat-X" class="cat-header">X · 實驗性（未經實機驗證）（140 個）</h3>
     <p class="cat-blurb">這些工具預設不註冊、也不可呼叫（呼叫會被拒絕）；設定環境變數 REVIT_MCP_EXPERIMENTAL=1 才會出現在 tools/list。描述最前面有固定的「實驗性」標記。</p>
     </div>
     <div class="tool-card" id="annotate_grading_scheme" data-tool="annotate_grading_scheme" data-search-item data-effect="write" data-search-in="X">
@@ -2993,6 +2993,26 @@
       </div>
       <div>
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】套用車道橫向超高，內建中心線平順化、端點保護與 ±90mm 變形限制。可選擇提供 targetElevations（絕對高程表）一次性精確寫入；或提供 sectionDistances（每個斷面的內/外側到中心線距離）以支援不對稱車道幾何。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="apply_room_finish_color_scheme" data-tool="apply_room_finish_color_scheme" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">apply_room_finish_color_scheme</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-room-finish-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Colour rooms in a plan by a finish value. Colours the rooms of a floor/ceiling plan by one finish field (ceiling | wall | floor | base, or another writable text room parameter) using view filters: one filter per distinct value, named &lt;filterPrefix&gt;&lt;field&gt;-&lt;value&gt;, rule = string equals on the raw value, solid surface and cut fill override in the value&#x27;s colour. Values that differ only by whitespace (incl. full-width) share one filter (its rule ORs the raw spellings). Blank values and &#x27;-&#x27; get no filter (finish-schedule-governance: no code). A re-run updates same-named filters instead of creating duplicates; only filters whose name starts with filterPrefix are touched, and filters of an earlier run whose value no longer occurs are reported (StaleFilters), never removed or deleted. Identity fields (number, name, level, IFC*) are refused. Room parameters are never modified. Needs a solid fill pattern in the document; refused (and reported in the preview) when there is none, when the view does not allow graphic overrides, or when its view template controls V/G filters. colorMode byCode = colour derived from the value itself (stable across runs and models); even = hues spread evenly over the sorted values. Room colours show only when Rooms &gt; Interior Fill is visible.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="apply_sheet_renumber_map" data-tool="apply_sheet_renumber_map" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">apply_sheet_renumber_map</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-excel-sheet-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】依明確的 {sheetId, newNumber} 對照表改寫圖號，包在單一 TransactionGroup（一次 Undo 還原）：第一階段把要改的圖紙先改成暫時號（舊號＋tempSuffix＋隨機碼），第二階段再設成最終號，因此 A↔B 互換也能成功；每個交易與群組都檢查 Committed，任一失敗整批回滾。dryRun 預設 true：只回傳逐筆 舊號→新號、unchanged（新號等於現號，不寫）、衝突與錯誤，不改模型。寫入前檢查（任一成立就完全不寫）：對照表內 sheetId 重複、找不到、newNumber 空白或前後有空白或含 tempSuffix；對照表內目標號重複（含 unchanged 項保留的號碼）；目標號被「不在對照表內」的圖紙佔用（含佔位圖紙，回傳佔用者的 ID、圖號、名稱與是否為佔位圖紙）；專案中已有圖號含 tempSuffix（先前中斷的殘留）。圖號衝突以不分大小寫比對（較嚴格）。建議先用 get_all_sheets（含 IsPlaceholder）取得 sheetId，寫入後再以 get_all_sheets 回讀。</div>
       </div>
     </div>
     <div class="tool-card" id="apply_smoke_exhaust_window_plan" data-tool="apply_smoke_exhaust_window_plan" data-search-item data-effect="write" data-search-in="X">
@@ -3043,6 +3063,36 @@
       </div>
       <div>
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】單次交易批量建立多張剖面或立面的原生文字引線及線性／連續尺寸。材料文字左端對齊請給同一欄相同的 u，斜引線為 45°，side 為文字相對於標的的位置。尺寸依模型參照量測。重送相同 key 及內容會沿用既有標註。任一項失敗則整批回滾。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="batch_edit_materials" data-tool="batch_edit_materials" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">batch_edit_materials</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-material-view-param-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】多材質批次改名（新名＝前綴＋原名做尋找取代＋後綴；尋找字串為字面字串，預設不分大小寫）及／或批次改圖形與識別欄位。寫入前預檢，任一成立即整批擋下、不寫入：新名空白或含禁用字元、兩個選取材質變成同名、新名等於另一個選取材質的現名（互換／佔用未實作故擋下）、新名與未選取材質撞名；名稱比較採 NFKC、不分大小寫。欄位值先驗證（RGB 0–255、透明度 0–100、光澤 0–128、平滑度 0–100、填充樣式須存在，切割圖案只接受繪圖填充樣式），超出範圍擋下而非夾值。dryRun 預設 true。寫入為單一 Transaction，Regenerate 後在交易內逐欄讀回，任一不符整批回復，並確認 Commit 為 Committed。重跑時已符合的名稱與欄位不寫（冪等）。方法見 domain/material-inventory-batch-edit.md §2–§3。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="batch_set_element_parameters" data-tool="batch_set_element_parameters" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">batch_set_element_parameters</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-material-view-param-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】以單一 all-or-nothing 交易寫入「元素 × 參數 × 值」表格，每格可帶不同值（最多 5000 格）。target=auto（預設）時元素有該實例參數就寫實例，否則寫其類型參數；instance／type 強制指定。依（寫入目標, 參數）合併：同一目標（多半是同一類型）被要求寫成不同值（忽略前後空白）即衝突，整批拒絕並列出衝突，不會有值被無聲覆蓋；任一格找不到元素／參數、參數唯讀也整批拒絕。值依儲存型別寫入：文字直接設；是／否接受 true/false、1/0、yes/no、是/否；數值以專案顯示單位解讀。dryRun 預設 true：在交易內試寫取得 Revit 實際接受的值（舊 → 新）後回復；dryRun=false 時任一格失敗整批回復，並確認 Commit 為 Committed。已是目標值的格不算變更，全部已符合時不提交（冪等）。方法見 domain/schedule-batch-management.md D-5／D-6。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="batch_set_view_scale" data-tool="batch_set_view_scale" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">batch_set_view_scale</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-material-view-param-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】盤點或批次設定視圖比例。圖紙本身沒有比例，其比例即放在上面的視圖的比例，因此 viewIds 與 sheetIds 只是挑選同一批視圖的兩種方式（以視圖 Id 去重），至少給一個。不給 scale＝唯讀盤點（依比例分組計數與樣本名，不開交易）。給 scale（接受 100、1:100、1/100、全形數字，範圍 1–24000，超出在開交易前擋下）時逐一判斷：沒有比例參數、比例由視圖樣板控制（附樣板名）、比例唯讀（例如從屬視圖）、視圖樣板本身 → 列為 Blocked 回報，不強制寫入；已是目標比例 → AlreadyTarget 不動。dryRun 預設 true。寫入為單一 Transaction、全有全無並確認 Committed，回傳受影響圖紙號碼並提示重新同步視埠標題。方法見 domain/view-sheet-naming-and-scale-management.md §2。</div>
       </div>
     </div>
     <div class="tool-card" id="calculate_concrete_quantity" data-tool="calculate_concrete_quantity" data-search-item data-effect="readonly" data-search-in="X">
@@ -3105,6 +3155,16 @@
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create new native ElevationMarker/Elevation views on target floor plans using the XY position, direction, elevation view type, scale, and optionally view template of source elevation views. Use dryRun=true first. Existing view names are skipped.</div>
       </div>
     </div>
+    <div class="tool-card" id="copy_areas_to_area_plan" data-tool="copy_areas_to_area_plan" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">copy_areas_to_area_plan</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-area-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】把 Area 與邊界線複製到同樓層、不同方案的面積平面。Area 的方案唯讀，所以是先在目標畫線、再於線內放 Area。拒絕不同樓層或同方案。可重跑：目標已有相同邊界線（三點 1 mm 量化、方向正規化）者略過；來源 Area 的種子點已落在目標方案既有 Area 內者略過；編號與目標方案既有編號重複者擋下。預覽（dryRun）在必定回滾的交易群組中把畫線＋放面積＋量測整件事做完再回滾；複製後仍未圍出或觸發同區域多個面積警告者移出。複製編號、名稱與 extraParameterNames 指定的參數（目標沒有或唯讀則該筆失敗）。寫入：單一交易群組、全有全無。</div>
+      </div>
+    </div>
     <div class="tool-card" id="copy_elements_to_levels" data-tool="copy_elements_to_levels" data-search-item data-effect="write" data-search-in="X">
       <div>
         <div class="tool-name">copy_elements_to_levels</div>
@@ -3123,6 +3183,26 @@
       </div>
       <div>
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Copy native ceilings that lie inside a source Room, together with the fixtures hosted on those ceilings (default OST_LightingFixtures), to target Rooms on other levels, e.g. A-206 -&gt; A-306, A-406. Translation per pair = target minus source finish-boundary centre in XY, and target minus source level elevation in Z; the two room boundaries must be congruent under that translation (shapeToleranceMm) or the pair is refused. Room numbers are resolved deterministically (placed rooms only; phaseName filter; main-model rooms unless allowDesignOptionRooms; roomIdOverrides for explicit ids) and any unknown/ambiguous number aborts the call before anything changes. Level-exact discovery: a ceiling belongs to a room only if its Level is the room&#x27;s Level, a fixture only via its host ceiling&#x27;s Level (own level only when not hosted on a ceiling); verticalToleranceMm widens the search band but never admits elements of another level. Only ceilings fully inside the source room (boundaryToleranceMm, room vertical extent) are copied; a ceiling that straddles the boundary refuses that mapping. Each ceiling is copied with its hosted fixtures in one ElementTransformUtils.CopyElements call so the copies stay hosted on the copied ceiling; the copied ceiling is re-levelled to the target room level with an offset that keeps the world height, then host, position, level and containment are verified before commit. Requested-category fixtures in the room that are not hosted on a copied ceiling are reported, never copied. Duplicate prevention: a target room that already contains level-exact ceilings or requested fixtures present in its phase (New/Existing/Temporary; Demolished/Past/Future are only reported as ignoredInTarget) is skipped (existingPolicy=&#x27;skip&#x27;, default) or failed (&#x27;fail&#x27;). DESTRUCTIVE opt-in existingPolicy=&#x27;replace&#x27; (only when the caller explicitly asks): deletes ONLY target ceilings fully contained in the target room on its level (phase New, not grouped, not in a design option, not pinned) and the requested-category fixtures hosted on them; every dependent is inspected first, and a straddling/shared ceiling, any unrequested hosted or dependent element (tags, other categories...) or a requested fixture the plan cannot remove refuses that target. replacePlan lists exactly what would be deleted; deletion and copy share one transaction, Revit&#x27;s actual deletion set must match the inspected scope, and afterwards the target must hold only the new copies. dryRun=true (default) previews and, with verifyInDryRun, performs the trial delete+copy+verification that is always rolled back. atomic=true (default) rolls the whole run (deletions and copies) back if any target fails. Execution requires the Main Model to be the active design option.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="copy_room_finish_values" data-tool="copy_room_finish_values" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">copy_room_finish_values</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-room-finish-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Copy room finish values to other rooms. Copies the finish values of one source room to many target rooms. Default fields: the four room finishes (ceiling, wall, floor, base: the built-in room finish parameters, falling back to 天花板塗層 / 牆面塗層 / 樓板塗層 / 踢腳 as remap_room_finish_codes does); other writable text parameters can be named. Lists only fields that really change: {Room, Field, Old, New, CodeDiff} (CodeDiff = &#x27;+&#x27;-token difference, e.g. &#x27;-F1 +F3&#x27;). A blank source value is not copied unless copyBlank=true (then it writes an empty string). Identity fields (number, name, level, IFC*) are refused for the whole call; targets missing a field, or where it is read-only, are skipped and listed. One transaction, all-or-nothing; re-running finds nothing to change.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_area_boundaries_from_rooms" data-tool="create_area_boundaries_from_rooms" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_area_boundaries_from_rooms</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-area-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】依房間邊界在面積平面上畫面積邊界線。使用 BoundarySegment 的真實曲線（弧仍為弧），以 Z 平移移到草圖平面。視圖中已有的相同線段（起點、沿長度一半的中點、終點以 1 mm 量化、方向正規化）與本批重複者略過；短於 Revit 最短曲線容差者略過；不刪除既有線。回傳 Summary {ToCreate, SkippedExisting, SkippedDuplicateInBatch, SkippedTooShort, SkippedRooms} 與逐房明細。寫入：單一交易、全有全無。</div>
       </div>
     </div>
     <div class="tool-card" id="create_area_calculation_drafting_view" data-tool="create_area_calculation_drafting_view" data-search-item data-effect="write" data-search-in="X">
@@ -3315,6 +3395,16 @@
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】In a post-renovation floor plan: pick partition walls (every wall type by default, narrowed by includeTypeKeywords/excludeTypeKeywords/excludeTypeNames — pass the same excludeTypeNames as create_scope_wall_legend for finish layers / trim boards; type-name suffixes `__WallCut/__WallCustom/__WallGray…` are stripped for grouping), created in the view&#x27;s phase (newOnly) and bordering a room with `室裝申請範圍`=Yes. Places a dimension per straight wall between the wall&#x27;s own two end faces (net length; lengthMode net, default; no reference lines) and the calculation uses the same net lengths and one Text Note per level: per type `&lt;說明&gt;：`, `(11.58+2.43)*3.84=53.88㎡*2=107.76㎡` (double-sided; single-sided keywords skip *2), `合計：xx.xx㎡`. 說明 = Wall Type Description or the type name. Run dryRun=true first.</div>
       </div>
     </div>
+    <div class="tool-card" id="create_plans_by_level" data-tool="create_plans_by_level" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_plans_by_level</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-material-view-param-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】依同一套命名與比例規則，為多個樓層一次建立樓層／天花／結構平面（ViewPlan.Create）。樓層依 domain/floor-level-ordering.md 解析與排序（基礎 FN/BS → 地下 → 地上與夾層 → 屋突 → 未解析；棟別前綴 A-、B- 先剝除），回傳分組與解析結果。視圖名＝前綴-樓層-後綴（空段略過、大小寫只作用在樓層名、禁用字元換成 _）。同名、同類型、同樓層的平面已存在 → 略過並回報 AlreadyExists（冪等、不覆寫）；與其他既有視圖或同批名稱撞名 → 加「 (2)」「 (3)」並回報。比例：樣板控制比例時以樣板為準不寫；否則寫指定比例（100、1:100、1/100）；先設比例再設樣板。可寫圖紙上標題（VIEW_DESCRIPTION，前後綴都空白則不寫）。scopeBoxIds：每張平面依每個範圍框建從屬視圖（母名-範圍框名）。dryRun 預設 true。寫入為一個 Transaction、每列一個 SubTransaction：依 domain，單列失敗只略過該列並回報，整批可一次復原；atomic=true 時任一列失敗整批回復。</div>
+      </div>
+    </div>
     <div class="tool-card" id="create_revision_clouds" data-tool="create_revision_clouds" data-search-item data-effect="write" data-search-in="X">
       <div>
         <div class="tool-name">create_revision_clouds</div>
@@ -3323,6 +3413,26 @@
       </div>
       <div>
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】在圖紙或 2D 視圖畫矩形修訂雲形線。雲形線掛到既有修訂（revisionId，用 list_revisions 查）或新建一筆修訂（newRevision）；兩者擇一。已發佈的修訂不能再加雲形線。座標為視圖平面 mm：u 向右、v 向上，以視圖原點為準；在圖紙上就是圖紙 mm。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_room_finish_slabs" data-tool="create_room_finish_slabs" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_room_finish_slabs</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-room-finish-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create finish floors, ceilings, thresholds or roofs. Builds slab-like finish elements from room Finish boundaries (domain/room-finish-element-modeling.md steps 4-7). mode: floor = floor from the outer loop with island loops cut out, offsetMm above the level; ceiling = a floor-type slab whose UNDERSIDE sits ceilingHeightMm above the level (top offset = ceiling height + type thickness); threshold = one slab per door that opens into one of the rooms (any phase), only doors hosted by straight walls, width = door family width (never the rough width), depth = host wall thickness, centred on the wall centre line at the door; roof = flat footprint roof from the outer loop, no edge defines slope, offsetMm above the level. Floor types must not be foundation slabs. Re-run: an element of the same type, level, offset and plan extents (2 mm) is reported as already existing and not created again. Requires roomIds or levelId/levelName.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="create_room_finish_walls" data-tool="create_room_finish_walls" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">create_room_finish_walls</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-room-finish-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Create finish walls inside rooms. Builds them along the Finish boundary, island loops (columns, shafts) included (domain/room-finish-element-modeling.md step 1). All-line loops: cleaned (edges &lt;= 1 mm dropped, collinear edges merged), every edge offset into the room by half the wall thickness (walls sit on their centre line) and corners re-joined at the intersection of neighbouring offset edges. Loops with arcs: each curve offset on its own, corners NOT trimmed (reported as a warning). Edges shorter than 10 mm after offset are skipped. Basic wall types only. Height: top level + topOffsetMm, or heightMm (top must be &gt;= 1 mm above base; minimum 10 mm). Base level defaults to each room&#x27;s level. Room Bounding is switched off on every new wall so room areas do not change. Re-run: a wall of the same type on the same base level with the same end points (2 mm) is reported as already existing and not created again. Requires roomIds or levelId/levelName (no whole-model default).</div>
       </div>
     </div>
     <div class="tool-card" id="create_room_interior_elevations" data-tool="create_room_interior_elevations" data-search-item data-effect="write" data-search-in="X">
@@ -3415,6 +3525,16 @@
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】從 CAD 指定圖層（雙線畫法）自動計算中心線並建立 Revit 牆壁。會自動辨識雙線間距並建立對應的牆壁類型（或使用指定的類型）。</div>
       </div>
     </div>
+    <div class="tool-card" id="delete_areas" data-tool="delete_areas" data-search-item data-effect="destructive" data-search-in="X">
+      <div>
+        <div class="tool-name">delete_areas</div>
+        <div class="tool-flags"><span class="tool-badge destructive">破壞性</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-area-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】刪除 Area（破壞性；可選連同面積邊界線）。mode=duplicates：依 Revit 自己的「同區域多個面積」警告（GUID 比對）分組，有共同成員的組合併；組內恰一筆有編號或名稱就保留它，兩筆以上有資料則整組不動，都沒有資料則保留 ElementId 最小者。mode=all：清空 areaPlanViewIds 列出的面積平面（同方案同樓層的 Area，可選連同該視圖的邊界線；刪除順序先面積後線，已不存在的 id 視為完成）。計數一律為相異 ElementId，不把各平面看到的數量相加。刪除會遺失編號、名稱與分類參數：實際刪除 Area 必須提供 backupPath（新的 .xlsx，既有檔拒絕），並在刪除前先寫備份（固定欄位＋該 Area 所有有值參數）；備份失敗則什麼都不刪。單一交易、全有全無。</div>
+      </div>
+    </div>
     <div class="tool-card" id="duplicate_floor_draft" data-tool="duplicate_floor_draft" data-search-item data-effect="write" data-search-in="X">
       <div>
         <div class="tool-name">duplicate_floor_draft</div>
@@ -3423,6 +3543,16 @@
       </div>
       <div>
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】樓板草稿複製：複製指定樓板，並在目前視圖隱藏原本的樓板（僅該視圖，不影響其他視圖），方便在複製出來的樓板上調整下一個方案的範圍/形狀。這是準備下一版樓板草稿的暫存動作，不寫入整地方案登記簿。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="export_area_list" data-tool="export_area_list" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">export_area_list</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-area-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】唯讀匯出面積清單（不開交易、不改模型）。每個面積方案一張工作表，另加彙總表（各方案各樓層的 Area 數與面積合計），兩者出自同一批紀錄，計數為相異 ElementId；面積 m²、周長 m 由 Revit 內部單位以 UnitUtils 換算。狀態分類與 get_area_plans_status 相同。outputPath 必須是新的 .xlsx 絕對路徑（既有檔拒絕）；省略則只回 JSON。includeFormulas=true 時沿用 create_floor_area_formula 的同一套判形、化簡（1 mm）、四捨五入與對帳規則（只認矩形與三角形；弧邊、內環、其他形狀列為無法列式但保留該列與 Revit 面積及原因），依「戶別 × 分類」分組，代號序號跨戶別連續；分類→字母可用 categoryLetters 覆寫，未對應的分類自動給穩定字母。梯形不支援（列為無法列式）。棟別／戶別／分類參數名稱由使用者指定，沒有預設。</div>
       </div>
     </div>
     <div class="tool-card" id="export_earthwork_gridsheet" data-tool="export_earthwork_gridsheet" data-search-item data-effect="write" data-search-in="X">
@@ -3545,6 +3675,16 @@
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】彙整車道坡度合規（check_ramp_slope_compliance）、轉折點幾何衝突（check_ramp_transition_geometry）、轉彎半徑分析（check_ramp_turning_radius）三項結果，批次套用圖形覆蓋（綠/黃/紅），並回傳結構化的超跑車道適宜性評估報告。報告包含：整體通過/警告/失敗判定、各類衝突點清單、設計建議（緩和坡長度、建議最大坡度、豎曲線參數）。當使用者提到出報告、綜合檢查、車道適宜性報告、能不能停超跑 時呼叫。</div>
       </div>
     </div>
+    <div class="tool-card" id="get_area_plans_status" data-tool="get_area_plans_status" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_area_plans_status</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-area-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】面積方案與面積平面的唯讀健檢（不開交易）。每個 Area 依固定優先序歸類：Unplaced（未放置，但仍計入明細表）&gt; NotEnclosed（已放置但面積 0）&gt; Redundant（Revit「同區域多個面積」警告，以失敗定義 GUID 比對、不比對警告文字）&gt; OtherWarning &gt; Ok。回傳 Schemes[{SchemeId, SchemeName, IsGrossBuildingArea, DistinctAreas, StatusCounts, Levels[], Plans[]}]。同方案同樓層的多張面積平面看到同一批 Area：計數請看 DistinctAreas（相異 ElementId），Plans[].AreasSeenInThisPlan 不可相加。includeAreaDetails=true 時逐筆列出非 Ok 的 Area 與 Revit 警告原文。面積單位 m²。</div>
+      </div>
+    </div>
     <div class="tool-card" id="get_camera_stations" data-tool="get_camera_stations" data-search-item data-effect="readonly" data-search-in="X">
       <div>
         <div class="tool-name">get_camera_stations</div>
@@ -3595,6 +3735,16 @@
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】檢查元素配對的幾何接合狀態（唯讀，不開 Transaction）。輸入二擇一：pairs（明確配對，最多 500 對）或 elementIds（兩兩全配對，上限 60 個元素；省略則用目前選取）。逐對回報是否已接合、誰切誰、BoundingBox 間距、階段是否相同、是否有共同材料，並給出「接合了線卻沒消失」的成因判定（未接合／階段不同／材料不同／不共平面屬正常）。</div>
       </div>
     </div>
+    <div class="tool-card" id="get_material_usage" data-tool="get_material_usage" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_material_usage</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-material-view-param-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】唯讀材質反查：每個材質被誰使用（不開 Transaction）。實例層級含非油漆材質的面積與體積、油漆面積；類型層級含複合結構層材質與類型上的材質型參數。範圍 scope：project（預設）／active-view／selection。search 以 NFKC、不分大小寫比對名稱、Id、分類、說明、標記、製造商、型號。usage=used／unused 篩選；IsUsed＝實例或類型參照數 &gt; 0。「未使用」只代表本次掃描範圍內沒找到，不等於可以安全清除（連結模型、族群內部、範圍外都掃不到）。面積 m²、體積 m³。方法見 domain/material-inventory-batch-edit.md §1。</div>
+      </div>
+    </div>
     <div class="tool-card" id="get_painted_areas" data-tool="get_painted_areas" data-search-item data-effect="readonly" data-search-in="X">
       <div>
         <div class="tool-name">get_painted_areas</div>
@@ -3623,6 +3773,16 @@
       </div>
       <div>
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Read rooms&#x27; wall-centre boundaries (SpatialElementBoundaryOptions = Center by default) and split each polygon into rectangles / triangles / trapezoids, arcs into sectors (π*r*r*θ/360) or segments. Returns per piece: vertices (mm), dimensions (m, 2 decimals), area (㎡, computed from the rounded dimensions so the formula checks on a calculator), and a formula line like `1. 12.00*8.50=102.00`. Read-only. Used for 室裝審查 A2 面積計算 / A1 申請面積. See domain/interior-review-drawings.md.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="get_room_material_details" data-tool="get_room_material_details" data-search-item data-effect="readonly" data-search-in="X">
+      <div>
+        <div class="tool-name">get_room_material_details</div>
+        <div class="tool-flags"><span class="tool-badge readonly">唯讀</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-material-view-param-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】唯讀逐房逐面材質分解與面積對帳（不開 Transaction）。以 SpatialElementGeometryCalculator（Finish 邊界）把房間各面拆成子面，材質取相鄰元素面的材質；每個面的子面面積加總對到面面積（容差 1e-7 ft² 或相對 1e-6）：不足補一列「(未指定材質)」估算列、超出則等比縮小並警告、子面讀取失敗則整面列為估算未知列。面類型依法向量：與鉛直夾角 &lt; 45° 為 wall，朝下 floor，朝上 ceiling，無法判定為 other。門窗開口一律不扣（無法證明歸屬時不扣的保守原則）。精確路徑失敗的房間退回「邊界線段長 × 房間高度」估算（method=Fallback_BoundarySegments、estimated=true）並列在 FallbackRooms。只處理已放置（面積 &gt; 0）的房間；明細、房間別、材質別由同一批明細列導出。方法見 domain/material-inventory-batch-edit.md §4。</div>
       </div>
     </div>
     <div class="tool-card" id="get_site_coordinates" data-tool="get_site_coordinates" data-search-item data-effect="readonly" data-search-in="X">
@@ -3735,6 +3895,16 @@
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】修改既有明細表的欄位、格式、排序群組與篩選。可加入／移除欄位、改欄位標題、隱藏、對齊、加總、數字格式（單位、精度、不顯示單位符號）、欄位順序、排序／群組、篩選、逐項列舉、總計、包含連結檔、改名。只傳 scheduleId／scheduleName 不帶其他參數時為唯讀，回傳目前定義。欄位以參數名稱比對，找不到再比對欄位標題；不在表上的欄位會自動加入。sortGroupFields 與 filters 有傳就整組取代（空陣列＝清除）。全部在一個交易內完成，可用 Ctrl+Z 復原。</div>
       </div>
     </div>
+    <div class="tool-card" id="place_areas_from_rooms" data-tool="place_areas_from_rooms" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">place_areas_from_rooms</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-area-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】依面積平面所在樓層的房間放置 Area（可附標籤）。種子點優先用房間位置點（先驗證在房間內），否則用掃描線最寬區間中點（不用形心）；種子點已落在既有 Area 內的房間略過，重跑為 no-op。編號與既有 Area（同方案）或本批互相重複者擋下，不自動改號。每次（含 dryRun）都先在必定回滾的交易群組中試放並量測：未圍出面積或觸發 Revit「同區域多個面積」警告（GUID 比對）者移出寫入清單。numberSource=sequence 時依種子點位置（上→下、左→右，分排容差 1000 mm）給號；只要有任一筆被擋就拒絕寫入（會斷號）。numberSource/nameSource=none 會嘗試清空編號／名稱，Revit 拒絕則該筆失敗。標籤放在種子點，不做避讓。寫入：單一交易群組、全有全無，提交狀態必須為 Committed。</div>
+      </div>
+    </div>
     <div class="tool-card" id="place_views_on_sheets" data-tool="place_views_on_sheets" data-search-item data-effect="write" data-search-in="X">
       <div>
         <div class="tool-name">place_views_on_sheets</div>
@@ -3823,6 +3993,16 @@
       </div>
       <div>
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】刪除整地方案（破壞性，須 confirm=true）：刪設計地形與方案相關視圖、移除登記簿記錄；登記簿清空時解除原地形的拆除階段設定。</div>
+      </div>
+    </div>
+    <div class="tool-card" id="renumber_areas" data-tool="renumber_areas" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">renumber_areas</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-area-plan-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】重編面積方案中 Area 的編號（可限單一面積平面或指定樓層），先預覽舊號 → 新號。排序：position（預設；rows＝依列分組上→下、列內左→右，columns＝依欄分組左→右、欄內上→下；分組錨點取該組第一個成員，容差 rowToleranceMm）／number／name／area（大→小）。未放置的 Area 不會被丟掉，依編號自然序排在最後。編號比較採 NFKC、去空白、大寫後的自然排序（A2 在 A10 前）。新號在本批內重複、或被本次範圍外的同方案 Area 占用 → 整批拒絕（跨樓層每層重起時請在 prefix 使用 {level}）。某筆的新號目前被同批另一筆持有（互換）時自動走兩階段（先改暫時編號再改最終編號）。單一交易、全有全無。</div>
       </div>
     </div>
     <div class="tool-card" id="restore_grading_scheme" data-tool="restore_grading_scheme" data-search-item data-effect="write" data-search-in="X">
@@ -4153,6 +4333,16 @@
       </div>
       <div>
         <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】Restores the original Type and Sill Height of two retrofitted Windows in one Revit transaction without deleting or rehosting them. Deletes the operation-created Type only when no FamilyInstances use it; otherwise retains it. Rechecks the original Room result.</div>
+      </div>
+    </div>
+    <div class="tool-card" id="update_excel_cells" data-tool="update_excel_cells" data-search-item data-effect="write" data-search-in="X">
+      <div>
+        <div class="tool-name">update_excel_cells</div>
+        <div class="tool-flags"><span class="tool-badge write">會寫入</span> <span class="tool-badge experimental">實驗性</span></div>
+        <div class="tool-module">exp-excel-sheet-tools</div>
+      </div>
+      <div>
+        <div class="tool-desc">【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】把數值寫進使用者「既有」的 .xlsx 活頁簿（不改 Revit 模型、不開 Transaction）。以表頭文字定位欄、以 keyColumn 欄的值定位列。dryRun 預設 true：只回傳逐格預覽 {key, column, cell, oldValue, oldFormula, newValue, changed, status} 與 errors，不改檔；使用者確認後才以 dryRun=false 寫入。規則：只支援 .xlsx（.xls／.xlsm 拒絕）；表頭列＝前 30 列中唯一同時含 keyColumn 與所有目標欄名的一列（欄名比對會去頭尾空白並把連續空白／換行視為一個空格，大小寫視為不同；找不到、多列符合或同列欄名重複都報錯）；key 命中 0 列或多列都是錯誤；同一 key＋欄位在 updates 出現多次也是錯誤；不可改寫鍵值欄本身或合併儲存格的非左上角格；目標格含公式一律拒寫，唯一例外是純常數算式（如 =10+4，不含儲存格參照或函數），會標記 replacesConstantFormula。dryRun=false 時只要有任何一筆錯誤就整批不寫；檔案唯讀、被鎖定（例如正在 Excel 開啟）也拒絕；活頁簿含圖表、樞紐分析表、圖片或其他繪圖物件、內嵌物件、表單控制項、交叉分析篩選器時拒寫（ClosedXML 存檔會無聲遺失這些物件）。寫入前在同資料夾建立 &lt;檔名&gt;.bak-yyyyMMdd-HHmmss.xlsx 備份；存檔後重新開檔回讀比對（目標格值、所有其他格的公式與非公式值），不符即以備份還原。markChanges 預設 true：把有變動的格字色改紅。寫入後不重算公式，依賴的公式結果要在 Excel 開啟後才更新。建議流程：先用 read_excel_tables 確認表頭。</div>
       </div>
     </div>
     <div class="tool-card" id="write_revision_notes" data-tool="write_revision_notes" data-search-item data-effect="write" data-search-in="X">

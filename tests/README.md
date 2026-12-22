@@ -305,6 +305,48 @@ assimilation and Undo — those need a live model.
 dotnet run -c Release --project tests\RevitMCP.Tests.SheetRenumber
 ```
 
+## RevitMCP.Tests.AreaPlan
+
+Covers `MCP/Core/AreaPlanLogic.cs`, the Revit-free ordering and numbering behind the
+experimental area-plan tools (#173): NFKC + trim + upper-case natural sort of area numbers,
+row/column banding with a mm tolerance, `{level}` prefix substitution and the refusal rules
+for sequence numbering. net8.0, no Revit install needed.
+
+Not covered: trial placement, Revit's duplicate-area warnings, tags and the Excel backup —
+those need a live model.
+
+```powershell
+dotnet run -c Release --project tests\RevitMCP.Tests.AreaPlan
+```
+
+## RevitMCP.Tests.RoomFinish
+
+Covers `MCP/Core/RoomFinishMath.cs`, the 2D geometry and grouping behind the experimental
+room-finish tools (#174): inward offset by half the wall thickness with corner joins
+(rectangle, L-shape, island loop), short and collapsing edges, threshold rectangles, wall
+heights, finish-code normalisation and colour-filter grouping and names. net8.0, no Revit
+install needed.
+
+Not covered: reading room boundaries, wall placement on the location line, door–room
+lookup and filter display — those need a live model.
+
+```powershell
+dotnet run -c Release --project tests\RevitMCP.Tests.RoomFinish
+```
+
+## RevitMCP.Tests.MaterialViewParam
+
+Covers `MCP/Core/MaterialViewParam/MaterialViewParamLogic.cs`, the Revit-free logic behind
+the experimental material, view and parameter tools (#174): NFKC case-insensitive material
+name keys and the rename planner's refusals, the view-scale parser (half- and full-width,
+`1:100`, `1/100`, range 1–24000), parameter-table conflict merging, floor-level parsing and
+ordering per `domain/floor-level-ordering.md`, and view naming. It links against the built
+`RevitMCP.dll`, so build a Release config first.
+
+```powershell
+dotnet run -c Release --project tests\RevitMCP.Tests.MaterialViewParam
+```
+
 ## Adding to these
 
 The add-in is referenced with `Private=false`, so it is never copied next to the harness and
