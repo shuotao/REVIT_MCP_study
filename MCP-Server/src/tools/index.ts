@@ -76,6 +76,7 @@ import { cameraTools } from "./camera-tools.js";
 import { cameraManagerTools } from "./camera-manager-tools.js";
 import { materialGraphicsTools } from "./material-graphics-tools.js";
 import { rfaFamilyTools } from "./rfa-family-tools.js";
+import { expRfaFamilyTools } from "./exp-rfa-family-tools.js";
 import { pickTools } from "./pick-tools.js";
 
 /**
@@ -117,6 +118,7 @@ for (const profileName of Object.keys(PROFILE_MODULES)) {
  * 新增時只加在這裡，不要同時放進 PROFILE_MODULES（兩邊都有會被 assertNoOverlap 擋下）。
  */
 const EXPERIMENTAL_MODULES: Tool[][] = [
+    expRfaFamilyTools,
 ];
 
 export const EXPERIMENTAL_ENV = "REVIT_MCP_EXPERIMENTAL";
