@@ -873,7 +873,8 @@ Write-Host "──────────────────────�
 
 # Helpers — single source of truth for counts
 function Get-ToolCount {
-    $nodeScript = "import('./MCP-Server/build/tools/index.js').then(m=>{console.log(m.registerRevitTools().length)}).catch(()=>process.exit(2))"
+    # STABLE count (default registry). Env deleted so a developer's shell (REVIT_MCP_EXPERIMENTAL=1, MCP_PROFILE=...) cannot change the claimed number.
+    $nodeScript = "delete process.env.REVIT_MCP_EXPERIMENTAL;delete process.env.MCP_PROFILE; import('./MCP-Server/build/tools/index.js').then(m=>{console.log(m.registerRevitTools().length)}).catch(()=>process.exit(2))"
     Push-Location $projectRoot
     $result = & node --input-type=module -e $nodeScript 2>$null
     $exit = $LASTEXITCODE
@@ -888,10 +889,22 @@ function Get-ToolCount {
     return $hits.Count
 }
 
+function Get-ExperimentalToolCount {
+    # Informational only: number of gated experimental tools (never part of any count claim).
+    $nodeScript = "delete process.env.REVIT_MCP_EXPERIMENTAL;delete process.env.MCP_PROFILE; import('./MCP-Server/build/tools/index.js').then(m=>{console.log(m.experimentalToolNames?m.experimentalToolNames().size:0)}).catch(()=>process.exit(2))"
+    Push-Location $projectRoot
+    $result = & node --input-type=module -e $nodeScript 2>$null
+    $exit = $LASTEXITCODE
+    Pop-Location
+    if ($exit -eq 0 -and $result -match '^\d+$') { return [int]$result }
+    return 0
+}
+
 function Get-ToolNames {
     # Same runtime registry as Get-ToolCount. Returns $null when the build is unavailable,
     # so the caller can SKIP rather than report a false failure.
-    $nodeScript = "import('./MCP-Server/build/tools/index.js').then(m=>{console.log(m.registerRevitTools().map(t=>t.name).join('\n'))}).catch(()=>process.exit(2))"
+    # FULL universe (stable + experimental) via registerAllRevitTools(): experimental tools are off by default but must still be indexed and have C# cases.
+    $nodeScript = "delete process.env.REVIT_MCP_EXPERIMENTAL;delete process.env.MCP_PROFILE; import('./MCP-Server/build/tools/index.js').then(m=>{console.log((m.registerAllRevitTools||m.registerRevitTools)().map(t=>t.name).join('\n'))}).catch(()=>process.exit(2))"
     Push-Location $projectRoot
     $result = & node --input-type=module -e $nodeScript 2>$null
     $exit = $LASTEXITCODE
@@ -908,10 +921,15 @@ function Get-ToolDescriptions {
     # break and the comparison would then "pass" on a prefix.
     # Returns $null when the map cannot be read, so the caller can distinguish "cannot verify"
     # from "verified clean" - those are not the same result.
-    $nodeScript = "import('./MCP-Server/build/tools/index.js').then(m=>{const o={};for(const t of m.registerRevitTools()){o[t.name]=(typeof t.description==='string')?t.description:null;}console.log(JSON.stringify(o));}).catch(()=>process.exit(2))"
+    $nodeScript = "delete process.env.REVIT_MCP_EXPERIMENTAL;delete process.env.MCP_PROFILE; import('./MCP-Server/build/tools/index.js').then(m=>{const o={};for(const t of (m.registerAllRevitTools||m.registerRevitTools)()){o[t.name]=(typeof t.description==='string')?t.description:null;}console.log(JSON.stringify(o));}).catch(()=>process.exit(2))"
     Push-Location $projectRoot
+    # node writes UTF-8; on a machine whose console code page is not UTF-8 (e.g. cp950) PowerShell would
+    # decode the CJK descriptions into mojibake and ConvertFrom-Json then fails. Decode as UTF-8 explicitly.
+    $prevEnc = [Console]::OutputEncoding
+    try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
     $result = & node --input-type=module -e $nodeScript 2>$null
     $exit = $LASTEXITCODE
+    try { [Console]::OutputEncoding = $prevEnc } catch { }
     Pop-Location
     if ($exit -ne 0 -or -not $result) { return $null }
     try { $obj = (($result -join '') | ConvertFrom-Json) } catch { return $null }
@@ -1086,6 +1104,7 @@ function Find-StaleNumbers {
 }
 
 $toolCount = Get-ToolCount
+$experimentalCount = Get-ExperimentalToolCount
 $domainCount = Get-DomainCount
 $skillCount = Get-SkillCount
 
@@ -1093,7 +1112,8 @@ Write-Host ""
 Write-Host "  7-0. Source-of-truth counts:" -ForegroundColor Cyan
 Write-Host "    Skills  = $skillCount  (.claude/skills/*/SKILL.md)" -ForegroundColor Gray
 Write-Host "    Domain  = $domainCount  (domain/*.md ex README + domain/references/*.md)" -ForegroundColor Gray
-Write-Host "    Tools   = $toolCount  (runtime registerRevitTools())" -ForegroundColor Gray
+Write-Host "    Tools   = $toolCount  (runtime registerRevitTools(), stable default registry)" -ForegroundColor Gray
+Write-Host "    Experimental = $experimentalCount  (registerAllRevitTools() minus stable; informational, gated by REVIT_MCP_EXPERIMENTAL=1)" -ForegroundColor Gray
 
 # Exclude: archived snapshots, log files, immutable date-prefixed snapshot HTMLs, external bundled mirrors
 # Snapshot policy: every docs/MMDD-*.html is an immutable event snapshot — its numbers reflect
@@ -1723,7 +1743,7 @@ elseif (-not $toolNames) {
     # Built but not evaluable -> FAIL, never SKIP. Same reasoning as 9-1 / 9-3: a registry that
     # exists on disk and still cannot be read leaves the page UNVERIFIED, and unverified must not
     # report the same green as verified.
-    Write-Check "tools-index enumeration: built registry evaluates" $false "MCP-Server/build/tools/index.js exists but registerRevitTools() yielded no tool names - run: node --input-type=module -e ""import('./MCP-Server/build/tools/index.js').then(m=>m.registerRevitTools())"""
+    Write-Check "tools-index enumeration: built registry evaluates" $false "MCP-Server/build/tools/index.js exists but registerAllRevitTools() yielded no tool names - run: node --input-type=module -e ""import('./MCP-Server/build/tools/index.js').then(m=>m.registerAllRevitTools())"""
 }
 elseif (-not (Test-Path -LiteralPath $toolsIndex)) {
     Write-Check "Every tool has exactly one tools-index card" $false "docs/BIM_MCP/reference/tools-index.html is missing"
@@ -1777,7 +1797,7 @@ else {
     }
 
     Write-Check "Every one of $($toolNames.Count) tools has exactly one tools-index card, and the page's own tallies agree" ($cardProblems.Count -eq 0) `
-        $(if ($cardProblems.Count -gt 0) { "$($cardProblems.Count) problem(s). Regenerate the page from registerRevitTools() rather than hand-editing: python3 scripts/gen-tools-index.py" } else { "" })
+        $(if ($cardProblems.Count -gt 0) { "$($cardProblems.Count) problem(s). Regenerate the page from registerAllRevitTools() rather than hand-editing: python3 scripts/gen-tools-index.py" } else { "" })
     if ($cardProblems.Count -gt 0) { $cardProblems | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkYellow } }
 
     # --- card description <-> runtime description ------------------------------------------------
@@ -1796,7 +1816,7 @@ else {
         # $toolNames came out of the same built registry a few lines up, so the registry IS
         # evaluable; a missing description map therefore means "could not verify". FAIL, never
         # SKIP - identical reasoning to 9-1 / 9-3.
-        Write-Check "tools-index descriptions: runtime descriptions readable" $false "registerRevitTools() yielded $($toolNames.Count) tool names but no description map - run: node --input-type=module -e ""import('./MCP-Server/build/tools/index.js').then(m=>m.registerRevitTools())"""
+        Write-Check "tools-index descriptions: runtime descriptions readable" $false "registerAllRevitTools() yielded $($toolNames.Count) tool names but no description map - run: node --input-type=module -e ""import('./MCP-Server/build/tools/index.js').then(m=>m.registerAllRevitTools())"""
     }
     else {
         $descProblems = @()
@@ -1843,7 +1863,7 @@ else {
             }
         }
         Write-Check "All $($toolNames.Count) tools-index card descriptions match the runtime description" ($descProblems.Count -eq 0) `
-            $(if ($descProblems.Count -gt 0) { "$($descProblems.Count) card description(s) drifted from registerRevitTools(). Regenerate the page from the registry rather than rewriting the prose by hand: python3 scripts/gen-tools-index.py" } else { "" })
+            $(if ($descProblems.Count -gt 0) { "$($descProblems.Count) card description(s) drifted from registerAllRevitTools(). Regenerate the page from the registry rather than rewriting the prose by hand: python3 scripts/gen-tools-index.py" } else { "" })
         if ($descProblems.Count -gt 0) { $descProblems | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkYellow } }
     }
 }
@@ -2329,6 +2349,64 @@ else {
         "Regenerate: python3 scripts/gen-skills-index.py (curated copy: scripts/skills-index-map.json); never hand-edit the page"
 }
 
+# 7-19: Experimental gate integrity (REVIT_MCP_EXPERIMENTAL)
+# Harvested-but-runtime-unverified tools live in EXPERIMENTAL_MODULES (MCP-Server/src/tools/index.ts) and are
+# off unless REVIT_MCP_EXPERIMENTAL=1. This check proves the gate is closed by default and that every
+# experimental tool is marked and refused consistently. It evaluates the BUILT registry with the env deleted,
+# so a developer's shell cannot hide a leak. SKIP only when the build is absent; FAIL when present but not evaluable.
+Write-Host ""
+Write-Host "  7-19. Experimental gate integrity (default registry closed; experimental tools marked and blocked):" -ForegroundColor Cyan
+$expRegistry = Join-Path $projectRoot "MCP-Server\build\tools\index.js"
+if (-not (Test-Path -LiteralPath $expRegistry)) {
+    Write-Skip "experimental gate integrity" "runtime tool registry not built (run npm run build in MCP-Server)"
+}
+else {
+    $expScript = @'
+delete process.env.REVIT_MCP_EXPERIMENTAL;delete process.env.MCP_PROFILE;
+import('./MCP-Server/build/tools/index.js').then(m=>{
+const FLAG='revit-mcp/experimental';
+const stable=m.registerRevitTools();
+const all=m.registerAllRevitTools();
+const exp=[...m.experimentalToolNames()];
+const prefix=m.EXPERIMENTAL_DESCRIPTION_PREFIX;
+const allMap=new Map(all.map(t=>[t.name,t]));
+const stableNames=new Set(stable.map(t=>t.name));
+const problems=[];
+for(const t of stable){ if(t._meta&&t._meta[FLAG]===true) problems.push('default registry leaks experimental tool: '+t.name); }
+if(typeof prefix!=='string'||prefix.length===0) problems.push('EXPERIMENTAL_DESCRIPTION_PREFIX is not a non-empty string');
+for(const n of exp){
+  const t=allMap.get(n);
+  if(!t){problems.push(n+': in experimentalToolNames() but missing from registerAllRevitTools()');continue;}
+  if(!(t._meta&&t._meta[FLAG]===true)) problems.push(n+': missing _meta["revit-mcp/experimental"]===true');
+  if(typeof t.description!=='string'||!t.description.startsWith(prefix)) problems.push(n+': description does not start with EXPERIMENTAL_DESCRIPTION_PREFIX');
+  if(m.isExperimentalToolBlocked(n)!==true) problems.push(n+': isExperimentalToolBlocked() is not true with env unset');
+  if(stableNames.has(n)) problems.push(n+': present in BOTH default and experimental sets');
+}
+for(const t of all){ if(t._meta&&t._meta[FLAG]===true&&!exp.includes(t.name)) problems.push(t.name+': flagged experimental but not in experimentalToolNames()'); }
+const expSet=new Set(exp);
+const union=new Set([...stableNames,...expSet]);
+if(union.size!==all.length) problems.push('stable U experimental ('+union.size+') != registerAllRevitTools() ('+all.length+')');
+if(stable.length+exp.length!==all.length) problems.push('stable ('+stable.length+') + experimental ('+exp.length+') != all ('+all.length+'): sets overlap or leak');
+console.log(JSON.stringify({stable:stable.length,experimental:exp.length,all:all.length,problems}));
+}).catch(()=>process.exit(2))
+'@
+    Push-Location $projectRoot
+    $expOut = & node --input-type=module -e $expScript 2>$null
+    $expExit = $LASTEXITCODE
+    Pop-Location
+    $expReport = $null
+    if ($expExit -eq 0 -and $expOut) { try { $expReport = (($expOut -join '') | ConvertFrom-Json) } catch { $expReport = $null } }
+    if (-not $expReport) {
+        Write-Check "experimental gate integrity: built registry evaluates" $false "build/tools/index.js exists but the gate could not be evaluated (stale build without registerAllRevitTools/experimentalToolNames?) - run: npm --prefix MCP-Server run build"
+    }
+    else {
+        $expProblems = @($expReport.problems)
+        Write-Check "Experimental gate closed by default: $($expReport.stable) stable, $($expReport.experimental) experimental (all=$($expReport.all)); experimental tools marked, prefixed, blocked, disjoint from stable" ($expProblems.Count -eq 0) `
+            $(if ($expProblems.Count -gt 0) { "$($expProblems.Count) problem(s): " + (($expProblems | Select-Object -First 10) -join " | ") } else { "" })
+        if ($expProblems.Count -gt 0) { $expProblems | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkYellow } }
+    }
+}
+
 Write-Host ""
 Write-Host "[Phase 8] Document Audience and Encoding Hygiene" -ForegroundColor Yellow
 Write-Host "─────────────────────────────────────────────" -ForegroundColor DarkGray
@@ -2412,7 +2490,7 @@ function Get-ToolAnnotationReport {
     # audit_room_egress / generate_egress_sheet_note joined 2026-12-08 (harvested from @phondo):
     # they delete PathOfTravel, nearby Dimensions/detail lines, a schedule and matching TextNotes
     # that the tools did not necessarily create themselves.
-    $nodeScript = "import('./MCP-Server/build/tools/index.js').then(m=>{const tools=m.registerRevitTools();const allow=new Set(['delete_element','dedup_detail_elements_in_view','curate_mep_sizes','import_excel_to_drafting_views','audit_room_egress','generate_egress_sheet_note']);const missingTitle=[];const missingReadOnlyHint=[];const badDestructive=[];for(const t of tools){const title=t.title;if(typeof title!=='string'||title.trim().length===0)missingTitle.push(t.name);const ro=t.annotations?t.annotations.readOnlyHint:undefined;if(typeof ro!=='boolean')missingReadOnlyHint.push(t.name);const destructive=t.annotations?t.annotations.destructiveHint:undefined;if(destructive===true&&!allow.has(t.name))badDestructive.push(t.name);}console.log(JSON.stringify({total:tools.length,missingTitle:missingTitle,missingReadOnlyHint:missingReadOnlyHint,badDestructive:badDestructive}));}).catch(()=>process.exit(2))"
+    $nodeScript = "delete process.env.REVIT_MCP_EXPERIMENTAL;delete process.env.MCP_PROFILE; import('./MCP-Server/build/tools/index.js').then(m=>{const tools=(m.registerAllRevitTools||m.registerRevitTools)();const allow=new Set(['delete_element','dedup_detail_elements_in_view','curate_mep_sizes','import_excel_to_drafting_views','audit_room_egress','generate_egress_sheet_note']);const missingTitle=[];const missingReadOnlyHint=[];const badDestructive=[];for(const t of tools){const title=t.title;if(typeof title!=='string'||title.trim().length===0)missingTitle.push(t.name);const ro=t.annotations?t.annotations.readOnlyHint:undefined;if(typeof ro!=='boolean')missingReadOnlyHint.push(t.name);const destructive=t.annotations?t.annotations.destructiveHint:undefined;if(destructive===true&&!allow.has(t.name))badDestructive.push(t.name);}console.log(JSON.stringify({total:tools.length,missingTitle:missingTitle,missingReadOnlyHint:missingReadOnlyHint,badDestructive:badDestructive}));}).catch(()=>process.exit(2))"
     Push-Location $projectRoot
     $result = & node --input-type=module -e $nodeScript 2>$null
     $exit = $LASTEXITCODE
@@ -2432,7 +2510,7 @@ function Get-ToolAnnotationReport {
 # the ui:// resource resolves via readAppResource with the exact Apps MIME, non-empty HTML, and no
 # external src/href/url() references (self-contained / CSP-safe). Returns $null if build/ is absent.
 function Get-AppResourceReport {
-    $nodeScript = "Promise.all([import('./MCP-Server/build/tools/index.js'),import('./MCP-Server/build/apps/register-apps.js')]).then(([tm,am])=>{const tools=tm.registerRevitTools();const ui=tools.filter(t=>t._meta&&t._meta.ui&&t._meta.ui.resourceUri);const out=[];const rx=/(?:src|href)\s*=\s*['\x22]?https?:|url\(\s*['\x22]?https?:/gi;for(const t of ui){const uri=t._meta.ui.resourceUri;let ok=false,mime='',bytes=0,ext=0;try{const r=am.readAppResource(uri);const c=r&&r.contents&&r.contents[0];if(c){mime=c.mimeType;const html=c.text||'';bytes=html.length;const scan=html.replace(/<script[\s\S]*?<\/script>/gi,'');ext=(scan.match(rx)||[]).length;ok=mime==='text/html;profile=mcp-app'&&bytes>0&&/^\s*<!doctype/i.test(html)&&ext===0;}}catch(e){mime='ERR:'+e.message;}out.push({name:t.name,uri,ok,mime,bytes,ext});}console.log(JSON.stringify({uiToolCount:ui.length,resources:out}));}).catch(()=>process.exit(2))"
+    $nodeScript = "delete process.env.REVIT_MCP_EXPERIMENTAL;delete process.env.MCP_PROFILE; Promise.all([import('./MCP-Server/build/tools/index.js'),import('./MCP-Server/build/apps/register-apps.js')]).then(([tm,am])=>{const tools=(tm.registerAllRevitTools||tm.registerRevitTools)();const ui=tools.filter(t=>t._meta&&t._meta.ui&&t._meta.ui.resourceUri);const out=[];const rx=/(?:src|href)\s*=\s*['\x22]?https?:|url\(\s*['\x22]?https?:/gi;for(const t of ui){const uri=t._meta.ui.resourceUri;let ok=false,mime='',bytes=0,ext=0;try{const r=am.readAppResource(uri);const c=r&&r.contents&&r.contents[0];if(c){mime=c.mimeType;const html=c.text||'';bytes=html.length;const scan=html.replace(/<script[\s\S]*?<\/script>/gi,'');ext=(scan.match(rx)||[]).length;ok=mime==='text/html;profile=mcp-app'&&bytes>0&&/^\s*<!doctype/i.test(html)&&ext===0;}}catch(e){mime='ERR:'+e.message;}out.push({name:t.name,uri,ok,mime,bytes,ext});}console.log(JSON.stringify({uiToolCount:ui.length,resources:out}));}).catch(()=>process.exit(2))"
     Push-Location $projectRoot
     $result = & node --input-type=module -e $nodeScript 2>$null
     $exit = $LASTEXITCODE
@@ -2452,7 +2530,7 @@ function Get-AppResourceReport {
 # registry 9-1 and Phase 7 use. $null when the built registry cannot be evaluated, so the caller
 # can distinguish "cannot verify" from "nothing to verify".
 function Get-ReadOnlyToolNames {
-    $nodeScript = "import('./MCP-Server/build/tools/index.js').then(m=>{console.log(m.registerRevitTools().filter(t=>t.annotations&&t.annotations.readOnlyHint===true).map(t=>t.name).join('\n'))}).catch(()=>process.exit(2))"
+    $nodeScript = "delete process.env.REVIT_MCP_EXPERIMENTAL;delete process.env.MCP_PROFILE; import('./MCP-Server/build/tools/index.js').then(m=>{console.log((m.registerAllRevitTools||m.registerRevitTools)().filter(t=>t.annotations&&t.annotations.readOnlyHint===true).map(t=>t.name).join('\n'))}).catch(()=>process.exit(2))"
     Push-Location $projectRoot
     $result = & node --input-type=module -e $nodeScript 2>$null
     $exit = $LASTEXITCODE
@@ -2570,8 +2648,8 @@ if (-not (Test-Path $builtRegistry)) {
     Write-Skip "Tool annotation coverage (build/tools/index.js)" "Built registry missing - run npm run build in MCP-Server first"
 }
 elseif (-not ($annotationReport = Get-ToolAnnotationReport)) {
-    # 已 build 但無法評估 registerRevitTools() → 視為 FAIL（不可靜默略過，以免回歸漏檢）。
-    Write-Check "Tool annotation coverage: built registry evaluates" $false "build/tools/index.js exists but registerRevitTools() failed to evaluate - run: node --input-type=module -e ""import('./MCP-Server/build/tools/index.js').then(m=>m.registerRevitTools())"""
+    # 已 build 但無法評估 registerAllRevitTools() → 視為 FAIL（不可靜默略過，以免回歸漏檢）。
+    Write-Check "Tool annotation coverage: built registry evaluates" $false "build/tools/index.js exists but registerAllRevitTools() failed to evaluate - run: node --input-type=module -e ""import('./MCP-Server/build/tools/index.js').then(m=>m.registerAllRevitTools())"""
 }
 else {
     $destructiveAllowList = @('delete_element', 'dedup_detail_elements_in_view', 'curate_mep_sizes', 'import_excel_to_drafting_views', 'audit_room_egress', 'generate_egress_sheet_note')
@@ -2627,7 +2705,7 @@ if (-not (Test-Path $builtRegistry)) {
 }
 elseif (-not ($readOnlyToolNames = Get-ReadOnlyToolNames)) {
     # Built but not evaluable → FAIL, never SKIP: identical reasoning to 9-1's elseif branch.
-    Write-Check "readOnlyHint honesty: built registry evaluates" $false "build/tools/index.js exists but the readOnlyHint=true tool list could not be read - run: node --input-type=module -e ""import('./MCP-Server/build/tools/index.js').then(m=>m.registerRevitTools())"""
+    Write-Check "readOnlyHint honesty: built registry evaluates" $false "build/tools/index.js exists but the readOnlyHint=true tool list could not be read - run: node --input-type=module -e ""import('./MCP-Server/build/tools/index.js').then(m=>m.registerAllRevitTools())"""
 }
 else {
     $roSources = @(Get-DispatcherSource)
@@ -2795,6 +2873,7 @@ Write-Host "  PASS : $totalPass" -ForegroundColor Green
 Write-Host "  FAIL : $totalFail" -ForegroundColor $(if ($totalFail -gt 0) { "Red" } else { "Green" })
 Write-Host "  WARN : $totalWarn" -ForegroundColor $(if ($totalWarn -gt 0) { "Yellow" } else { "Green" })
 Write-Host "  SKIP : $totalSkip" -ForegroundColor DarkGray
+Write-Host "  Tools: $toolCount stable (default registry) + $experimentalCount experimental (gated, informational)" -ForegroundColor Gray
 Write-Host ""
 
 if ($totalFail -gt 0) {

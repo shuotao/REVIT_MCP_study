@@ -47,6 +47,7 @@
   }
   .tool-badge.readonly { border-color: var(--accent-border); color: var(--accent); }
   .tool-badge.write { border-color: var(--border); color: var(--text-muted); }
+  .tool-badge.experimental { border-color: var(--bad-border); color: var(--text-muted); border-style: dashed; margin-left: 4px; }
   .tool-badge.destructive { border-color: var(--bad-border); color: var(--bad); }
   .tool-module {
     font-family: var(--font-tech);
@@ -101,6 +102,7 @@
     <li><strong>會寫入</strong>（166 個）——會在 Transaction 裡改模型，但不刪除既有內容。可以 Undo，但會進 Revit 的復原堆疊。</li>
     <li><strong>破壞性</strong>（6 個）——刪除或不可逆地取代既有內容：<code>audit_room_egress · curate_mep_sizes · dedup_detail_elements_in_view · delete_element · generate_egress_sheet_note · import_excel_to_drafting_views</code>。這份名單是白名單，程式碼裡多一個就會被閘門擋下。</li>
   </ul>
+  <p style="color:var(--text-muted);font-size:13px;">以上三個標記的數量涵蓋頁面上的全部卡片（含實驗性）。另有 0 個實驗性工具（預設停用，需 REVIT_MCP_EXPERIMENTAL=1），它們不計入標題與各處的工具總數，卡片列在最後一類並帶「實驗性」標記。</p>
   <p style="color:var(--text-muted);font-size:13px;">「唯讀」是工具作者的宣告，不是執行時的沙箱。它告訴你這支工具<em>設計上</em>不寫入，不是保證它<em>不可能</em>寫入。</p>
 </section>
 
@@ -121,7 +123,7 @@
         <tr><td><strong><a href="#cat-H">H</a></strong></td><td>視覺化</td><td class="num">34</td><td>上色、覆寫、隱藏顯示，也含材質與 Type 建構。</td></tr>
     </tbody>
   </table>
-  <p style="color:var(--text-muted);font-size:13px;">分類是 61 個來源模組的一個分割——每個模組恰好屬於一類，八類加總等於 277。這一頁由 <code>scripts/gen-tools-index.py</code> 從 <code>registerRevitTools()</code> 產生，不是手寫的。</p>
+  <p style="color:var(--text-muted);font-size:13px;">分類是 61 個來源模組的一個分割——每個模組恰好屬於一類，八類加總等於 277。這一頁由 <code>scripts/gen-tools-index.py</code> 從 <code>registerAllRevitTools()</code> 產生，不是手寫的。</p>
 </section>
 
 <section class="bim-section" data-search-root>
@@ -2962,7 +2964,7 @@
     <a href="../index.html" class="bim-footer-btn">回 BIM_MCP 首頁</a>
   </div>
   <p>BIM_MCP · reference / tools-index</p>
-  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">277 個 MCP 工具完整索引，由 scripts/gen-tools-index.py 從 registerRevitTools() 產生；唯讀/寫入標註由 annotations.ts 集中產生。</p>
+  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">277 個 MCP 工具完整索引，由 scripts/gen-tools-index.py 從 registerAllRevitTools() 產生；唯讀/寫入標註由 annotations.ts 集中產生。</p>
 </footer>
 
 <script src="../shared.js"></script>
