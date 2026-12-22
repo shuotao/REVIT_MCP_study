@@ -106,6 +106,8 @@ export const OVERRIDE: Record<string, ClassificationHints> = {
     export_families: { readOnlyHint: true, destructiveHint: false },
     export_clash_report: { readOnlyHint: true, destructiveHint: false },
     export_smoke_review_excel: { readOnlyHint: true, destructiveHint: false },
+    // 讀圖紙、寫外部 PDF 檔，不異動 Revit 模型（無 Transaction）→ 同其他 export_* 歸類為唯讀
+    export_sheets_pdf: { readOnlyHint: true, destructiveHint: false },
     // 讀外部 Excel、寫 Revit 模型：同名 Drafting View 預設先刪後建（overwrite 預設 true）→ 破壞性寫入
     import_excel_to_drafting_views: { readOnlyHint: false, destructiveHint: true },
     // 讀模型、寫系統暫存圖檔（預設用完即刪），不異動 Revit 模型 → 同 export_* 歸類為唯讀

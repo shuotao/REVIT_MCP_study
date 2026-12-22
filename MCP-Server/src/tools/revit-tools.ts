@@ -50,6 +50,10 @@ export function commandTimeoutMs(commandName: string): number {
     // 互動點選：停在 Revit 等使用者切視窗、點選，時間由人決定，給 300 秒（pick-tools.ts）。
     const INTERACTIVE_COMMANDS = new Set(["pick_points", "pick_elements"]);
 
+    // 批次出 PDF：每張圖紙各匯出一次，逾時斷在中途時 Revit 仍會繼續輸出 → 30 分鐘；雲形線標註掃全專案 → 120 秒
+    if (commandName === "export_sheets_pdf") return 1800000;
+    if (commandName === "annotate_revision_clouds") return 120000;
+
     if (LONG_RUNNING_COMMANDS.has(commandName) || INTERACTIVE_COMMANDS.has(commandName)) return 300000;
     if (CROSS_DOC_COMMANDS.has(commandName) || SLOW_COMMANDS.has(commandName)) return 120000;
     return 30000;

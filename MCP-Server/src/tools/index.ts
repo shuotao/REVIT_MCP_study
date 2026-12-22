@@ -77,6 +77,9 @@ import { cameraManagerTools } from "./camera-manager-tools.js";
 import { materialGraphicsTools } from "./material-graphics-tools.js";
 import { rfaFamilyTools } from "./rfa-family-tools.js";
 import { pickTools } from "./pick-tools.js";
+import { expPaintedAreaTools } from "./exp-painted-area-tools.js";
+import { expRevisionPdfTools } from "./exp-revision-pdf-tools.js";
+import { expConcreteCalloutCadTools } from "./exp-concrete-callout-cad-tools.js";
 
 /**
  * 診斷與環境層工具：擷取畫面、填充樣式查詢、視圖範圍、連結顯示設定、文件操作、相機位置、材質圖形。
@@ -117,6 +120,9 @@ for (const profileName of Object.keys(PROFILE_MODULES)) {
  * 新增時只加在這裡，不要同時放進 PROFILE_MODULES（兩邊都有會被 assertNoOverlap 擋下）。
  */
 const EXPERIMENTAL_MODULES: Tool[][] = [
+    expPaintedAreaTools,
+    expRevisionPdfTools,
+    expConcreteCalloutCadTools,
 ];
 
 export const EXPERIMENTAL_ENV = "REVIT_MCP_EXPERIMENTAL";

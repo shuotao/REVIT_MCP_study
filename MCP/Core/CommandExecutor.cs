@@ -177,6 +177,38 @@ namespace RevitMCP.Core
                     case "get_all_levels":
                         result = GetAllLevels();
                         break;
+
+                    // ── 收編自 fork 的實驗性工具（需 REVIT_MCP_EXPERIMENTAL=1）──
+                    case "get_painted_areas":
+                        result = GetPaintedAreas(parameters);
+                        break;
+                    case "export_sheets_pdf":
+                        result = ExportSheetsPdf(parameters);
+                        break;
+                    case "list_revisions":
+                        result = ListRevisions();
+                        break;
+                    case "create_revision_clouds":
+                        result = CreateRevisionClouds(parameters);
+                        break;
+                    case "annotate_revision_clouds":
+                        result = AnnotateRevisionClouds(parameters);
+                        break;
+                    case "write_revision_notes":
+                        result = WriteRevisionNotes(parameters);
+                        break;
+                    case "calculate_concrete_quantity":
+                        result = CalculateConcreteQuantity(parameters);
+                        break;
+                    case "create_callout_view":
+                        result = CreateCalloutView(parameters);
+                        break;
+                    case "preview_comments_from_cad":
+                        result = CadAnnotationExecutor.PreviewCommentsFromCad(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+                    case "backfill_comments_from_cad":
+                        result = CadAnnotationExecutor.BackfillCommentsFromCad(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
                     
                     case "get_element_info":
                         result = GetElementInfo(parameters);
