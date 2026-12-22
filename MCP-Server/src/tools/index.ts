@@ -194,7 +194,25 @@ export function experimentalToolNames(): Set<string> {
 
 /** 實驗性工具在未啟用時一律拒絕執行（不只是不列出）。 */
 export function isExperimentalToolBlocked(name: string): boolean {
-    return !isExperimentalEnabled() && experimentalToolNames().has(name);
+    // 不分大小寫比對：Revit 端 CommandExecutor 以 CommandName.ToLower() 分派，
+    // 若這裡區分大小寫，"EXPORT_SHEETS_PDF" 就能繞過閘門（2026-12-22 顧問審查發現）。
+    if (isExperimentalEnabled()) return false;
+    const lower = (name ?? "").toLowerCase();
+    for (const n of experimentalToolNames()) if (n.toLowerCase() === lower) return true;
+    return false;
+}
+
+let callableNames: Set<string> | null = null;
+
+/**
+ * 只有「本行程 tools/list 實際列出的名稱」可以被呼叫，而且必須完全相符（含大小寫）。
+ * 這是允許清單，不是封鎖清單：同時擋下大小寫變形、MCP_PROFILE 以外的工具，
+ * 以及只存在於 C# switch、沒有對應 MCP 工具的內部命令名稱。
+ * 環境變數在行程期間不變，所以清單只算一次。
+ */
+export function isToolCallable(name: string): boolean {
+    if (!callableNames) callableNames = new Set(registerRevitTools().map((t) => t.name));
+    return callableNames.has(name);
 }
 
 function finalize(tools: Tool[]): Tool[] {

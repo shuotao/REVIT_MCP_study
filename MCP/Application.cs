@@ -160,9 +160,19 @@ namespace RevitMCP
                     "透過 OpenAI 相容端點直接呼叫本專案的 MCP 工具（隨需載入），不需要另外安裝 AI 客戶端。"));
 
                 // 實驗性面板：有實驗性按鈕時才建立，可見性跟著設定走（McpSettingsWindow 儲存時即時切換）。
-                ExperimentalPanel = ExperimentalRibbon.Create(application);
-                if (ExperimentalPanel != null)
-                    ExperimentalPanel.Visible = ConfigManager.Instance.Settings.EnableExperimentalFeatures;
+                // 獨立 try/catch：實驗性面板失敗只少一個面板，不能讓後面的 ExternalEventManager／停靠面板註冊被跳過
+                // （否則沒有開實驗性功能的使用者也會整個外掛不能用）。
+                try
+                {
+                    ExperimentalPanel = ExperimentalRibbon.Create(application);
+                    if (ExperimentalPanel != null)
+                        ExperimentalPanel.Visible = ConfigManager.Instance.Settings.EnableExperimentalFeatures;
+                }
+                catch (Exception exExp)
+                {
+                    ExperimentalPanel = null;
+                    Logger.Error("建立「MCP 實驗性」面板失敗（不影響其他功能）", exExp);
+                }
 
                 // 初始化 ExternalEventManager (必須在 UI 執行緒建立)
                 _ = ExternalEventManager.Instance;
@@ -223,7 +233,7 @@ namespace RevitMCP
                 {
                     // 先釋放 Socket，再嘗試 flush OpenTelemetry，避免端點失聯時延遲關閉。
                     EmergencyStopSocket();
-                    RevitMcpTelemetry.Shutdown();
+                    try { RevitMcpTelemetry.Shutdown(); } catch { /* 行程結束中：遙測 flush 失敗不能拋出 */ }
                 };
 
                 Logger.Info("RevitMCP Plugin 已成功載入");

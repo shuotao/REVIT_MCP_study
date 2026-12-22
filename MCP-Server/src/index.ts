@@ -16,7 +16,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { RevitSocketClient } from "./socket.js";
 import { registerRevitTools, executeRevitTool } from "./tools/revit-tools.js";
-import { isExperimentalToolBlocked, EXPERIMENTAL_ENV } from "./tools/index.js";
+import { isExperimentalToolBlocked, isToolCallable, EXPERIMENTAL_ENV } from "./tools/index.js";
 import { listAppResources, readAppResource } from "./apps/register-apps.js";
 
 // MCP Server Instance
@@ -78,6 +78,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         `工具 ${request.params.name} 是實驗性工具（未經 Revit 實機驗證），預設停用。` +
           `要使用請在 MCP client 設定 env "${EXPERIMENTAL_ENV}": "1" 後重啟。`
       );
+    }
+    // 允許清單：只接受 tools/list 列出的名稱（完全相符）。見 tools/index.ts isToolCallable。
+    if (!isToolCallable(request.params.name)) {
+      throw new Error(`Unknown tool: ${request.params.name}（不在本伺服器目前的工具清單中，名稱需完全相符）`);
     }
 
     // Check Revit Connection

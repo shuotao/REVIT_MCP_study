@@ -40,6 +40,13 @@ try {
   assert.equal(m.isExperimentalToolBlocked(FAKE), true, "experimental tool must be blocked by default");
   assert.equal(m.isExperimentalToolBlocked("get_active_view"), false, "stable tools are never blocked");
   assert.equal(m.isExperimentalToolBlocked("no_such_tool"), false, "unknown names are not 'experimental-blocked'");
+  // case variants must not slip past the gate (Revit dispatches CommandName.ToLower())
+  assert.equal(m.isExperimentalToolBlocked(FAKE.toUpperCase()), true, "upper-case experimental name must still be blocked");
+  // allowlist: only exact names from the active tools/list are callable (computed once, default env here)
+  assert.equal(m.isToolCallable("get_active_view"), true, "listed stable tool is callable");
+  assert.equal(m.isToolCallable("GET_ACTIVE_VIEW"), false, "case variant of a listed tool is not callable");
+  assert.equal(m.isToolCallable(FAKE), false, "unlisted experimental tool is not callable");
+  assert.equal(m.isToolCallable("no_such_tool"), false, "unknown name is not callable");
 
   // --- full universe: always includes it, marked and prefixed ---
   const probe = all.find((t) => t.name === FAKE);
@@ -47,6 +54,7 @@ try {
   assert.equal(probe._meta?.[FLAG], true, "experimental tool must carry _meta flag");
   assert.ok(probe.description.startsWith(m.EXPERIMENTAL_DESCRIPTION_PREFIX), "description must start with the fixed prefix");
   assert.ok(probe.description.endsWith("probe tool"), "original description must be preserved after the prefix");
+  assert.ok(probe.title.startsWith("[實驗性] "), "experimental title is prefixed, derived from the original description");
   assert.ok(m.experimentalToolNames().has(FAKE));
   assert.equal(all.length, stable.length + m.experimentalToolNames().size, "all = stable + experimental, disjoint");
   assert.equal(probe.annotations?.readOnlyHint !== undefined, true, "annotations still injected for experimental tools");
