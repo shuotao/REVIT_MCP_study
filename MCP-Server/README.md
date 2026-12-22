@@ -51,7 +51,7 @@ Optional env: `REVIT_MCP_PORT` (default `8964`, must match the add-in), `MCP_PRO
 ## Requirements
 
 - Node.js 18+
-- Autodesk Revit 2022–2026 with the Revit MCP add-in installed and its service enabled
+- Autodesk Revit 2022–2027 with the Revit MCP add-in installed and its service enabled
 
 ## Links
 

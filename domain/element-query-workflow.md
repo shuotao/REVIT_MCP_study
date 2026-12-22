@@ -2,8 +2,8 @@
 name: element-query-workflow
 description: "元素查詢參數的完整工作流程，涵蓋實例 (Instance) 與類型 (Type) 參數的區分及常見混淆場景。當使用者提到查詢、篩選、element query、filter、參數查詢、類型標記、Mark、Type Mark 時觸發。"
 metadata:
-  version: "1.0"
-  updated: "2026-03-10"
+  version: "1.1"
+  updated: "2026-12-22"
   created: "2026-03-10"
   contributors:
     - "Admin"
@@ -16,7 +16,7 @@ metadata:
 
 # 元素查詢參數工作流程 (Element Query Workflow)
 
-本文件定義在 Revit 模型中正確查詢元素屬性的標準作業流程，涵蓋實例與類型參數的區分、常見混淆場景的澄清，適用所有 Revit 版本（2022~2026）。
+本文件定義在 Revit 模型中正確查詢元素屬性的標準作業流程，涵蓋實例與類型參數的區分、常見混淆場景的澄清，適用所有 Revit 版本（2022~2027）。
 
 ---
 
@@ -109,5 +109,5 @@ Revit 元素的屬性資料分為兩個**截然不同的查詢層級**：
 | 房間 | Rooms | 名稱, 號碼, 面積 |
 
 > [!NOTE]
-> **跨版本注意**：所有 Revit 版本（2022~2026）的查詢流程相同。
+> **跨版本注意**：所有 Revit 版本（2022~2027）的查詢流程相同。
 > 唯一差異為 Revit 2025+ 使用 `ElementId=long`（透過 `RevitCompatibility.cs` 處理），不影響查詢工作流程。

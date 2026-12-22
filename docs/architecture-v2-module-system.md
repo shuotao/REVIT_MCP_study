@@ -127,7 +127,7 @@ Phase 3（觀察 MCP 協議演進）：
 4. 建立 C# 實作：`MCP/Core/Commands/CommandExecutor.{Module}.cs`
 5. 在 `CommandExecutor.cs` 的 switch 加入 case
 6. 在 `tools/index.ts` 的 profile 對照表加入模組
-7. 使用 `IdType` / `GetIdValue()` 確保跨版本相容（Revit 2022-2026）
+7. 使用 `IdType` / `GetIdValue()` 確保跨版本相容（Revit 2022-2027）
 
 ### 不要修改的檔案
 

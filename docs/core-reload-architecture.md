@@ -1,6 +1,6 @@
 # Core-Reload 架構說明
 
-> **適用版本**：Revit 2020–2026（R20–R26）  
+> **適用版本**：Revit 2020–2027（R20–R27）  
 > **目標讀者**：後續接手開發、貢獻 PR 或需要調整 BIM 命令邏輯的開發者  
 > **最後更新**：2026-07-02（opt-in 分支已更名為 `feature/core-reload-optin`；該分支的 SocketService 已改用 TcpListener，見下方註記與 `docs/core-reload-optin-README.md`）
 
@@ -72,7 +72,7 @@ flowchart TD
     H --> I["CoreRuntimeManager.ReloadCore()"]
     I --> I1["1. UnloadCore()\n   StopService() / Shutdown()"]
     I1 --> I2{執行時期}
-    I2 -- ".NET 8+\nRevit 2025–2026" --> J1["_loadContext.Unload()\nGC.Collect()"]
+    I2 -- ".NET 8+\nRevit 2025–2027" --> J1["_loadContext.Unload()\nGC.Collect()"]
     I2 -- ".NET Framework 4.7/4.8\nRevit 2020–2024" --> J2["AppDomain.AssemblyResolve 反掛\n（無法真正卸載，見邊界說明）"]
     J1 --> K["2. 刪除舊 Shadow 目錄"]
     J2 --> K
@@ -101,6 +101,7 @@ flowchart TD
 | 2024 | Release.R24 | .NET Framework 4.8 | `int` |
 | 2025 | Release.R25 | .NET 8 | `long` |
 | 2026 | Release.R26 | .NET 8 | `long` |
+| 2027 | Release.R27 | .NET 10 | `long` |
 
 > **環境需求（R20/R21）**：需安裝 **.NET Framework 4.7.2 Developer Pack**（winget ID: `Microsoft.DotNet.Framework.DeveloperPack_4`）。MSBuild 可以用 v4.7.2 自動滿足 `v4.7` 的目標需求，R20 已驗證可正常建置（0 errors，2026-04-24）。
 
@@ -108,7 +109,7 @@ flowchart TD
 
 | 版本 | 卸載機制 | 說明 |
 |------|---------|------|
-| 2025–2026 (.NET 8) | `AssemblyLoadContext.Unload()` + GC | 完整卸載，記憶體釋放 |
+| 2025–2027 (.NET 8 / .NET 10) | `AssemblyLoadContext.Unload()` + GC | 完整卸載，記憶體釋放 |
 | 2020–2024 (.NET FX) | `Assembly.Load(byte[])` 記憶體載入 | 舊 Assembly 留在 AppDomain 不被卸載，但**不影響命令路由**（新實例已取代舊實例），每次重載會累積微量記憶體 |
 
 ### 4.3 .NET Framework Shadow-Copy 的實際限制

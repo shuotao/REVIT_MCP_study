@@ -127,9 +127,9 @@ try {
             Write-Check ".NET 10+ SDK" "WARN" "Revit 2027 建構需要 .NET 10 SDK"
         }
         if ($hasNet8) {
-            Write-Check ".NET 8+ SDK" "PASS" "Revit 2025-2026 可用"
+            Write-Check ".NET 8+ SDK" "PASS" "Revit 2025-2026 需 .NET 8；Revit 2027 需 .NET 10"
         } else {
-            Write-Check ".NET 8+ SDK" "WARN" "未安裝（僅影響 Revit 2025-2026 建構）"
+            Write-Check ".NET 8+ SDK" "WARN" "未安裝（僅影響 Revit 2025-2026 建構；Revit 2027 需 .NET 10 SDK）"
         }
     }
 } catch {

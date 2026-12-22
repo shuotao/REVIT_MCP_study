@@ -367,10 +367,10 @@ else {
             if ($hasNet10) { Write-OK ".NET 10+ SDK 可用（Revit 2027）" }
             else { Write-Info "Revit 2027 建構需要 .NET 10 SDK：https://dotnet.microsoft.com/download/dotnet/10.0" }
             if ($hasNet8) {
-                Write-OK ".NET 8+ SDK 可用（Revit 2025-2026）"
+                Write-OK ".NET 8+ SDK 可用（Revit 2025-2026；Revit 2027 需 .NET 10）"
             }
             else {
-                Write-Info ".NET 8 SDK 未安裝（僅影響 Revit 2025/2026）"
+                Write-Info ".NET 8 SDK 未安裝（僅影響 Revit 2025/2026；Revit 2027 需 .NET 10）"
             }
             Add-Result ".NET SDK" "OK" $(if ($hasNet8) { ".NET 8 available" } else { "No .NET 8" })
         }
