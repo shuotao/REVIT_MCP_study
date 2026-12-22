@@ -17,6 +17,7 @@ using Newtonsoft.Json.Linq;
 using RevitMCP.Agent;
 using RevitMCP.Configuration;
 using RevitMCP.Core;
+using RevitMCP.Telemetry;
 
 using WpfColor = System.Windows.Media.Color;
 using WpfEllipse = System.Windows.Shapes.Ellipse;
@@ -664,6 +665,11 @@ namespace RevitMCP.UI
             {
                 _settings = dlg.ResultSettings;
                 AgentSettingsStore.Save(_settings);
+                try
+                {
+                    RevitMcpTelemetry.ApplySettings(_settings.Telemetry?.ToOptions());
+                }
+                catch { }
                 _knowledgeManager.LoadFromProjectRoot(AgentSettingsStore.ResolveProjectRoot(_settings));
                 _toolManager.SetMaxLoadedTools(_settings.MaxLoadedTools);
                 RefreshQuickCombos();

@@ -6,8 +6,10 @@ using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
 using System.Reflection;
 using System.Windows.Media.Imaging;
+using RevitMCP.Agent;
 using RevitMCP.Core;
 using RevitMCP.Configuration;
+using RevitMCP.Telemetry;
 using RevitMCP.UI;
 
 namespace RevitMCP
@@ -80,6 +82,12 @@ namespace RevitMCP
                 
                 // 記錄啟動
                 Logger.Info("RevitMCP Plugin 正在啟動...");
+
+                // OpenTelemetry（讀取 AI 助手設定中的加密設定；未啟用時為 no-op）
+                var agentSettings = AgentSettingsStore.Load();
+                RevitMcpTelemetry.Initialize(
+                    application.ControlledApplication.VersionNumber,
+                    agentSettings?.Telemetry?.ToOptions());
 
                 // 建立功能區面板
                 RibbonPanel panel = application.CreateRibbonPanel("MCP Tools");
@@ -205,7 +213,12 @@ namespace RevitMCP
                 // 註冊 Process 退出事件 — Revit crash 時 OnShutdown 不會被呼叫，
                 // 但 ProcessExit 仍有機會觸發，確保 HttpListener 被釋放，
                 // 避免 HTTP.sys 孤兒 Request Queue 佔住 port。
-                AppDomain.CurrentDomain.ProcessExit += (s, e) => EmergencyStopSocket();
+                AppDomain.CurrentDomain.ProcessExit += (s, e) =>
+                {
+                    // 先釋放 Socket，再嘗試 flush OpenTelemetry，避免端點失聯時延遲關閉。
+                    EmergencyStopSocket();
+                    RevitMcpTelemetry.Shutdown();
+                };
 
                 Logger.Info("RevitMCP Plugin 已成功載入");
 
@@ -272,6 +285,16 @@ namespace RevitMCP
                 }
 
                 EmergencyStopSocket();
+
+                try
+                {
+                    RevitMcpTelemetry.Shutdown();
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error($"OnShutdown 關閉 OpenTelemetry 失敗: {ex.Message}");
+                }
+
                 return Result.Succeeded;
             }
             catch

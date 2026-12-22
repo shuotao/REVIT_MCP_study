@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
 using RevitMCP.Agent;
+using RevitMCP.Telemetry;
 
 using WpfGrid = System.Windows.Controls.Grid;
 using WpfVisibility = System.Windows.Visibility;
@@ -39,6 +40,15 @@ namespace RevitMCP.UI
 
         private readonly TextBlock _mcpStatusText;
 
+        // 區塊 3：OpenTelemetry 追蹤
+        private readonly CheckBox _otelEnabledBox;
+        private readonly TextBox _otelEndpointBox;
+        private readonly PasswordBox _otelTokenBox;
+        private readonly TextBox _otelServiceNameBox;
+        private readonly TextBox _otelHeaderNameBox;
+        private readonly Button _otelTestBtn;
+        private readonly TextBlock _otelStatusText;
+
         // 進階設定（預設收合）
         private readonly TextBox _tempBox;
         private readonly TextBox _maxTokensBox;
@@ -58,9 +68,9 @@ namespace RevitMCP.UI
 
             Title = "Revit MCP AI 助手設定";
             Width = 520;
-            Height = 560;
+            Height = 640;
             MinWidth = 460;
-            MinHeight = 480;
+            MinHeight = 520;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = CameraManagerTheme.Background;
             FontFamily = CameraManagerTheme.UiFont;
@@ -254,6 +264,85 @@ namespace RevitMCP.UI
 
             body.Children.Add(CameraManagerTheme.CardWrap(controlStack));
 
+            // ── 區塊 3：OpenTelemetry 追蹤（選填） ──
+            var telemetryStack = new StackPanel();
+            telemetryStack.Children.Add(CameraManagerTheme.SectionTitle("3. OpenTelemetry 追蹤（選填）"));
+
+            _otelEnabledBox = new CheckBox
+            {
+                Content = "啟用 OpenTelemetry 追蹤（OTLP/HTTP protobuf）",
+                IsChecked = _working.Telemetry.Enabled,
+                Foreground = CameraManagerTheme.Text,
+                Margin = new Thickness(0, 4, 0, 8)
+            };
+            telemetryStack.Children.Add(_otelEnabledBox);
+
+            _otelEndpointBox = MakeTextBox();
+            _otelEndpointBox.Text = _working.Telemetry.Endpoint;
+            telemetryStack.Children.Add(MakeField(
+                "OTLP/HTTP 端點（例：http://localhost:4318 或 https://otel.example.com:4318；自動接上 /v1/traces）",
+                _otelEndpointBox));
+
+            _otelTokenBox = new PasswordBox
+            {
+                Height = 28,
+                Padding = new Thickness(6, 4, 6, 4),
+                Background = CameraManagerTheme.Surface,
+                BorderBrush = CameraManagerTheme.BorderBrush
+            };
+            _otelTokenBox.Password = _working.Telemetry.Token;
+            telemetryStack.Children.Add(MakeField(
+                "權杖 Token（DPAPI 加密存檔；Authorization 會自動加上 Bearer）",
+                _otelTokenBox));
+
+            // 測試 OTLP 連線按鈕列
+            var otelTestRow = new DockPanel { Margin = new Thickness(0, 2, 0, 8) };
+            _otelTestBtn = MakeButton("測試連線", true);
+            _otelTestBtn.Click += OnTestOtelConnectionClick;
+            DockPanel.SetDock(_otelTestBtn, Dock.Left);
+            otelTestRow.Children.Add(_otelTestBtn);
+
+            _otelStatusText = new TextBlock
+            {
+                Text = "填完端點與權杖後點此測試",
+                FontSize = CameraManagerTheme.SecondaryFontSize,
+                Foreground = CameraManagerTheme.SecondaryText,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(10, 0, 0, 0)
+            };
+            otelTestRow.Children.Add(_otelStatusText);
+            telemetryStack.Children.Add(otelTestRow);
+
+            var telGrid = new WpfGrid();
+            telGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            telGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            telGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            _otelServiceNameBox = MakeTextBox();
+            _otelServiceNameBox.Text = _working.Telemetry.ServiceName ?? "revit-mcp-addin";
+            _otelHeaderNameBox = MakeTextBox();
+            _otelHeaderNameBox.Text = _working.Telemetry.HeaderName ?? "Authorization";
+
+            var serviceField = MakeField("Service Name", _otelServiceNameBox);
+            var headerField = MakeField("權杖 Header 名稱", _otelHeaderNameBox);
+            WpfGrid.SetColumn(serviceField, 0);
+            WpfGrid.SetColumn(headerField, 2);
+            telGrid.Children.Add(serviceField);
+            telGrid.Children.Add(headerField);
+            telemetryStack.Children.Add(telGrid);
+
+            telemetryStack.Children.Add(new TextBlock
+            {
+                Text = "端點與權杖以 Windows DPAPI 加密儲存；儲存後立即套用（不需重啟 Revit）。追蹤只送出模型名稱、耗時、token 數與狀態，不送出 API Key、prompt、回覆內容或工具參數。",
+                FontSize = CameraManagerTheme.SecondaryFontSize,
+                Foreground = CameraManagerTheme.SecondaryText,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+
+            body.Children.Add(CameraManagerTheme.CardWrap(telemetryStack));
+
             Content = root;
 
             RefreshMcpStatusLabel();
@@ -334,6 +423,50 @@ namespace RevitMCP.UI
             finally
             {
                 _testFetchBtn.IsEnabled = true;
+            }
+        }
+
+        private async void OnTestOtelConnectionClick(object sender, RoutedEventArgs e)
+        {
+            string endpoint = _otelEndpointBox.Text?.Trim() ?? "";
+            if (string.IsNullOrWhiteSpace(endpoint))
+            {
+                _otelStatusText.Text = "請先填入 OTLP/HTTP 端點";
+                _otelStatusText.Foreground = CameraManagerTheme.Error;
+                return;
+            }
+
+            var options = new RevitMcpTelemetryOptions
+            {
+                Enabled = true,
+                Endpoint = endpoint,
+                ServiceName = string.IsNullOrWhiteSpace(_otelServiceNameBox.Text)
+                    ? "revit-mcp-addin"
+                    : _otelServiceNameBox.Text.Trim(),
+                HeaderName = string.IsNullOrWhiteSpace(_otelHeaderNameBox.Text)
+                    ? "Authorization"
+                    : _otelHeaderNameBox.Text.Trim(),
+                Token = _otelTokenBox.Password ?? ""
+            };
+
+            _otelTestBtn.IsEnabled = false;
+            _otelStatusText.Text = "正在測試 OTLP 連線…";
+            _otelStatusText.Foreground = CameraManagerTheme.SecondaryText;
+
+            try
+            {
+                RevitMcpTelemetryTestResult result = await RevitMcpTelemetry.TestConnectionAsync(options);
+                _otelStatusText.Text = result.Success ? $"✓ {result.Message}" : $"✖ {result.Message}";
+                _otelStatusText.Foreground = result.Success ? CameraManagerTheme.Ok : CameraManagerTheme.Error;
+            }
+            catch (Exception ex)
+            {
+                _otelStatusText.Text = $"✖ 測試失敗：{ex.Message}";
+                _otelStatusText.Foreground = CameraManagerTheme.Error;
+            }
+            finally
+            {
+                _otelTestBtn.IsEnabled = true;
             }
         }
 
@@ -457,6 +590,11 @@ namespace RevitMCP.UI
             _maxTokensBox.Text = profile.MaxTokens.ToString(CultureInfo.InvariantCulture);
             _probeStatusText.Text = "填完端點與 Key 後點此抓取可用模型";
             _probeStatusText.Foreground = CameraManagerTheme.SecondaryText;
+            if (_otelStatusText != null)
+            {
+                _otelStatusText.Text = "填完端點與權杖後點此測試";
+                _otelStatusText.Foreground = CameraManagerTheme.SecondaryText;
+            }
             UpdateSelectedModelContextDisplay();
         }
 
@@ -546,6 +684,33 @@ namespace RevitMCP.UI
             if (int.TryParse(_maxLoadedToolsBox.Text, out int maxTools))
                 _working.MaxLoadedTools = Math.Max(3, Math.Min(60, maxTools));
 
+            var telemetry = _working.Telemetry ?? new AgentTelemetrySettings();
+            telemetry.Enabled = _otelEnabledBox.IsChecked == true;
+            telemetry.Endpoint = _otelEndpointBox.Text?.Trim() ?? "";
+            telemetry.Token = _otelTokenBox.Password ?? "";
+            telemetry.ServiceName = string.IsNullOrWhiteSpace(_otelServiceNameBox.Text)
+                ? "revit-mcp-addin"
+                : _otelServiceNameBox.Text.Trim();
+            telemetry.HeaderName = string.IsNullOrWhiteSpace(_otelHeaderNameBox.Text)
+                ? "Authorization"
+                : _otelHeaderNameBox.Text.Trim();
+
+            if (telemetry.Enabled)
+            {
+                if (string.IsNullOrWhiteSpace(telemetry.Endpoint) ||
+                    !Uri.TryCreate(telemetry.Endpoint, UriKind.Absolute, out Uri? endpointUri) ||
+                    (endpointUri.Scheme != Uri.UriSchemeHttp && endpointUri.Scheme != Uri.UriSchemeHttps))
+                {
+                    MessageBox.Show(
+                        "啟用 OpenTelemetry 時，請填入有效的 http/https OTLP/HTTP 端點（例：http://localhost:4318）。",
+                        "提示",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+            }
+            _working.Telemetry = telemetry;
+
             ResultSettings = _working;
             DialogResult = true;
             Close();
@@ -585,6 +750,14 @@ namespace RevitMCP.UI
                 McpServerPath = src?.McpServerPath ?? "",
                 YoloMode = src?.YoloMode ?? false,
                 MaxLoadedTools = src?.MaxLoadedTools ?? 20,
+                Telemetry = new AgentTelemetrySettings
+                {
+                    Enabled = src?.Telemetry?.Enabled ?? false,
+                    EncryptedEndpoint = src?.Telemetry?.EncryptedEndpoint ?? "",
+                    EncryptedToken = src?.Telemetry?.EncryptedToken ?? "",
+                    ServiceName = src?.Telemetry?.ServiceName ?? "revit-mcp-addin",
+                    HeaderName = src?.Telemetry?.HeaderName ?? "Authorization"
+                },
                 Profiles = new List<AgentProviderProfile>()
             };
             if (src?.Profiles != null)
