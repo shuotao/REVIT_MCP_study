@@ -37,6 +37,11 @@ namespace RevitMCP.Commands
                     // StartAsync 是背景啟動，這裡還不知道成功與否（舊版在這裡就說「已啟動」，
                     // 埠號被占用時其實沒有啟動）。改由 Idling 在期限內讀回 IsRunning：
                     // 成功只換圖示，期限到仍未啟動才跳錯誤說明（Application.NotifyStartRequested）。
+                    if (Application.IsStartPending)
+                    {
+                        Logger.Info("MCP 服務正在啟動中，忽略重複點擊");
+                        return Result.Succeeded;
+                    }
                     Logger.Info("使用者手動啟動 MCP 服務");
                     Application.StartMCPService(commandData.Application);
                     Application.NotifyStartRequested();

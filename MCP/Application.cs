@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Events;
@@ -740,12 +740,14 @@ namespace RevitMCP
         }
 
         /// <summary>
-        /// 使用者按下「啟動」後到確認啟動成功之間的期限（UTC）。null = 沒有在等。
-        /// StartAsync 在背景綁定埠號，按鈕命令本身不知道成敗；期限到時仍未 IsRunning 才算失敗。
-        /// 用時間而不是 Idling 次數判斷：Idling 可能在幾毫秒內連發，次數到了不代表綁定已經結束。
+        /// 使用者按下「啟動」後持續讀回 IsRunning 的期限（UTC）。null = 沒有在等。
+        /// StartAsync 在背景綁定埠號（必要時先釋放 HTTP.sys 佔用，可能要好幾秒），按鈕命令本身不知道成敗；
+        /// 期限內每次 Idling 都讀回並套用狀態（ApplyToggleButtonState 會略過沒變的情況），
+        /// 所以不論啟動花多久，圖示都會在確認的那一刻翻成 ON。
+        /// 失敗的對話框由 SocketService.StartAsync 自己顯示（埠號衝突／例外），這裡不再重複跳一次。
         /// </summary>
         private static DateTime? _startConfirmDeadlineUtc;
-        private static readonly TimeSpan StartConfirmTimeout = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan StartConfirmTimeout = TimeSpan.FromSeconds(30);
 
         /// <summary>ToggleServiceCommand 呼叫 StartMCPService 之後呼叫，開始等待啟動結果。</summary>
         public static void NotifyStartRequested()
@@ -753,33 +755,31 @@ namespace RevitMCP
             _startConfirmDeadlineUtc = DateTime.UtcNow + StartConfirmTimeout;
         }
 
+        /// <summary>已按下啟動、但服務還沒開始監聽：此時再按一次開關要忽略，否則會蓋掉進行中的 SocketService。</summary>
+        public static bool IsStartPending =>
+            _startConfirmDeadlineUtc.HasValue && !(_socketService != null && _socketService.IsRunning);
+
         private static void OnToggleIconIdling(object sender, Autodesk.Revit.UI.Events.IdlingEventArgs e)
         {
             bool running = _socketService != null && _socketService.IsRunning;
 
             if (_startConfirmDeadlineUtc.HasValue)
             {
+                ApplyToggleButtonState(running);
                 if (running)
                 {
                     _startConfirmDeadlineUtc = null;
                 }
                 else if (DateTime.UtcNow >= _startConfirmDeadlineUtc.Value)
                 {
-                    // Idling 在 Revit UI 執行緒上，可以直接顯示對話框。
                     _startConfirmDeadlineUtc = null;
-                    int port = ConfigManager.Instance.Settings.Port;
-                    Logger.Error($"MCP 服務在 {StartConfirmTimeout.TotalSeconds:0} 秒內未能開始監聽（port {port}）");
-                    ApplyToggleButtonState(false);
-                    TaskDialog.Show("MCP 服務未能啟動",
-                        $"MCP 服務沒有開始監聽 port {port}。\n\n" +
-                        "常見原因：埠號已被其他程式或上一次未正常關閉的 Revit 占用。\n" +
-                        "請按「開啟日誌」查看錯誤；若是埠號被占用，可執行 scripts\\release-port.ps1 後再試一次。");
-                    return;
+                    Logger.Error($"MCP 服務在 {StartConfirmTimeout.TotalSeconds:0} 秒內未開始監聽（port {ConfigManager.Instance.Settings.Port}）；詳細原因見上方日誌或 SocketService 的錯誤對話框");
                 }
+                return;
             }
 
-            if (_toggleIconRecheckTicks <= 0 && !_startConfirmDeadlineUtc.HasValue) return;
-            if (_toggleIconRecheckTicks > 0) _toggleIconRecheckTicks--;
+            if (_toggleIconRecheckTicks <= 0) return;
+            _toggleIconRecheckTicks--;
             ApplyToggleButtonState(running);
         }
 

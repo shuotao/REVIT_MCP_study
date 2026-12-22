@@ -63,7 +63,9 @@ namespace RevitMCP.UI
             Button switchBtn = CameraManagerTheme.SecondaryButton("切換／釋放連線");
             switchBtn.Click += (s, e) => OnSwitchConnection();
             Button logBtn = CameraManagerTheme.SecondaryButton("開啟即時日誌");
-            logBtn.Click += (s, e) => LogViewerWindow.ShowWindow();
+            // 本視窗是 ShowDialog（強制回應）：開著它時，已經開啟的日誌視窗會被停用、無法操作。
+            // 所以先關掉設定視窗再開日誌。
+            logBtn.Click += (s, e) => { Close(); LogViewerWindow.ShowWindow(); };
             Button folderBtn = CameraManagerTheme.SecondaryButton("開啟設定資料夾");
             folderBtn.Click += (s, e) => OpenConfigFolder();
             foreach (Button b in new[] { switchBtn, logBtn, folderBtn })
@@ -91,6 +93,11 @@ namespace RevitMCP.UI
                 "實驗性功能是從社群 fork 收編、只經過編譯與離線檢查、尚未在 Revit 實機驗證的介面。" +
                 "建議先在不會存檔的測試模型上使用。AI 端的實驗性 MCP 工具另需在 MCP 客戶端設定 " +
                 "環境變數 REVIT_MCP_EXPERIMENTAL=1，兩者互不影響。"));
+            if (RevitMCP.Application.ExperimentalPanel == null)
+            {
+                exp.Children.Add(CameraManagerTheme.Caption(
+                    "目前這個版本沒有實驗性的功能區按鈕；勾選後只會記住設定，等有新的實驗性按鈕時才會出現。"));
+            }
             root.Children.Add(CameraManagerTheme.CardWrap(exp));
 
             // ── 底部 ──
@@ -174,8 +181,22 @@ namespace RevitMCP.UI
         private void OnSave()
         {
             bool newValue = _experimentalBox.IsChecked == true;
-            ConfigManager.Instance.Settings.EnableExperimentalFeatures = newValue;
-            ConfigManager.Instance.SaveSettings();
+            var settings = ConfigManager.Instance.Settings;
+            bool previous = settings.EnableExperimentalFeatures;
+            settings.EnableExperimentalFeatures = newValue;
+            try
+            {
+                ConfigManager.Instance.SaveSettings();
+            }
+            catch (Exception ex)
+            {
+                // 存檔失敗就把記憶體裡的值還原，避免與 config.json 不一致；視窗保持開啟讓使用者知道沒存成。
+                settings.EnableExperimentalFeatures = previous;
+                Logger.Error($"儲存 MCP 設定失敗: {ex.Message}");
+                MessageBox.Show(this, $"設定沒有儲存成功：{ex.Message}", "Revit MCP 設定",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
 
             // 面板是啟動時預先建立的，這裡直接切換可見性（本視窗由 IExternalCommand 開啟，在 UI 執行緒上）。
             if (newValue != _experimentalAtOpen && RevitMCP.Application.ExperimentalPanel != null)

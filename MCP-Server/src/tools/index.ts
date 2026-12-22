@@ -126,15 +126,22 @@ export const EXPERIMENTAL_ENV = "REVIT_MCP_EXPERIMENTAL";
 /** 每個實驗性工具描述最前面的固定標記（tools-index 與 QA/QC 7-14 以 runtime 描述為準，所以標記也在這裡統一加）。 */
 export const EXPERIMENTAL_DESCRIPTION_PREFIX =
     "【實驗性：未經 Revit 實機驗證，需設定 REVIT_MCP_EXPERIMENTAL=1 才能使用】";
+const EXPERIMENTAL_TITLE_PREFIX = "[實驗性] ";
 
 export function isExperimentalEnabled(): boolean {
     return process.env[EXPERIMENTAL_ENV] === "1";
 }
 
 function markExperimental(tool: Tool): Tool {
+    // 先用原始描述推導標題，再加前綴：否則 deriveTitle 取到的會是前綴本身。
+    const annotated = withAnnotations(tool);
+    const baseTitle = annotated.title ?? tool.name;
+    const title = baseTitle.startsWith(EXPERIMENTAL_TITLE_PREFIX) ? baseTitle : EXPERIMENTAL_TITLE_PREFIX + baseTitle;
     const description = tool.description ?? "";
     return {
-        ...tool,
+        ...annotated,
+        title,
+        annotations: { ...annotated.annotations, title },
         description: description.startsWith(EXPERIMENTAL_DESCRIPTION_PREFIX)
             ? description
             : EXPERIMENTAL_DESCRIPTION_PREFIX + description,
@@ -180,7 +187,9 @@ function assertNoOverlap(): void {
 export function registerRevitTools(): Tool[] {
     assertNoOverlap();
     const profile = process.env.MCP_PROFILE || "full";
-    let modules = PROFILE_MODULES[profile];
+    let modules = Object.prototype.hasOwnProperty.call(PROFILE_MODULES, profile)
+        ? PROFILE_MODULES[profile]
+        : undefined;
 
     if (!modules) {
         console.error(`[Tools] Unknown MCP_PROFILE="${profile}", falling back to "full"`);
