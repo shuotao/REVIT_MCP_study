@@ -20,8 +20,11 @@
     <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitVersion).*" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="ClosedXML" Version="0.102.3" />
-    <PackageReference Include="OpenTelemetry" Version="1.9.0" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.9.0" />
+    <!-- OpenTelemetry only for .NET 8/10 (Revit 2025-2027). Revit 2024 ships DiagnosticSource 4.0.1.0 in its
+         app base with a redirect capped at 4.0.1.0, so OTel's 8.0.0.0 dependency cannot load on net48;
+         see MCP/Telemetry/RevitMcpTelemetry.NetFramework.cs. -->
+    <PackageReference Include="OpenTelemetry" Version="1.9.0" Condition="!$(TargetFramework.StartsWith('net4'))" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.9.0" Condition="!$(TargetFramework.StartsWith('net4'))" />
   </ItemGroup>
 
   <ItemGroup>

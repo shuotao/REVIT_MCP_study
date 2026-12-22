@@ -1,3 +1,8 @@
+#if !NETFRAMEWORK
+// Revit 2025–2027 (.NET 8/10) only. Revit 2022–2024 (.NET Framework 4.8) get the no-op in
+// RevitMcpTelemetry.NetFramework.cs: Revit 2024 ships System.Diagnostics.DiagnosticSource 4.0.1.0 in its
+// app base with a redirect capped at 4.0.1.0, so OpenTelemetry's 8.0.0.0 dependency would end probing with
+// a FileLoadException (no AssemblyResolve fallback exists).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -5,6 +10,7 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,22 +22,6 @@ using RevitMCP.Core;
 
 namespace RevitMCP.Telemetry
 {
-    public sealed class RevitMcpTelemetryOptions
-    {
-        public bool Enabled { get; set; }
-        public string Endpoint { get; set; } = "";
-        public string ServiceName { get; set; } = "revit-mcp-addin";
-        public string HeaderName { get; set; } = "Authorization";
-        public string Token { get; set; } = "";
-    }
-
-    public sealed class RevitMcpTelemetryTestResult
-    {
-        public bool Success { get; set; }
-        public int StatusCode { get; set; }
-        public string Message { get; set; } = "";
-    }
-
     /// <summary>
     /// OpenTelemetry bootstrap for the RevitMCP add-in.
     /// Configuration comes from the AI assistant settings (DPAPI-encrypted).
@@ -48,7 +38,10 @@ namespace RevitMCP.Telemetry
 
         private static readonly object InitLock = new object();
         private static readonly HttpClient ProbeHttpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-        private static TracerProvider? _tracerProvider;
+        // IDisposable, not TracerProvider: a field typed with an OpenTelemetry type would make the CLR load
+        // OpenTelemetry.dll as soon as this class is touched, even with telemetry disabled.
+        private static IDisposable? _tracerProvider;
+        public static bool IsSupported => true;
         private static bool _shutdown;
         private static volatile bool _isEnabled;
         private static string? _revitVersion;
@@ -114,32 +107,9 @@ namespace RevitMCP.Telemetry
 
                 string serviceVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "unknown";
 
-                var resource = ResourceBuilder.CreateDefault()
-                    .AddService(serviceName, serviceVersion: serviceVersion);
-                if (!string.IsNullOrWhiteSpace(_revitVersion))
-                {
-                    resource.AddAttributes(new List<KeyValuePair<string, object>>
-                    {
-                        new KeyValuePair<string, object>("revit.version", _revitVersion!)
-                    });
-                }
-
                 string headers = BuildAuthHeader(options);
 
-                _tracerProvider = Sdk.CreateTracerProviderBuilder()
-                    .SetResourceBuilder(resource)
-                    .AddSource(AgentSourceName)
-                    .AddSource(RevitSourceName)
-                    .SetSampler(new ParentBasedSampler(new AlwaysOnSampler()))
-                    .AddOtlpExporter(exporterOptions =>
-                    {
-                        exporterOptions.Protocol = OtlpExportProtocol.HttpProtobuf;
-                        exporterOptions.Endpoint = exportUri;
-                        exporterOptions.TimeoutMilliseconds = 3000;
-                        if (!string.IsNullOrEmpty(headers))
-                            exporterOptions.Headers = headers;
-                    })
-                    .Build();
+                _tracerProvider = OtelSdkFactory.Create(serviceName, serviceVersion, _revitVersion, exportUri, headers);
 
                 _isEnabled = true;
                 Logger.Info(
@@ -471,4 +441,42 @@ namespace RevitMCP.Telemetry
             _tracerProvider = null;
         }
     }
+
+    /// <summary>
+    /// The only place that touches OpenTelemetry SDK types. NoInlining keeps the JIT from pulling these
+    /// types (and so OpenTelemetry.dll / its transitive dependencies) into the caller, so a load failure
+    /// surfaces inside ConfigureLocked's try/catch and only when telemetry is actually enabled.
+    /// </summary>
+    internal static class OtelSdkFactory
+    {
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static IDisposable Create(string serviceName, string serviceVersion, string? revitVersion, Uri exportUri, string headers)
+        {
+            var resource = ResourceBuilder.CreateDefault()
+                .AddService(serviceName, serviceVersion: serviceVersion);
+            if (!string.IsNullOrWhiteSpace(revitVersion))
+            {
+                resource.AddAttributes(new List<KeyValuePair<string, object>>
+                {
+                    new KeyValuePair<string, object>("revit.version", revitVersion!)
+                });
+            }
+
+            return Sdk.CreateTracerProviderBuilder()
+                .SetResourceBuilder(resource)
+                .AddSource(RevitMcpTelemetry.AgentSourceName)
+                .AddSource(RevitMcpTelemetry.RevitSourceName)
+                .SetSampler(new ParentBasedSampler(new AlwaysOnSampler()))
+                .AddOtlpExporter(exporterOptions =>
+                {
+                    exporterOptions.Protocol = OtlpExportProtocol.HttpProtobuf;
+                    exporterOptions.Endpoint = exportUri;
+                    exporterOptions.TimeoutMilliseconds = 3000;
+                    if (!string.IsNullOrEmpty(headers))
+                        exporterOptions.Headers = headers;
+                })
+                .Build();
+        }
+    }
 }
+#endif

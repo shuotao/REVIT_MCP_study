@@ -341,6 +341,21 @@ namespace RevitMCP.UI
                 Margin = new Thickness(0, 0, 0, 4)
             });
 
+            if (!RevitMcpTelemetry.IsSupported)
+            {
+                // Revit 2022–2024：OpenTelemetry 不隨這三版出貨（相依版本與 Revit 內建的衝突），
+                // 區塊保留但停用，既有設定值照存不丟，升級到 2025 以上即可直接使用。
+                telemetryStack.IsEnabled = false;
+                telemetryStack.Children.Insert(1, new TextBlock
+                {
+                    Text = "此功能需要 Revit 2025 以上版本（Revit 2022–2024 不提供）。",
+                    FontSize = CameraManagerTheme.SecondaryFontSize,
+                    Foreground = CameraManagerTheme.SecondaryText,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 2, 0, 6)
+                });
+            }
+
             body.Children.Add(CameraManagerTheme.CardWrap(telemetryStack));
 
             Content = root;

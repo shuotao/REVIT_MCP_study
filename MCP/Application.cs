@@ -83,11 +83,22 @@ namespace RevitMCP
                 // 記錄啟動
                 Logger.Info("RevitMCP Plugin 正在啟動...");
 
-                // OpenTelemetry（讀取 AI 助手設定中的加密設定；未啟用時為 no-op）
-                var agentSettings = AgentSettingsStore.Load();
-                RevitMcpTelemetry.Initialize(
-                    application.ControlledApplication.VersionNumber,
-                    agentSettings?.Telemetry?.ToOptions());
+                // OpenTelemetry（讀取 AI 助手設定中的加密設定；未啟用時為 no-op）。
+                // 獨立 try/catch：設定檔解密或遙測初始化失敗都不能中斷後面的 ribbon 建立。
+                // Revit 2022–2024 為 no-op（見 Telemetry/RevitMcpTelemetry.NetFramework.cs）。
+                try
+                {
+                    // 未啟用也要呼叫：記下 Revit 版本，之後在 AI 助手設定裡即時開啟時才有 revit.version。
+                    // OpenTelemetry SDK 型別只在 OtelSdkFactory（NoInlining）裡，未啟用時不會載入。
+                    var agentSettings = AgentSettingsStore.Load();
+                    RevitMcpTelemetry.Initialize(
+                        application.ControlledApplication.VersionNumber,
+                        agentSettings?.Telemetry?.ToOptions());
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error("OpenTelemetry 啟動略過（不影響外掛其他功能）", ex);
+                }
 
                 // 建立功能區面板
                 RibbonPanel panel = application.CreateRibbonPanel("MCP Tools");
