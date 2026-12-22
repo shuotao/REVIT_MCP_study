@@ -231,7 +231,9 @@ namespace RevitMCP
                 // 避免 HTTP.sys 孤兒 Request Queue 佔住 port。
                 AppDomain.CurrentDomain.ProcessExit += (s, e) =>
                 {
-                    // 先釋放 Socket，再嘗試 flush OpenTelemetry，避免端點失聯時延遲關閉。
+                    // 先停掉診斷 handler（其他執行緒此時可能已被終止，不能再取任何鎖），
+                    // 再釋放 Socket，最後嘗試 flush OpenTelemetry，避免端點失聯時延遲關閉。
+                    CameraManagerDiagnostics.Uninstall();
                     EmergencyStopSocket();
                     try { RevitMcpTelemetry.Shutdown(); } catch { /* 行程結束中：遙測 flush 失敗不能拋出 */ }
                 };
@@ -254,6 +256,8 @@ namespace RevitMCP
 
         public Result OnShutdown(UIControlledApplication application)
         {
+            // 最先做：之後的關閉流程與 ExitProcess 期間不再寫崩潰診斷（見 CameraManagerDiagnostics.Uninstall，issue #194）。
+            CameraManagerDiagnostics.Uninstall();
             try
             {
                 // 4.4 雙向連動：關掉外掛前一定要解除訂閱，否則 Revit 內部仍持有這個委派的參照，
