@@ -33,11 +33,12 @@ namespace RevitMCP.UI
         /// <summary>
         /// 建立一顆按鈕的資料。internalName 原樣使用（既有按鈕必須維持舊名稱）。
         /// iconFile 為 MCP/Resources 下的 32px PNG（必須以 WPF Resource 編入 csproj）。
+        /// smallIconFile 為選用的 16px 專用圖（同樣在 MCP/Resources 下）。
         /// helpPage 為 BIM HUB 下的相對路徑（例如 "reference/deployment-guide.html"），null 則不設 F1 說明。
         /// </summary>
         public static PushButtonData Button(
             string internalName, string label, string commandClass, string iconFile,
-            string toolTip, string longDescription = null, string helpPage = null)
+            string toolTip, string longDescription = null, string helpPage = null, string smallIconFile = null)
         {
             var data = new PushButtonData(internalName, label, AssemblyPath, commandClass)
             {
@@ -48,7 +49,8 @@ namespace RevitMCP.UI
             if (!string.IsNullOrEmpty(iconFile))
             {
                 ImageSource large = TryLoadIcon(iconFile, 0);
-                ImageSource small = TryLoadIcon(iconFile, 16);
+                // 有專門畫的 16px 圖就用它（細節比縮小的 32px 清楚），否則把 32px 解碼成 16px。
+                ImageSource small = !string.IsNullOrEmpty(smallIconFile) ? TryLoadIcon(smallIconFile, 0) : TryLoadIcon(iconFile, 16);
                 if (large != null) data.LargeImage = large;
                 if (small != null) data.Image = small;
             }

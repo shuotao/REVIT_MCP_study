@@ -54,6 +54,8 @@
     <Resource Include="Resources\icon-32-switch.png" />
     <Resource Include="Resources\icon-32-camera.png" />
     <Resource Include="Resources\icon-32-agent.png" />
+    <!-- 實驗性「整地圖說」按鈕圖示（UI/ExperimentalRibbon.cs；收編自 7alexhuang-ux fork）：每顆各有 16/32px -->
+    <Resource Include="Resources\icons\*.png" />
   </ItemGroup>
 
 </Project>
