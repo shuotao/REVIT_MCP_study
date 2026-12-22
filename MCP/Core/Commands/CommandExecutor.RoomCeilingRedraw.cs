@@ -117,18 +117,20 @@ namespace RevitMCP.Core
             public double Boundary, Vertical, Position, RotationRad;
         }
 
-        private static readonly HashSet<int> RrExcludedBip = new HashSet<int>(new[]
+        // 以 int 常數集合初始設定（每個 (int)BuiltInParameter.X 在編譯期就是常數），不在靜態建構子裡建立 BuiltInParameter[]：
+        // 列舉陣列常值會編成 RuntimeHelpers.InitializeArray 資料區塊，執行期 RevitAPI 的列舉定義對不上時，
+        // CommandExecutor 的靜態建構子整個失敗、所有命令都無法使用（2026-12-22 以離線測試 TextReplace/OpeningMarks 發現）。
+        private static readonly HashSet<int> RrExcludedBip = new HashSet<int>
         {
-            BuiltInParameter.ELEM_FAMILY_AND_TYPE_PARAM, BuiltInParameter.ELEM_FAMILY_PARAM, BuiltInParameter.ELEM_TYPE_PARAM,
-            BuiltInParameter.SYMBOL_ID_PARAM, BuiltInParameter.ELEM_CATEGORY_PARAM, BuiltInParameter.ELEM_CATEGORY_PARAM_MT,
-            BuiltInParameter.LEVEL_PARAM, BuiltInParameter.FAMILY_LEVEL_PARAM, BuiltInParameter.SCHEDULE_LEVEL_PARAM,
-            BuiltInParameter.INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM, BuiltInParameter.INSTANCE_REFERENCE_LEVEL_PARAM,
-            BuiltInParameter.FAMILY_BASE_LEVEL_PARAM, BuiltInParameter.FAMILY_TOP_LEVEL_PARAM,
-            BuiltInParameter.HOST_ID_PARAM, BuiltInParameter.INSTANCE_FREE_HOST_PARAM,
-            BuiltInParameter.PHASE_CREATED, BuiltInParameter.PHASE_DEMOLISHED, BuiltInParameter.DESIGN_OPTION_ID,
-            BuiltInParameter.ALL_MODEL_MARK, BuiltInParameter.CEILING_HEIGHTABOVELEVEL_PARAM,
-            BuiltInParameter.IFC_GUID, BuiltInParameter.IFC_TYPE_GUID
-        }.Select(b => (int)b));
+            (int)BuiltInParameter.ELEM_FAMILY_AND_TYPE_PARAM, (int)BuiltInParameter.ELEM_FAMILY_PARAM, (int)BuiltInParameter.ELEM_TYPE_PARAM,
+            (int)BuiltInParameter.SYMBOL_ID_PARAM, (int)BuiltInParameter.ELEM_CATEGORY_PARAM, (int)BuiltInParameter.ELEM_CATEGORY_PARAM_MT,
+            (int)BuiltInParameter.LEVEL_PARAM, (int)BuiltInParameter.FAMILY_LEVEL_PARAM, (int)BuiltInParameter.SCHEDULE_LEVEL_PARAM,
+            (int)BuiltInParameter.INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM, (int)BuiltInParameter.INSTANCE_REFERENCE_LEVEL_PARAM, (int)BuiltInParameter.FAMILY_BASE_LEVEL_PARAM,
+            (int)BuiltInParameter.FAMILY_TOP_LEVEL_PARAM, (int)BuiltInParameter.HOST_ID_PARAM, (int)BuiltInParameter.INSTANCE_FREE_HOST_PARAM,
+            (int)BuiltInParameter.PHASE_CREATED, (int)BuiltInParameter.PHASE_DEMOLISHED, (int)BuiltInParameter.DESIGN_OPTION_ID,
+            (int)BuiltInParameter.ALL_MODEL_MARK, (int)BuiltInParameter.CEILING_HEIGHTABOVELEVEL_PARAM, (int)BuiltInParameter.IFC_GUID,
+            (int)BuiltInParameter.IFC_TYPE_GUID,
+        };
 
         private object RedrawRoomCeilingsWithLighting(JObject parameters)
         {

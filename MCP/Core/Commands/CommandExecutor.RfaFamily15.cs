@@ -27,7 +27,8 @@ namespace RevitMCP.Core
     {
         #region rfa_cut_geometry
 
-        private static readonly BuiltInCategory[] RfaHostCategories =
+        // 集合初始設定式（逐一 Add），不用 BuiltInCategory[] 陣列常值：理由見 RoomCeilingRedraw.cs 的 RrExcludedBip 註解。
+        private static readonly List<BuiltInCategory> RfaHostCategories = new List<BuiltInCategory>
         {
             BuiltInCategory.OST_Walls,
             BuiltInCategory.OST_Ceilings,
