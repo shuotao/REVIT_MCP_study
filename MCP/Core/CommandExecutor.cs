@@ -634,6 +634,42 @@ namespace RevitMCP.Core
                         result = GenerateRampComplianceReport(parameters);
                         break;
 
+                    case "plan_smoke_exhaust_window_plan":
+                        result = PlanSmokeExhaustWindowPlan(parameters);
+                        break;
+
+                    case "apply_smoke_exhaust_window_plan":
+                        result = ApplySmokeExhaustWindowPlan(parameters);
+                        break;
+
+                    case "undo_smoke_exhaust_window_plan":
+                        result = UndoSmokeExhaustWindowPlan(parameters);
+                        break;
+
+                    case "plan_smoke_exhaust_window_retrofit":
+                        result = PlanSmokeExhaustWindowRetrofit(parameters);
+                        break;
+
+                    case "apply_smoke_exhaust_window_retrofit":
+                        result = ApplySmokeExhaustWindowRetrofit(parameters);
+                        break;
+
+                    case "undo_smoke_exhaust_window_retrofit":
+                        result = UndoSmokeExhaustWindowRetrofit(parameters);
+                        break;
+
+                    case "plan_smoke_exhaust_window_replacement":
+                        result = PlanSmokeExhaustWindowReplacement(parameters);
+                        break;
+
+                    case "apply_smoke_exhaust_window_replacement":
+                        result = ApplySmokeExhaustWindowReplacement(parameters);
+                        break;
+
+                    case "undo_smoke_exhaust_window_replacement":
+                        result = UndoSmokeExhaustWindowReplacement(parameters);
+                        break;
+
                     case "list_schedules":
                         result = ListSchedules(parameters);
                         break;

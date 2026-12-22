@@ -140,6 +140,10 @@ export const OVERRIDE: Record<string, ClassificationHints> = {
     check_ramp_transition_geometry: { readOnlyHint: false, destructiveHint: false },
     check_ramp_turning_radius: { readOnlyHint: false, destructiveHint: false },
 
+    // 排煙窗 plan_*：只讀模型、計算並暫存計畫（記憶體），不開 Transaction（實驗性工具）
+    plan_smoke_exhaust_window_plan: { readOnlyHint: true, destructiveHint: false },
+    plan_smoke_exhaust_window_retrofit: { readOnlyHint: true, destructiveHint: false },
+    plan_smoke_exhaust_window_replacement: { readOnlyHint: true, destructiveHint: false },
     select_element: { readOnlyHint: false, destructiveHint: false },
     set_active_view: { readOnlyHint: false, destructiveHint: false },
     override_element_graphics: { readOnlyHint: false, destructiveHint: false },
