@@ -193,11 +193,12 @@ namespace RevitMCP.Core
                             double topBefore = detachWall.get_BoundingBox(null).Max.Z;
                             try
                             {
-#if REVIT2025_OR_GREATER
+                                // Wall.RemoveAttachment 不在 Revit 2025.0 基準 API 中（較新的 2025 更新才有）；以 2026 為下限，避免在 2025.0 上執行期 MissingMethodException（2026-12-22 基準版本釘選時發現）。
+#if REVIT2026_OR_GREATER
                                 foreach (JToken target in (detach["targetIds"] as JArray) ?? new JArray())
                                     detachWall.RemoveAttachment(new ElementId(target.Value<IdType>()));
 #else
-                                throw new NotSupportedException("Wall.RemoveAttachment is not available in this Revit version.");
+                                throw new NotSupportedException("Detaching wall tops needs Revit 2026 or later (Wall.RemoveAttachment is not in the Revit 2025.0 API).");
 #endif
                                 doc.Regenerate();
                                 double topShift = Math.Abs(detachWall.get_BoundingBox(null).Max.Z - topBefore) * WallLocationMmPerFoot;
