@@ -10,7 +10,12 @@
 
 import { RevitSocketClient } from "../socket.js";
 import { Tool } from "@modelcontextprotocol/sdk/types.js";
-import { registerRevitTools as registerProfileTools } from "./index.js";
+import {
+    registerRevitTools as registerProfileTools,
+    registerAllRevitTools as registerAllProfileTools,
+    isExperimentalToolBlocked,
+    EXPERIMENTAL_ENV,
+} from "./index.js";
 import { executeLinkDisplayCopy } from "./link-display-copy.js";
 
 /**
@@ -18,6 +23,13 @@ import { executeLinkDisplayCopy } from "./link-display-copy.js";
  */
 export function registerRevitTools(): Tool[] {
     return registerProfileTools();
+}
+
+/**
+ * 完整工具宇集（含預設不註冊的實驗性工具），給 QA/QC 與索引產生器用。
+ */
+export function registerAllRevitTools(): Tool[] {
+    return registerAllProfileTools();
 }
 
 /**
@@ -51,6 +63,15 @@ export async function executeRevitTool(
     args: Record<string, any>,
     client: RevitSocketClient
 ): Promise<any> {
+    // 實驗性工具未啟用時拒絕：tools/list 不列出它，但 client 仍可能直接送出名稱
+    // （舊的工具快取、手打、其他 client），所以在送進 Revit 之前再擋一次。
+    if (isExperimentalToolBlocked(toolName)) {
+        throw new Error(
+            `工具 ${toolName} 是實驗性工具（未經 Revit 實機驗證），預設停用。` +
+                `要使用請在 MCP client 設定 env "${EXPERIMENTAL_ENV}": "1" 後重啟。`
+        );
+    }
+
     if (toolName === "copy_link_display_settings") {
         return executeLinkDisplayCopy(args, client);
     }

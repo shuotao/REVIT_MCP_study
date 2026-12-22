@@ -16,6 +16,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { RevitSocketClient } from "./socket.js";
 import { registerRevitTools, executeRevitTool } from "./tools/revit-tools.js";
+import { isExperimentalToolBlocked, EXPERIMENTAL_ENV } from "./tools/index.js";
 import { listAppResources, readAppResource } from "./apps/register-apps.js";
 
 // MCP Server Instance
@@ -71,6 +72,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   console.error(`[MCP Server] Arguments:`, JSON.stringify(request.params.arguments, null, 2));
 
   try {
+    // 實驗性工具未啟用：在連線 Revit 之前就拒絕（executeRevitTool 內還有同一道檢查）
+    if (isExperimentalToolBlocked(request.params.name)) {
+      throw new Error(
+        `工具 ${request.params.name} 是實驗性工具（未經 Revit 實機驗證），預設停用。` +
+          `要使用請在 MCP client 設定 env "${EXPERIMENTAL_ENV}": "1" 後重啟。`
+      );
+    }
+
     // Check Revit Connection
     if (!revitClient.isConnected()) {
       // 取得目前 AI 客戶端名稱（MCP initialize 的 clientInfo.name），連線時一併回報給 Revit add-in
