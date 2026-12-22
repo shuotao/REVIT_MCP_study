@@ -1164,6 +1164,58 @@ namespace RevitMCP.Core
                     case "rfa_create_reference_line":
                         result = RfaCreateReferenceLine(parameters);
                         break;
+                    // 實驗性 rfa_* 族群編輯工具（收編自 fork；需 REVIT_MCP_EXPERIMENTAL=1），見 Commands/CommandExecutor.RfaFamily4..15.cs
+                    case "rfa_create_symbolic_line":
+                        result = RfaCreateSymbolicLine(parameters);
+                        break;
+                    case "rfa_save_as":
+                        result = RfaSaveAs(parameters);
+                        break;
+                    case "rfa_new_family":
+                        result = RfaNewFamily(parameters);
+                        break;
+                    case "rfa_open_family":
+                        result = RfaOpenFamily(parameters);
+                        break;
+                    case "rfa_load_into_project":
+                        result = RfaLoadIntoProject(parameters);
+                        break;
+                    case "rfa_create_revolution":
+                        result = RfaCreateRevolution(parameters);
+                        break;
+                    case "rfa_create_swept_blend":
+                        result = RfaCreateSweptBlend(parameters);
+                        break;
+                    case "rfa_create_material":
+                        result = RfaCreateMaterial(parameters);
+                        break;
+                    case "rfa_set_form_visibility":
+                        result = RfaSetFormVisibility(parameters);
+                        break;
+                    case "rfa_place_nested_family":
+                        result = RfaPlaceNestedFamily(parameters);
+                        break;
+                    case "rfa_modify_parameter":
+                        result = RfaModifyParameter(parameters);
+                        break;
+                    case "rfa_delete_parameter":
+                        result = RfaDeleteParameter(parameters);
+                        break;
+                    case "rfa_create_connector":
+                        result = RfaCreateConnector(parameters);
+                        break;
+                    case "rfa_list_constraints":
+                        result = RfaListConstraints(parameters);
+                        break;
+                    case "rfa_delete_elements":
+                        result = RfaDeleteElements(parameters);
+                        break;
+                    case "rfa_import_cad":
+                        result = RfaImportCad(parameters);
+                        break;
+                    case "rfa_cut_geometry":
+                        result = RfaCutGeometry(parameters);
+                        break;
 
                     // 剖面尺寸標註／踏板編號照另一張圖重做，見 Commands/CommandExecutor.StairAnnotations.cs
                     case "get_view_dimension_references":
