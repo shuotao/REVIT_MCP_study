@@ -21,7 +21,7 @@ metadata:
 
 ## 實作可達性（先讀）
 
-目前沒有寫入既有 Excel 活頁簿的 MCP 工具。取數端可用既有的查詢工具（見下節）；**寫入端是 †：尚無對應，需自行實作**（Excel COM、外部程式或 Revit 內嵌腳本皆可）。本檔描述的是任何實作都應遵守的方法與契約，不假設特定入口存在。
+取數端可用既有的查詢工具（見下節）；**寫入端**已有 `update_excel_cells`（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）：只處理 `.xlsx`、以表頭文字定位欄與鍵值定位列、dryRun 預設 true、拒寫公式格（純常數算式除外）、含圖表／樞紐分析表／圖片的活頁簿拒寫、寫前時間戳備份、存檔後回讀比對失敗即還原；它不涵蓋 `.xls`、插刪列、整區塊刪除與公式重算，這些仍需自行實作（Excel COM、外部程式或 Revit 內嵌腳本皆可）。本檔描述的是任何實作都應遵守的方法與契約，不假設特定入口存在。
 
 ## 與 MCP 工具的銜接
 
@@ -35,13 +35,13 @@ metadata:
 | 房間兩側的門／窗 | `get_room_door_counts`、`get_room_window_counts` |
 | 明細表清單與內容 | `list_schedules`、`read_schedule` |
 | 任意類別元素與參數 | `query_elements_with_filter`、`get_category_fields` |
-| 探索 `.xlsx` 結構（唯讀） | `read_excel_tables`：只處理 `.xlsx`、只回列印範圍內的儲存格；**不能取代**寫入前對公式文字與保護狀態的逐格讀取（†） |
+| 探索 `.xlsx` 結構（唯讀） | `read_excel_tables`：只處理 `.xlsx`、只回列印範圍內的儲存格；**不能取代**寫入前對公式文字與保護狀態的逐格讀取（`update_excel_cells` 的 dryRun 預覽會逐格列出舊值與公式（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）） |
 
-寫入端 †（需自行實作）的能力：開啟活頁簿（單一 session）、定位列欄、計算 dry-run 差異、備份、寫入、重算、回讀比對、失敗還原。
+寫入端的能力：開啟活頁簿（單一 session）、定位列欄、計算 dry-run 差異、備份、寫入、重算、回讀比對、失敗還原。其中除「重算」外，`.xlsx` 的逐格更新由 `update_excel_cells`（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）提供；重算需開啟 Excel。
 
 建議流程：
 
-1. **讀**：以上述工具取得 Revit 數量；以 † 讀取活頁簿合約（見下節）。
+1. **讀**：以上述工具取得 Revit 數量；以 `read_excel_tables` 與 `update_excel_cells`（dryRun=true）（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1）讀取活頁簿合約（見下節）。
 2. **dry-run 預覽**：逐列列出 舊值 → 新值、實際公式、阻擋原因；不寫任何儲存格。
 3. **使用者確認**：預覽有未解決的 warnings 時要明說，不可默默放行。
 4. **備份**：同資料夾帶時間戳的副本，並驗證備份有效。

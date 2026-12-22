@@ -1681,6 +1681,14 @@ namespace RevitMCP.Core
                         result = ExportAreaList(parameters);
                         break;
 
+                    // wave T-A (#170 #172)
+                    case "update_excel_cells":
+                        result = UpdateExcelCells(parameters);
+                        break;
+                    case "apply_sheet_renumber_map":
+                        result = ApplySheetRenumberMap(parameters);
+                        break;
+
                     default:
                         throw new NotImplementedException($"未實作的命令: {request.CommandName}");
                 }
