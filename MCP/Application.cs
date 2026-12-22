@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Events;
@@ -6,8 +6,10 @@ using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
 using System.Reflection;
 using System.Windows.Media.Imaging;
+using RevitMCP.Agent;
 using RevitMCP.Core;
 using RevitMCP.Configuration;
+using RevitMCP.Telemetry;
 using RevitMCP.UI;
 
 namespace RevitMCP
@@ -44,6 +46,9 @@ namespace RevitMCP
         public static SocketService SocketService => _socketService;
         public static UIApplication UIApp => _uiApp;
         public static PushButton ToggleButton { get; private set; }
+
+        /// <summary>「MCP 實驗性」面板；沒有任何實驗性按鈕時為 null。</summary>
+        public static RibbonPanel ExperimentalPanel { get; private set; }
         internal static AgentPanelControl AgentPanel => _agentPanel;
 
         // ── ribbon 圖示狀態同步（PR #133 @laytonluo／嘉祥；2026-10-12 收編時補強競態）。
@@ -81,74 +86,93 @@ namespace RevitMCP
                 // 記錄啟動
                 Logger.Info("RevitMCP Plugin 正在啟動...");
 
-                // 建立功能區面板
-                RibbonPanel panel = application.CreateRibbonPanel("MCP Tools");
-                
-                string assemblyPath = Assembly.GetExecutingAssembly().Location;
+                // OpenTelemetry（讀取 AI 助手設定中的加密設定；未啟用時為 no-op）。
+                // 獨立 try/catch：設定檔解密或遙測初始化失敗都不能中斷後面的 ribbon 建立。
+                // Revit 2022–2024 為 no-op（見 Telemetry/RevitMcpTelemetry.NetFramework.cs）。
+                try
+                {
+                    // 未啟用也要呼叫：記下 Revit 版本，之後在 AI 助手設定裡即時開啟時才有 revit.version。
+                    // OpenTelemetry SDK 型別只在 OtelSdkFactory（NoInlining）裡，未啟用時不會載入。
+                    var agentSettings = AgentSettingsStore.Load();
+                    RevitMcpTelemetry.Initialize(
+                        application.ControlledApplication.VersionNumber,
+                        agentSettings?.Telemetry?.ToOptions());
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error("OpenTelemetry 啟動略過（不影響外掛其他功能）", ex);
+                }
 
-                // 1. MCP 服務切換按鈕 (Toggle)
-                PushButtonData toggleButtonData = new PushButtonData(
-                    "MCPToggle",
-                    "MCP 服務\n(開/關)",
-                    assemblyPath,
-                    "RevitMCP.Commands.ToggleServiceCommand");
+                // 建立功能區（規則見 UI/RibbonBuilder.cs）。面板名稱與每顆既有按鈕的內部名稱都沿用舊值：
+                // Revit 的快速存取工具列與鍵盤快捷鍵以「頁籤%面板%內部名稱」記錄，改了使用者的捷徑會失效。
+                //
+                //   MCP Tools：[MCP 服務 開/關]（大） | 堆疊：切換連線／MCP 設定／開啟日誌 | [相機管理] [AI 助手]
+                //   MCP 實驗性：只在「MCP 設定」勾選實驗性功能時顯示（預先建立、以 Visible 切換，不必重啟）
+                //
+                // 按鈕的出處：開/關狀態圖示——嘉祥（@laytonluo）；相機管理停靠面板——任遠（@7alexhuang-ux）；
+                // AI 助手停靠面板與其餘功能區圖示——徐灝（@h30190）。
+                RibbonPanel panel = RibbonBuilder.GetOrCreateAddInsPanel(application, "MCP Tools");
                 int configuredPort = ConfigManager.Instance.Settings.Port;
-                toggleButtonData.ToolTip = $"MCP 服務：關閉\r\n點擊啟動（port {configuredPort}）";
+
+                // 1. MCP 服務切換按鈕（大）：圖示由 Idling 讀回 IsRunning 校正，不是樂觀切換。
+                PushButtonData toggleButtonData = RibbonBuilder.Button(
+                    "MCPToggle", "MCP 服務\n(開/關)", "RevitMCP.Commands.ToggleServiceCommand", null,
+                    $"MCP 服務：關閉\r\n點擊啟動（port {configuredPort}）",
+                    "啟動後在本機埠號上等待 AI 客戶端（Claude、Codex、Gemini 等）連入；同一時間只接受一個客戶端。" +
+                    "圖示會顯示目前是開或關。啟動失敗時會跳出錯誤說明。",
+                    "reference/deployment-guide.html");
                 toggleButtonData.LargeImage = GetToggleIcon(false);
                 ToggleButton = panel.AddItem(toggleButtonData) as PushButton;
                 _toggleIconRunning = false;   // 服務不會自動啟動（沒有 AutoStart 設定），開機狀態一定是關
                 // ribbon 圖示的 Idling 讀回校正，見 RequestToggleButtonIconRefresh() 的註解。
                 application.Idling += OnToggleIconIdling;
 
-                // 2. 開啟日誌按鈕
-                PushButtonData logButtonData = new PushButtonData(
-                    "OpenLog",
-                    "開啟\n日誌",
-                    assemblyPath,
-                    "RevitMCP.Commands.OpenLogCommand");
-                logButtonData.ToolTip = "開啟 MCP 執行日誌";
-                logButtonData.LargeImage = TryLoadRibbonIcon("icon-32-log.png");
-                panel.AddItem(logButtonData);
+                // 2–4. 連線管理三顆小按鈕（堆疊；單行標籤）
+                PushButtonData switchButtonData = RibbonBuilder.Button(
+                    "MCPSwitch", "切換連線", "RevitMCP.Commands.SwitchConnectionCommand", "icon-32-switch.png",
+                    "釋放目前的 AI 客戶端連線，讓下一個重新連線的客戶端取得連線",
+                    "連線是匿名的，無法指定由哪個客戶端接手：要換到另一個客戶端，請先讓目前的客戶端停止重連。",
+                    "reference/deployment-guide.html");
+                PushButtonData settingsButtonData = RibbonBuilder.Button(
+                    "MCPSettings", "MCP 設定", "RevitMCP.Commands.SettingsCommand", "icon-32-settings.png",
+                    "查看服務狀態與目前連線的客戶端，並設定實驗性功能",
+                    "埠號必須與 AI 客戶端設定一致，因此在這裡只顯示、不提供修改；設定檔位於 %APPDATA%\\RevitMCP\\config.json。",
+                    "reference/deployment-guide.html");
+                PushButtonData logButtonData = RibbonBuilder.Button(
+                    "OpenLog", "開啟日誌", "RevitMCP.Commands.OpenLogCommand", "icon-32-log.png",
+                    "開啟即時執行日誌",
+                    "顯示 MCP 服務收到的每個命令與錯誤，排查「為什麼沒反應」時先看這裡。",
+                    "reference/deployment-guide.html");
+                panel.AddStackedItems(switchButtonData, settingsButtonData, logButtonData);
 
-                // 3. 設定按鈕
-                PushButtonData settingsButtonData = new PushButtonData(
-                    "MCPSettings",
-                    "MCP\n設定",
-                    assemblyPath,
-                    "RevitMCP.Commands.SettingsCommand");
-                settingsButtonData.ToolTip = "開啟 MCP 設定視窗";
-                settingsButtonData.LargeImage = TryLoadRibbonIcon("icon-32-settings.png");
-                panel.AddItem(settingsButtonData);
+                panel.AddSeparator();
 
-                // 4. 切換/釋放連線按鈕
-                PushButtonData switchButtonData = new PushButtonData(
-                    "MCPSwitch",
-                    "切換/\n釋放連線",
-                    assemblyPath,
-                    "RevitMCP.Commands.SwitchConnectionCommand");
-                switchButtonData.ToolTip = "關閉目前連線，讓下一個重新連線的 MCP 客戶端取得連線（無法指定特定客戶端）";
-                switchButtonData.LargeImage = TryLoadRibbonIcon("icon-32-switch.png");
-                panel.AddItem(switchButtonData);
+                // 5. 相機管理停靠面板（大）
+                panel.AddItem(RibbonBuilder.Button(
+                    "CameraManager", "相機\n管理", "RevitMCP.Commands.CameraManagerCommand", "icon-32-camera.png",
+                    "顯示相機管理停靠面板",
+                    "檢視所有透視相機的離樓板高度與在平面上的位置，並可編輯、複製、產生 Key Plan 與匯出。"));
 
-                // 5. 相機管理按鈕（開啟／顯示停靠面板，取代舊版無模式浮動視窗）
-                PushButtonData cameraManagerButtonData = new PushButtonData(
-                    "CameraManager",
-                    "相機\n管理",
-                    assemblyPath,
-                    "RevitMCP.Commands.CameraManagerCommand");
-                cameraManagerButtonData.ToolTip = "顯示相機管理停靠面板：檢視所有透視相機的離樓板高度、在平面上的位置，並可編輯、複製、匯出";
-                cameraManagerButtonData.LargeImage = TryLoadRibbonIcon("icon-32-camera.png");
-                panel.AddItem(cameraManagerButtonData);
+                // 6. 內建 AI 助手停靠面板（大）
+                panel.AddItem(RibbonBuilder.Button(
+                    "BuiltInAgent", "AI\n助手", "RevitMCP.Commands.AgentCommand", "icon-32-agent.png",
+                    "顯示內建 AI 助手停靠面板",
+                    "透過 OpenAI 相容端點直接呼叫本專案的 MCP 工具（隨需載入），不需要另外安裝 AI 客戶端。"));
 
-                // 6. 內建 AI 助手停靠面板按鈕
-                PushButtonData agentButtonData = new PushButtonData(
-                    "BuiltInAgent",
-                    "AI\n助手",
-                    assemblyPath,
-                    "RevitMCP.Commands.AgentCommand");
-                agentButtonData.ToolTip = "顯示內建 AI 助手停靠面板：透過 OpenAI 相容端點直接呼叫本專案所有 MCP 工具（隨需載入）";
-                agentButtonData.LargeImage = TryLoadRibbonIcon("icon-32-agent.png");
-                panel.AddItem(agentButtonData);
+                // 實驗性面板：有實驗性按鈕時才建立，可見性跟著設定走（McpSettingsWindow 儲存時即時切換）。
+                // 獨立 try/catch：實驗性面板失敗只少一個面板，不能讓後面的 ExternalEventManager／停靠面板註冊被跳過
+                // （否則沒有開實驗性功能的使用者也會整個外掛不能用）。
+                try
+                {
+                    ExperimentalPanel = ExperimentalRibbon.Create(application);
+                    if (ExperimentalPanel != null)
+                        ExperimentalPanel.Visible = ConfigManager.Instance.Settings.EnableExperimentalFeatures;
+                }
+                catch (Exception exExp)
+                {
+                    ExperimentalPanel = null;
+                    Logger.Error("建立「MCP 實驗性」面板失敗（不影響其他功能）", exExp);
+                }
 
                 // 初始化 ExternalEventManager (必須在 UI 執行緒建立)
                 _ = ExternalEventManager.Instance;
@@ -205,7 +229,12 @@ namespace RevitMCP
                 // 註冊 Process 退出事件 — Revit crash 時 OnShutdown 不會被呼叫，
                 // 但 ProcessExit 仍有機會觸發，確保 HttpListener 被釋放，
                 // 避免 HTTP.sys 孤兒 Request Queue 佔住 port。
-                AppDomain.CurrentDomain.ProcessExit += (s, e) => EmergencyStopSocket();
+                AppDomain.CurrentDomain.ProcessExit += (s, e) =>
+                {
+                    // 先釋放 Socket，再嘗試 flush OpenTelemetry，避免端點失聯時延遲關閉。
+                    EmergencyStopSocket();
+                    try { RevitMcpTelemetry.Shutdown(); } catch { /* 行程結束中：遙測 flush 失敗不能拋出 */ }
+                };
 
                 Logger.Info("RevitMCP Plugin 已成功載入");
 
@@ -272,6 +301,16 @@ namespace RevitMCP
                 }
 
                 EmergencyStopSocket();
+
+                try
+                {
+                    RevitMcpTelemetry.Shutdown();
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error($"OnShutdown 關閉 OpenTelemetry 失敗: {ex.Message}");
+                }
+
                 return Result.Succeeded;
             }
             catch
@@ -643,21 +682,8 @@ namespace RevitMCP
         /// 用寫明組件名的絕對 pack URI：省略組件名的相對形式要靠 WPF 的
         /// Application.ResourceAssembly，而 Revit 的進入組件是 Revit.exe，外掛不保證拿得到；
         /// 寫成 `RevitMCP;component` 就不依賴那個預設值。載入失敗回 null（按鈕沒圖示，
-        /// 但不讓 ribbon 建立整個失敗）。
+        /// 但不讓 ribbon 建立整個失敗）。其餘按鈕的圖示由 UI/RibbonBuilder.TryLoadIcon 以同一方式載入。
         /// </summary>
-        private static BitmapImage TryLoadRibbonIcon(string fileName)
-        {
-            try
-            {
-                return LoadFrozenIcon(fileName);
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"載入功能區圖示失敗（{fileName}）: {ex.Message}");
-                return null;
-            }
-        }
-
         private static BitmapImage GetToggleIcon(bool running)
         {
             try
@@ -723,11 +749,48 @@ namespace RevitMCP
             _toggleIconRecheckTicks = ToggleIconRecheckTicks;
         }
 
+        /// <summary>
+        /// 使用者按下「啟動」後持續讀回 IsRunning 的期限（UTC）。null = 沒有在等。
+        /// StartAsync 在背景綁定埠號（必要時先釋放 HTTP.sys 佔用，可能要好幾秒），按鈕命令本身不知道成敗；
+        /// 期限內每次 Idling 都讀回並套用狀態（ApplyToggleButtonState 會略過沒變的情況），
+        /// 所以不論啟動花多久，圖示都會在確認的那一刻翻成 ON。
+        /// 失敗的對話框由 SocketService.StartAsync 自己顯示（埠號衝突／例外），這裡不再重複跳一次。
+        /// </summary>
+        private static DateTime? _startConfirmDeadlineUtc;
+        private static readonly TimeSpan StartConfirmTimeout = TimeSpan.FromSeconds(30);
+
+        /// <summary>ToggleServiceCommand 呼叫 StartMCPService 之後呼叫，開始等待啟動結果。</summary>
+        public static void NotifyStartRequested()
+        {
+            _startConfirmDeadlineUtc = DateTime.UtcNow + StartConfirmTimeout;
+        }
+
+        /// <summary>已按下啟動、但服務還沒開始監聽：此時再按一次開關要忽略，否則會蓋掉進行中的 SocketService。</summary>
+        public static bool IsStartPending =>
+            _startConfirmDeadlineUtc.HasValue && !(_socketService != null && _socketService.IsRunning);
+
         private static void OnToggleIconIdling(object sender, Autodesk.Revit.UI.Events.IdlingEventArgs e)
         {
+            bool running = _socketService != null && _socketService.IsRunning;
+
+            if (_startConfirmDeadlineUtc.HasValue)
+            {
+                ApplyToggleButtonState(running);
+                if (running)
+                {
+                    _startConfirmDeadlineUtc = null;
+                }
+                else if (DateTime.UtcNow >= _startConfirmDeadlineUtc.Value)
+                {
+                    _startConfirmDeadlineUtc = null;
+                    Logger.Error($"MCP 服務在 {StartConfirmTimeout.TotalSeconds:0} 秒內未開始監聽（port {ConfigManager.Instance.Settings.Port}）；詳細原因見上方日誌或 SocketService 的錯誤對話框");
+                }
+                return;
+            }
+
             if (_toggleIconRecheckTicks <= 0) return;
             _toggleIconRecheckTicks--;
-            ApplyToggleButtonState(_socketService != null && _socketService.IsRunning);
+            ApplyToggleButtonState(running);
         }
 
         private static void OnCameraManagerIdling(object sender, Autodesk.Revit.UI.Events.IdlingEventArgs e)

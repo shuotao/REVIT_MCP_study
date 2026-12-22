@@ -365,12 +365,24 @@ else {
             }
             Write-OK ".NET CLI 可用"
             if ($hasNet10) { Write-OK ".NET 10+ SDK 可用（Revit 2027）" }
-            else { Write-Info "Revit 2027 建構需要 .NET 10 SDK：https://dotnet.microsoft.com/download/dotnet/10.0" }
+            elseif ($hasWinget) {
+                # issue #152：只有舊版 SDK 時，Nice3point.Revit.Sdk 6.x 的專案在各版本都可能 Build failed；
+                # 使用者回報裝了 .NET 10 SDK 就解決，所以這裡直接補裝（與「完全沒有 SDK」的分支相同指令）。
+                Write-Info "未偵測到 .NET 10 SDK，正在透過 winget 補裝（建構 RevitMCP 需要）..."
+                try {
+                    Invoke-ExternalCommand { & winget install Microsoft.DotNet.SDK.10 --scope user --accept-source-agreements --accept-package-agreements 2>&1 } | Out-Null
+                    Refresh-PathEnv
+                    if (@(& dotnet --list-sdks 2>$null) -match "^([1-9][0-9])\.") { $hasNet10 = $true; Write-OK ".NET 10 SDK 安裝完成" }
+                    else { Write-Info ".NET 10 SDK 已安裝，但需要重新開啟視窗後再執行一次 setup.bat" }
+                }
+                catch { Write-Info "winget 補裝失敗，請手動安裝 .NET 10 SDK：https://dotnet.microsoft.com/download/dotnet/10.0" }
+            }
+            else { Write-Info "建構 RevitMCP 需要 .NET 10 SDK：https://dotnet.microsoft.com/download/dotnet/10.0" }
             if ($hasNet8) {
-                Write-OK ".NET 8+ SDK 可用（Revit 2025-2026）"
+                Write-OK ".NET 8+ SDK 可用（Revit 2025-2026；Revit 2027 需 .NET 10）"
             }
             else {
-                Write-Info ".NET 8 SDK 未安裝（僅影響 Revit 2025/2026）"
+                Write-Info ".NET 8 SDK 未安裝（僅影響 Revit 2025/2026；Revit 2027 需 .NET 10）"
             }
             Add-Result ".NET SDK" "OK" $(if ($hasNet8) { ".NET 8 available" } else { "No .NET 8" })
         }

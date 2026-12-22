@@ -6,7 +6,7 @@
 <script>try{if(localStorage.getItem("bim-theme")==="light")document.documentElement.setAttribute("data-theme","light")}catch(e){}</script>
 <title>安裝到你的 Revit，完成第一次查詢 · BIM_MCP</title>
 <meta property="og:title" content="安裝到你的 Revit，完成第一次查詢">
-<meta property="og:description" content="Windows 10 或更新、Revit 2022–2026：用 setup.ps1 一鍵安裝或手動 build / 部署、設定 AI Client，最後只用 get_project_info 與 get_active_view 做一次唯讀查詢。">
+<meta property="og:description" content="Windows 10 或更新、Revit 2022–2027：用 setup.ps1 一鍵安裝或手動 build / 部署、設定 AI Client，最後只用 get_project_info 與 get_active_view 做一次唯讀查詢。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@300;400;600;700;800&display=swap">
@@ -73,11 +73,11 @@
   <h1 class="bim-hero-title">安裝到你的 Revit，<span class="accent">完成第一次查詢</span></h1>
   <p class="bim-hero-sub">本頁帶你從零裝好 Revit MCP，最後只用兩個查詢工具讀一次目前開啟的專案與作用視圖，不修改模型。</p>
   <ul class="bim-hero-facts">
-    <li><strong>適用環境</strong>：Windows 10 或更新版本；Revit 2022、2023、2024、2025、2026；Revit 2022–2024 使用 .NET Framework 4.8，Revit 2025–2026 使用 .NET 8；Node.js 建議 LTS 20.x 或更新版本。</li>
+    <li><strong>適用環境</strong>：Windows 10 或更新版本；Revit 2022、2023、2024、2025、2026、2027；Revit 2022–2024 使用 .NET Framework 4.8，Revit 2025–2026 使用 .NET 8，Revit 2027 使用 .NET 10；Node.js 建議 LTS 20.x 或更新版本。</li>
     <li><strong>要安裝的兩個元件</strong>：Revit Add-in（<code>MCP/</code>）與 MCP Server（<code>MCP-Server/</code>）。</li>
     <li><strong>完成結果</strong>：AI Client 回傳的專案名稱（即文件（檔案）名稱，會出現在 Revit 視窗標題列中；不是「專案資訊」對話框裡的 Project Name）與視圖名稱，和你眼前的 Revit 一致。</li>
   </ul>
-  <figure class="bim-hero-figure"><img src="../images/deployment__hero__one-cmd.svg" alt="安裝腳本 setup.ps1 偵測已安裝的 Revit 2022–2026 並部署 Add-in" width="1600" height="900"></figure>
+  <figure class="bim-hero-figure"><img src="../images/deployment__hero__one-cmd.svg" alt="安裝腳本 setup.ps1 偵測已安裝的 Revit 2022–2027 並部署 Add-in" width="1600" height="900"></figure>
 </header>
 
 <!-- ============================================ -->
@@ -99,12 +99,12 @@
       </tr>
       <tr>
         <td><strong>Revit</strong></td>
-        <td>Autodesk Revit 2022、2023、2024、2025、2026 任一</td>
+        <td>Autodesk Revit 2022、2023、2024、2025、2026、2027 任一</td>
         <td>查 <code>%ProgramFiles%\Autodesk\Revit ...</code></td>
       </tr>
       <tr>
         <td><strong>.NET</strong></td>
-        <td>Revit 2022–2024 使用 .NET Framework 4.8；Revit 2025–2026 使用 .NET 8</td>
+        <td>Revit 2022–2024 使用 .NET Framework 4.8；Revit 2025–2026 使用 .NET 8；Revit 2027 使用 .NET 10</td>
         <td><code>dotnet --list-sdks</code></td>
       </tr>
       <tr>
@@ -202,7 +202,7 @@ npm run build
 
 cd ..\MCP
 dotnet build -c Release.R24 RevitMCP.csproj</code></pre>
-      <p>前三行編譯 MCP Server（AI Client 會啟動 <code>node MCP-Server/build/index.js</code>）；最後一行編譯 Add-in（此時工作目錄是 <code>MCP/</code>），把 R24 換成你要的版本（R22/R23/R24/R25/R26）。輸出在 <code>MCP/bin/Release.R24/RevitMCP.dll</code>。</p>
+      <p>前三行編譯 MCP Server（AI Client 會啟動 <code>node MCP-Server/build/index.js</code>）；最後一行編譯 Add-in（此時工作目錄是 <code>MCP/</code>），把 R24 換成你要的版本（R22/R23/R24/R25/R26/R27）。輸出在 <code>MCP/bin/Release.R24/RevitMCP.dll</code>。</p>
     </li>
     <li>
       <strong>部署 Add-in</strong>
@@ -214,7 +214,7 @@ cd ..
 
 # 多版本環境一次部署完
 .\scripts\install-addon.ps1 -All</code></pre>
-      <p>腳本會複製<b>建構產物中的全部 DLL</b>（R22–R24 為 13 個、R25–R26 為 8 個，兩者都正確）、部署前檢查建構產物世代是否與目標 Revit 相符、部署後逐檔 SHA256 驗證，並輪替舊版備份。偵測到多版本而未指定時，互動模式會要求你選擇，非互動模式則直接失敗，不會擅自挑選。</p>
+      <p>腳本會複製<b>建構產物中的全部 DLL</b>（R22–R24（.NET Framework 4.8）與 R25–R27（.NET 8／10）的 DLL 數量不同，兩者都正確，以建構產物實際列舉為準）、部署前檢查建構產物世代是否與目標 Revit 相符、部署後逐檔 SHA256 驗證，並輪替舊版備份。偵測到多版本而未指定時，互動模式會要求你選擇，非互動模式則直接失敗，不會擅自挑選。</p>
     </li>
     <li>
       <strong>重啟 Revit，啟動 MCP 服務</strong>
@@ -251,6 +251,7 @@ cd ..
       <tr><td><code>Release.R24</code></td><td>Revit 2024</td><td>Framework 4.8</td><td>int</td><td><code>bin\Release.R24\RevitMCP.dll</code></td></tr>
       <tr><td><code>Release.R25</code></td><td>Revit 2025</td><td>.NET 8</td><td><strong>long</strong></td><td><code>bin\Release.R25\RevitMCP.dll</code></td></tr>
       <tr><td><code>Release.R26</code></td><td>Revit 2026</td><td>.NET 8</td><td><strong>long</strong></td><td><code>bin\Release.R26\RevitMCP.dll</code></td></tr>
+      <tr><td><code>Release.R27</code></td><td>Revit 2027</td><td>.NET 10</td><td><strong>long</strong></td><td><code>bin\Release.R27\RevitMCP.dll</code></td></tr>
     </tbody>
   </table>
 

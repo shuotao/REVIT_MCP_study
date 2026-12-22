@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Newtonsoft.Json;
 using RevitMCP.Core;
+using RevitMCP.Telemetry;
 
 namespace RevitMCP.Agent
 {
@@ -67,11 +68,53 @@ namespace RevitMCP.Agent
         }
     }
 
+    public class AgentTelemetrySettings
+    {
+        public bool Enabled { get; set; } = false;
+
+        /// <summary>以 Windows DPAPI (CurrentUser) 加密後的 Base64 OTLP/HTTP 端點。</summary>
+        public string EncryptedEndpoint { get; set; } = "";
+
+        /// <summary>以 Windows DPAPI (CurrentUser) 加密後的 Base64 權杖。</summary>
+        public string EncryptedToken { get; set; } = "";
+
+        public string ServiceName { get; set; } = "revit-mcp-addin";
+        public string HeaderName { get; set; } = "Authorization";
+
+        [JsonIgnore]
+        public string Endpoint
+        {
+            get => DpapiHelper.UnprotectFromBase64(EncryptedEndpoint);
+            set => EncryptedEndpoint = DpapiHelper.ProtectToBase64(value);
+        }
+
+        [JsonIgnore]
+        public string Token
+        {
+            get => DpapiHelper.UnprotectFromBase64(EncryptedToken);
+            set => EncryptedToken = DpapiHelper.ProtectToBase64(value);
+        }
+
+        public RevitMcpTelemetryOptions ToOptions()
+        {
+            return new RevitMcpTelemetryOptions
+            {
+                Enabled = Enabled,
+                Endpoint = Endpoint,
+                ServiceName = ServiceName,
+                HeaderName = HeaderName,
+                Token = Token
+            };
+        }
+    }
+
     public class AgentSettings
     {
         public string ActiveProfileName { get; set; } = "預設";
 
         public List<AgentProviderProfile> Profiles { get; set; } = new List<AgentProviderProfile>();
+
+        public AgentTelemetrySettings Telemetry { get; set; } = new AgentTelemetrySettings();
 
         /// <summary>Node.js 執行檔路徑（留空則使用 PATH 中的 node）。</summary>
         public string NodePath { get; set; } = "node";
@@ -114,6 +157,12 @@ namespace RevitMCP.Agent
                 MaxLoadedTools = 20;
             if (string.IsNullOrWhiteSpace(NodePath))
                 NodePath = "node";
+            if (Telemetry == null)
+                Telemetry = new AgentTelemetrySettings();
+            if (string.IsNullOrWhiteSpace(Telemetry.ServiceName))
+                Telemetry.ServiceName = "revit-mcp-addin";
+            if (string.IsNullOrWhiteSpace(Telemetry.HeaderName))
+                Telemetry.HeaderName = "Authorization";
         }
     }
 

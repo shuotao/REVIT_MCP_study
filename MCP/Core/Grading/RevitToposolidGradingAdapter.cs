@@ -15,7 +15,16 @@ namespace RevitMCP.Core.Grading
         IReadOnlyList<FloorFootprint> ExtractBottomFootprints(IReadOnlyList<Floor> floors);
         Toposolid CreateDesignCopy(Document doc, Toposolid original, bool allowPhaseSetup);
         string WriteAssociation(Document doc, Toposolid design, long originalId, IReadOnlyList<long> floorIds);
-        int ApplyFootprintOnly(Document doc, Toposolid design, IReadOnlyList<FloorFootprint> footprints);
+        GradingOutcome ApplyGrading(
+            Document doc,
+            Toposolid original,
+            Toposolid design,
+            IReadOnlyList<FloorFootprint> footprints,
+            TransitionSettings settings,
+            ICollection<string> warnings);
+        void WriteSchemeRecord(Document doc, Toposolid design, string json, string associationId);
+        int CountSchemeRecords(Document doc);
+        void ShiftFloorHeights(Document doc, IReadOnlyList<Floor> floors, double deltaFeet);
         (double cutCubicMeters, double fillCubicMeters) ReadCutFill(Toposolid design);
     }
 
@@ -27,8 +36,37 @@ namespace RevitMCP.Core.Grading
         private const int MaximumDiscretizedPointCount = 100000;
         private const double ChordLengthToleranceFactor = 1e-9;
 
-        // 底面法向量 Z 分量上限：-cos(15°)。允許至約 15 度（約 1:3.7）的斜板底面，仍排除側面與頂面。
-        private const double BottomFaceNormalZMaximum = -0.965925826289068;
+        // 朝下面判定：法向量 Z 分量 < -0.1（面與水平夾角 < 約 84°）。涵蓋斜板、改過形狀的板的各個斜面，
+        // 仍排除垂直側面（Z≈0）與頂面（Z>0）。舊值 -cos(15°) 會漏掉較陡的斜面。
+        private const double BottomFaceNormalZMaximum = -0.1;
+
+        // 投影面積小於此值（平方英呎，約 1 cm²）的朝下面視為退化面，略過。
+        private const double MinimumBottomFaceAreaSquareFeet = 1e-6;
+
+        // 階差環偏移量（mm）：須大於頂點比對容差（VertexMatchTolerance 10 mm）才不會與共邊頂點混淆，
+        // 又遠小於表面抽樣驗收的板緣 margin（300 mm），使階差區落在驗收略過帶內。
+        private const double StepInsetMillimeters = 30.0;
+
+        // 非平面板底內部加密：初始格距、自適應細分的線性內插中點誤差目標（遠低於 2 mm 驗收門檻，
+        // 留餘裕給三角剖分對角線方向與 Revit 重生的微小位移）、細分深度（最細格 = 格距 / 2^深度 ≈ 94 mm）、
+        // 單一區域點數上限、與板緣的最小距離（板緣已有邊界點，且貼緣處求交易失敗）。
+        private const double DensifyGridMillimeters = 1500.0;
+        private const double DensifyToleranceMillimeters = 0.5;
+        private const int DensifyMaxDepth = 4;
+        private const int DensifyMaxPointsPerRegion = 20000;
+        private const double DensifyBoundaryMarginMillimeters = 50.0;
+
+        // 非平面板緣補點：邊上自適應二分的最大層數與最短邊長（板緣補點使用相同的格距與誤差目標）。
+        private const int DensifyEdgeMaxDepth = 6;
+        private const double DensifyMinEdgeSegmentMillimeters = 100.0;
+
+        // 銜接帶控制環密度：直邊最大弦長 1 m、凸角圓弧最大角步距 15°（貼合距離場坡腳、消除三角網過衝）。
+        private static readonly double RingMaxChordFeet =
+            UnitUtils.ConvertToInternalUnits(1000.0, UnitTypeId.Millimeters);
+        private static readonly double RingArcMaxStepRadians = Math.PI / 12.0;
+        // 銜接帶徑向填充步距：於放坡帶寬度中間每 1.5 m 補一圈控制點，砍三角網徑向跨距（陡坡地包絡殘留）。
+        private static readonly double RadialFillStepFeet =
+            UnitUtils.ConvertToInternalUnits(1500.0, UnitTypeId.Millimeters);
 
         private static readonly Guid AssociationSchemaGuid =
             new Guid("9B4B16C7-4C9C-4B73-9D13-B44F88650D29");
@@ -103,7 +141,11 @@ namespace RevitMCP.Core.Grading
                     throw new ArgumentException("樓板集合不可包含 null。", nameof(floors));
                 }
 
-                footprints.Add(ExtractBottomFootprint(floor));
+                var footprint = ExtractBottomFootprint(floor);
+                // V3-S2：板上的邊坡率政策一併帶出，放坡時逐邊套用。
+                footprint.EdgePolicies = FloorEdgePolicyStore.ToGeometryPolicies(
+                    FloorEdgePolicyStore.Read(floor));
+                footprints.Add(footprint);
             }
 
             return footprints;
@@ -163,6 +205,16 @@ namespace RevitMCP.Core.Grading
             }
 
             var design = copiedToposolids[0];
+
+            // 複製 Toposolid 時 Revit 會連帶複製其子分割（Sub-Division），且複製品不在 CopyElement
+            // 回傳清單中（隱式相依複製）；留在設計副本上會每放坡一次多一份、污染模型與整地檢視，
+            // 故取得副本後一律刪除。原地形自身的子分割不受影響。
+            var copiedSubDivisionIds = design.GetSubDivisionIds();
+            if (copiedSubDivisionIds != null && copiedSubDivisionIds.Count > 0)
+            {
+                doc.Delete(copiedSubDivisionIds);
+            }
+
             var designCreated = RequirePhaseParameter(design, BuiltInParameter.PHASE_CREATED, "建立階段");
             var designDemolished = RequirePhaseParameter(design, BuiltInParameter.PHASE_DEMOLISHED, "拆除階段");
             SetPhaseParameter(designDemolished, ElementId.InvalidElementId, "設計 Toposolid 拆除階段");
@@ -213,12 +265,162 @@ namespace RevitMCP.Core.Grading
             return associationId;
         }
 
-        public int ApplyFootprintOnly(
-            Document doc,
-            Toposolid design,
-            IReadOnlyList<FloorFootprint> footprints)
+        public void WriteSchemeRecord(Document doc, Toposolid design, string json, string associationId)
         {
             EnsureModifiable(doc);
+            if (design == null || !doc.Equals(design.Document))
+            {
+                throw new ArgumentException("設計 Toposolid 必須屬於指定文件。", nameof(design));
+            }
+
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                throw new ArgumentException("方案記錄 JSON 不可空白。", nameof(json));
+            }
+
+            var schema = GetOrCreateSchemeSchema();
+            var entity = new Entity(schema);
+            entity.Set("AssociationId", associationId ?? string.Empty);
+            entity.Set("SchemeJson", json);
+            design.SetEntity(entity);
+        }
+
+        public int CountSchemeRecords(Document doc)
+        {
+            return ReadSchemeRecords(doc).Count;
+        }
+
+        /// <summary>把全部控制樓板的「自標高偏移」統一加上 deltaFeet（保留樓板間相對高差）。</summary>
+        public void ShiftFloorHeights(Document doc, IReadOnlyList<Floor> floors, double deltaFeet)
+        {
+            EnsureModifiable(doc);
+            if (floors == null || floors.Count == 0)
+            {
+                throw new ArgumentException("至少需要一片樓板。", nameof(floors));
+            }
+
+            foreach (var floor in floors)
+            {
+                var offsetParameter = floor.get_Parameter(BuiltInParameter.FLOOR_HEIGHTABOVELEVEL_PARAM);
+                if (offsetParameter == null
+                    || offsetParameter.IsReadOnly
+                    || offsetParameter.StorageType != StorageType.Double)
+                {
+                    throw new InvalidOperationException(
+                        $"樓板 ID {floor.Id.Value} 缺少可寫入的「自標高偏移」參數，無法試算升降。");
+                }
+
+                if (!offsetParameter.Set(offsetParameter.AsDouble() + deltaFeet))
+                {
+                    throw new InvalidOperationException($"樓板 ID {floor.Id.Value} 的自標高偏移寫入失敗。");
+                }
+            }
+
+            doc.Regenerate();
+        }
+
+        /// <summary>讀取指定設計地形上的方案記錄 JSON；無記錄回 null。</summary>
+        public static string TryReadSchemeRecord(Document doc, long designToposolidId)
+        {
+            if (doc == null)
+            {
+                throw new ArgumentNullException(nameof(doc));
+            }
+
+            var schema = Schema.Lookup(SchemeSchemaGuid);
+            if (schema == null)
+            {
+                return null;
+            }
+
+            var element = doc.GetElement(new ElementId(CheckedElementId(designToposolidId)));
+            if (!(element is Toposolid design))
+            {
+                return null;
+            }
+
+            var entity = design.GetEntity(schema);
+            if (entity == null || !entity.IsValid())
+            {
+                return null;
+            }
+
+            var json = entity.Get<string>("SchemeJson");
+            return string.IsNullOrWhiteSpace(json) ? null : json;
+        }
+
+        /// <summary>讀取模型內全部方案記錄 JSON（依設計地形逐一掃描）。</summary>
+        public static IReadOnlyList<string> ReadSchemeRecords(Document doc)
+        {
+            if (doc == null)
+            {
+                throw new ArgumentNullException(nameof(doc));
+            }
+
+            var records = new List<string>();
+            var schema = Schema.Lookup(SchemeSchemaGuid);
+            if (schema == null)
+            {
+                return records;
+            }
+
+            foreach (var element in new FilteredElementCollector(doc).OfClass(typeof(Toposolid)))
+            {
+                var entity = element.GetEntity(schema);
+                if (entity == null || !entity.IsValid())
+                {
+                    continue;
+                }
+
+                var json = entity.Get<string>("SchemeJson");
+                if (!string.IsNullOrWhiteSpace(json))
+                {
+                    records.Add(json);
+                }
+            }
+
+            return records;
+        }
+
+        private static readonly Guid SchemeSchemaGuid =
+            new Guid("3F8A9D2C-71B4-4E5A-9C86-2D4E5F6A7B80");
+
+        private static Schema GetOrCreateSchemeSchema()
+        {
+            var schema = Schema.Lookup(SchemeSchemaGuid);
+            if (schema != null)
+            {
+                if (schema.GetField("AssociationId") == null || schema.GetField("SchemeJson") == null)
+                {
+                    throw new InvalidOperationException("既有 RevitMCP_GradingScheme schema 欄位不相容。");
+                }
+
+                return schema;
+            }
+
+            var builder = new SchemaBuilder(SchemeSchemaGuid);
+            builder.SetSchemaName("RevitMCP_GradingScheme");
+            builder.SetReadAccessLevel(AccessLevel.Public);
+            builder.SetWriteAccessLevel(AccessLevel.Public);
+            builder.AddSimpleField("AssociationId", typeof(string));
+            builder.AddSimpleField("SchemeJson", typeof(string));
+            return builder.Finish();
+        }
+
+        public GradingOutcome ApplyGrading(
+            Document doc,
+            Toposolid original,
+            Toposolid design,
+            IReadOnlyList<FloorFootprint> footprints,
+            TransitionSettings settings,
+            ICollection<string> warnings)
+        {
+            EnsureModifiable(doc);
+            if (original == null || !doc.Equals(original.Document))
+            {
+                throw new ArgumentException("原始 Toposolid 必須屬於指定文件。", nameof(original));
+            }
+
             if (design == null || !doc.Equals(design.Document))
             {
                 throw new ArgumentException("設計 Toposolid 必須屬於指定文件。", nameof(design));
@@ -229,6 +431,16 @@ namespace RevitMCP.Core.Grading
                 throw new ArgumentException("至少需要一個樓板投影。", nameof(footprints));
             }
 
+            if (settings == null)
+            {
+                throw new ArgumentNullException(nameof(settings));
+            }
+
+            if (warnings == null)
+            {
+                throw new ArgumentNullException(nameof(warnings));
+            }
+
             var editor = design.GetSlabShapeEditor();
             if (editor == null || !editor.IsValidObject)
             {
@@ -237,10 +449,24 @@ namespace RevitMCP.Core.Grading
 
             var xyTolerance = UnitUtils.ConvertToInternalUnits(1.0, UnitTypeId.Millimeters);
             var elevationTolerance = UnitUtils.ConvertToInternalUnits(2.0, UnitTypeId.Millimeters);
-            using (_timeline.Measure("重疊衝突檢查"))
+            // 一片樓板可有多個朝下面：攤平成「一面一個 footprint」（洞已隨各面帶入）。
+            // 投影重疊不再視為衝突——同一點多塊板底取最低（最深）者（頂點分類見下方）。
+            footprints = footprints.SelectMany(footprint => footprint.SplitRegions()).ToList();
+
+            // 連續放坡（使用者裁決 2026-07-08：壓蓋板緣不要高差）：放坡帶內「會被覆蓋的外露非控制樓板」
+            // 自動納入控制樓板——地形沿板底通過、於板緣接續放坡；投影重疊衝突或底面抽取失敗者
+            // 退回帶頂點壓蓋保護（見銜接帶頂點分類）。
+            if (settings.Mode != GradingMode.FootprintOnly)
             {
-                EnsureNoConflictingOverlaps(footprints, xyTolerance, elevationTolerance);
+                using (_timeline.Measure("鄰接樓板自動納入"))
+                {
+                    footprints = AutoIncludeCoveredFloors(
+                        doc, design, footprints, settings, xyTolerance, elevationTolerance, warnings);
+                }
             }
+
+            // V3-S2 逐邊坡率：每片板的政策匹配到當前輪廓 → 邊界坡率場（無政策＝null，行為與單一坡率一致）。
+            var rateFields = BuildBoundaryRateFields(footprints, settings, warnings);
 
             if (!editor.IsEnabled)
             {
@@ -275,11 +501,27 @@ namespace RevitMCP.Core.Grading
             var rayBottomZ = boundingBox.Min.Z - 10.0;
             var rayTopZ = boundingBox.Max.Z + 10.0;
             var pointsToAdd = new List<XYZ>();
+            // 候選點去重用空間格網索引（格寬＝容差），取代對既有頂點與待加入點的線性掃描（O(n²)）。
+            var existingIndex = BuildPointIndex(existingPositions, xyTolerance);
+            var addedIndex = new PointGridIndex(xyTolerance);
+            bool QueueCandidate(XYZ candidate)
+            {
+                if (existingIndex.HasNear(candidate.X, candidate.Y) || addedIndex.HasNear(candidate.X, candidate.Y))
+                {
+                    return false;
+                }
+
+                pointsToAdd.Add(candidate);
+                addedIndex.Add(candidate.X, candidate.Y);
+                return true;
+            }
+
             var boundarySampleScope = _timeline.Measure("邊界射線取樣");
             foreach (var footprint in footprints)
             {
                 var terrainHitCount = 0;
-                foreach (var boundaryPoint in footprint.OuterLoop)
+                // 外框與洞的邊界點都要取樣：洞邊緣也是板緣，網格需在此留稜線。
+                foreach (var boundaryPoint in footprint.AllLoops().SelectMany(loop => loop))
                 {
                     var terrainZ = IntersectTerrainTopZ(solids, boundaryPoint, rayBottomZ, rayTopZ);
                     if (!terrainZ.HasValue)
@@ -289,14 +531,7 @@ namespace RevitMCP.Core.Grading
                     }
 
                     terrainHitCount++;
-                    var candidate = new XYZ(boundaryPoint.X, boundaryPoint.Y, terrainZ.Value);
-                    if (HasNearbyXY(existingPositions, candidate, xyTolerance)
-                        || HasNearbyXY(pointsToAdd, candidate, xyTolerance))
-                    {
-                        continue;
-                    }
-
-                    pointsToAdd.Add(candidate);
+                    QueueCandidate(new XYZ(boundaryPoint.X, boundaryPoint.Y, terrainZ.Value));
                 }
 
                 if (terrainHitCount == 0
@@ -312,12 +547,89 @@ namespace RevitMCP.Core.Grading
 
             boundarySampleScope.Dispose();
 
+            // 階差環：相鄰／重疊的板底不同高時，較高板底一側在共邊旁加一圈緊貼的點（見 FootprintCoverage.BuildStepRings），
+            // 讓階差接近垂直，避免地形從共邊斜到較高板內下一個頂點、挖出楔形。
+            IReadOnlyList<IReadOnlyList<Point2D?>> stepRings;
+            using (_timeline.Measure("階差環取樣"))
+            {
+                stepRings = FootprintCoverage.BuildStepRings(
+                    footprints,
+                    UnitUtils.ConvertToInternalUnits(StepInsetMillimeters, UnitTypeId.Millimeters),
+                    xyTolerance,
+                    elevationTolerance);
+                foreach (var stepPoint in stepRings.SelectMany(ring => ring).Where(point => point.HasValue).Select(point => point.Value))
+                {
+                    var stepTerrainZ = IntersectTerrainTopZ(solids, stepPoint, rayBottomZ, rayTopZ);
+                    if (!stepTerrainZ.HasValue)
+                    {
+                        continue; // 規則 7：超出地形不處理。
+                    }
+
+                    QueueCandidate(new XYZ(stepPoint.X, stepPoint.Y, stepTerrainZ.Value));
+                }
+            }
+
+            // 彎曲（非平面）板底的內部加密：三角網只靠邊界點會以弦代弧（實機 317118 彎曲坡道偏差 16.9 mm）。
+            // 固定格距鋪點並自適應細分到線性內插中點誤差達標；格點扣洞、避開板緣、須落在地形範圍內。
+            using (_timeline.Measure("非平面板底內部加密"))
+            {
+                var gridStep = UnitUtils.ConvertToInternalUnits(DensifyGridMillimeters, UnitTypeId.Millimeters);
+                var densifyTolerance = UnitUtils.ConvertToInternalUnits(
+                    DensifyToleranceMillimeters, UnitTypeId.Millimeters);
+                var densifyMargin = UnitUtils.ConvertToInternalUnits(
+                    DensifyBoundaryMarginMillimeters, UnitTypeId.Millimeters);
+                foreach (var region in footprints.Where(fp => fp.RequiresInteriorDensification))
+                {
+                    var outer = region.OuterLoop;
+                    var densified = SurfaceDensifier.Build(
+                        region.BottomElevationAt,
+                        point => region.CoversOwnRegion(point, xyTolerance),
+                        point => region.NearestBoundary(point).Distance > densifyMargin,
+                        outer.Min(point => point.X),
+                        outer.Min(point => point.Y),
+                        outer.Max(point => point.X),
+                        outer.Max(point => point.Y),
+                        gridStep,
+                        densifyTolerance,
+                        DensifyMaxDepth,
+                        DensifyMaxPointsPerRegion);
+                    if (densified.HitLimit)
+                    {
+                        warnings.Add(
+                            $"樓板 ID {region.FloorId} 的非平面底面內部加密已達深度或點數上限，"
+                            + $"線性內插中點誤差最大 {UnitUtils.ConvertFromInternalUnits(densified.MaxResidual, UnitTypeId.Millimeters):F2} mm；"
+                            + "若表面抽樣驗收失敗請縮小該板範圍或改平面底面。");
+                    }
+
+                    foreach (var gridPoint in densified.Points)
+                    {
+                        var gridTerrainZ = IntersectTerrainTopZ(solids, gridPoint, rayBottomZ, rayTopZ);
+                        if (!gridTerrainZ.HasValue)
+                        {
+                            continue; // 規則 7：超出地形不處理。
+                        }
+
+                        QueueCandidate(new XYZ(gridPoint.X, gridPoint.Y, gridTerrainZ.Value));
+                    }
+                }
+            }
+
             if (pointsToAdd.Count > 0)
             {
                 using (_timeline.Measure("邊界點加入與重生"))
                 {
                     EnsurePointLimit(existingPositions.Count + pointsToAdd.Count);
+#if REVIT2025_OR_GREATER
                     editor.AddPoints(pointsToAdd);
+#else
+                    // Revit 2024.0 has no SlabShapeEditor.AddPoints (added in a later 2024 update);
+                    // DrawPoint exists from 2024.0 onward, so add the points one at a time.
+                    // (Found when R24 was pinned to the 2024.0 API baseline; approach from fork alex/main.)
+                    foreach (var addedPoint in pointsToAdd)
+                    {
+                        editor.DrawPoint(addedPoint);
+                    }
+#endif
                     doc.Regenerate();
                 }
             }
@@ -326,39 +638,218 @@ namespace RevitMCP.Core.Grading
             // 杜絕外部高處地形的三角形跨越樓板上空。
             using (_timeline.Measure("邊界摺線"))
             {
-                DrawBoundarySplitLines(editor, footprints, xyTolerance);
+                DrawBoundarySplitLines(editor, footprints, stepRings, xyTolerance);
                 doc.Regenerate();
+            }
+
+            // 銜接帶：投影外一圈依模式外推 daylight 圈點並刻摺線，讓銜接帶成為網格硬邊。
+            IReadOnlyList<IReadOnlyList<XYZ>> transitionRings = null;
+            if (settings.Mode != GradingMode.FootprintOnly)
+            {
+                // 邊界點加入與邊界摺線已各觸發一次 doc.Regenerate()，line 429 擷取的 solids
+                // 快照對應的實體幾何在重生後已失效；footprint 模式在重生前就用完 solids（line 453），
+                // 故不受影響，但銜接帶取樣在重生後才使用，必須重新擷取設計副本的當前幾何。
+                // 此時尚未校準頂點（投影外仍為原地形高程），重新取樣到的地形 Z 與原設計一致。
+                IReadOnlyList<Solid> transitionSolids;
+                using (_timeline.Measure("銜接帶幾何重取"))
+                {
+                    transitionSolids = CollectSolids(design);
+                }
+
+                if (transitionSolids.Count == 0)
+                {
+                    throw new InvalidOperationException("重生後設計 Toposolid 沒有可用的實體幾何，無法建立銜接帶。");
+                }
+
+                IReadOnlyList<XYZ> bandFill;
+                IReadOnlyList<IReadOnlyCollection<int>> transitionRingBreaks;
+                using (_timeline.Measure("銜接帶外圈取樣"))
+                {
+                    var built = BuildTransitionRings(
+                        transitionSolids, footprints, settings, rateFields, xyTolerance, elevationTolerance,
+                        rayBottomZ, rayTopZ, warnings);
+                    transitionRings = built.Rings;
+                    transitionRingBreaks = built.RingBreaks;
+                    bandFill = built.BandFill;
+                }
+
+                var positionsAfterBoundary = CollectVertexPositions(editor);
+                var ringPoints = new List<XYZ>();
+                var positionsAfterBoundaryIndex = BuildPointIndex(positionsAfterBoundary, xyTolerance);
+                var ringIndex = new PointGridIndex(xyTolerance);
+                foreach (var candidate in transitionRings.SelectMany(ring => ring).Concat(bandFill))
+                {
+                    if (positionsAfterBoundaryIndex.HasNear(candidate.X, candidate.Y)
+                        || ringIndex.HasNear(candidate.X, candidate.Y))
+                    {
+                        continue;
+                    }
+
+                    ringPoints.Add(candidate);
+                    ringIndex.Add(candidate.X, candidate.Y);
+                }
+
+                if (ringPoints.Count > 0)
+                {
+                    using (_timeline.Measure("銜接帶外圈加入與重生"))
+                    {
+                        EnsurePointLimit(positionsAfterBoundary.Count + ringPoints.Count);
+#if REVIT2025_OR_GREATER
+                        editor.AddPoints(ringPoints);
+#else
+                        // Revit 2024.0 has no SlabShapeEditor.AddPoints (added in a later 2024 update);
+                        // DrawPoint exists from 2024.0 onward, so add the points one at a time.
+                        foreach (var addedPoint in ringPoints)
+                        {
+                            editor.DrawPoint(addedPoint);
+                        }
+#endif
+                        doc.Regenerate();
+                    }
+                }
+
+                using (_timeline.Measure("銜接帶摺線"))
+                {
+                    DrawRingSplitLines(editor, transitionRings, transitionRingBreaks, xyTolerance);
+                    doc.Regenerate();
+                }
             }
 
             // 分類全部頂點：XY 位於樓板投影內或邊界上者，目標高程為該處樓板底面。
             var targets = new List<VertexTarget>();
             var classifyScope = _timeline.Measure("頂點分類");
-            foreach (var position in CollectVertexPositions(editor))
+            var allPositions = CollectVertexPositions(editor);
+            var assignedIndices = new HashSet<int>();
+            for (var positionIndex = 0; positionIndex < allPositions.Count; positionIndex++)
             {
-                double? targetZ = null;
-                foreach (var footprint in footprints)
+                var position = allPositions[positionIndex];
+                // 頂點正下方有板底（板投影內、不在洞內）→ 目標高程取所有覆蓋板底中最低者；
+                // 多塊樓板重疊（例如地下室板嵌在一樓板的開口內、或上下疊板）不再報錯。
+                if (FootprintCoverage.TryLowestBottomZ(
+                    footprints, ToPoint2D(position), xyTolerance, out var lowestBottomZ))
                 {
-                    if (!Polygon2D.Contains(footprint.OuterLoop, ToPoint2D(position), xyTolerance))
-                    {
-                        continue;
-                    }
-
-                    var bottomZ = footprint.BottomElevationAt(position.X, position.Y);
-                    if (targetZ.HasValue && Math.Abs(targetZ.Value - bottomZ) > elevationTolerance)
-                    {
-                        throw new InvalidOperationException("樓板投影重疊且目標高程衝突，已中止整地。");
-                    }
-
-                    targetZ = targetZ ?? bottomZ;
-                }
-
-                if (targetZ.HasValue)
-                {
-                    targets.Add(new VertexTarget(position, targetZ.Value));
+                    targets.Add(new VertexTarget(position, lowestBottomZ));
+                    assignedIndices.Add(positionIndex);
                 }
             }
 
             classifyScope.Dispose();
+
+            // 銜接帶頂點分類：投影外、距最近樓板邊界在帶寬內者，依距離場計算銜接目標高程。
+            if (settings.Mode != GradingMode.FootprintOnly)
+            {
+                var bandCandidateWidth = ToInternalMeters(
+                    settings.Mode == GradingMode.OffsetTransition
+                        ? settings.OffsetDistanceMeters
+                        : settings.MaxExtensionMeters);
+                var offsetWidthFeet = settings.Mode == GradingMode.OffsetTransition
+                    ? ToInternalMeters(settings.OffsetDistanceMeters)
+                    : 0.0;
+                // 不覆蓋政策（使用者裁決 2026-07-08）：放坡帶可能觸及的非控制樓板，
+                // 帶頂點落在其投影內時目標壓至板底以下（原本就埋在原地形下者不動）。
+                var capFloorFootprints = CollectCapFloorFootprints(doc, footprints, bandCandidateWidth);
+                var capTolerance = UnitUtils.ConvertToInternalUnits(
+                    BurialToleranceMillimeters, UnitTypeId.Millimeters);
+                var cappedFloorIds = new SortedSet<long>();
+                var unreadableCapFloorIds = new SortedSet<long>();
+                var bandScope = _timeline.Measure("銜接帶頂點分類");
+                for (var positionIndex = 0; positionIndex < allPositions.Count; positionIndex++)
+                {
+                    if (assignedIndices.Contains(positionIndex))
+                    {
+                        continue;
+                    }
+
+                    var position = allPositions[positionIndex];
+                    var sample = ToPoint2D(position);
+                    FloorFootprint nearestFootprint = null;
+                    var nearestFootprintIndex = -1;
+                    var nearestDistance = double.MaxValue;
+                    var nearestBoundary = default(Point2D);
+                    var nearestOnHole = false;
+                    for (var footprintIndex = 0; footprintIndex < footprints.Count; footprintIndex++)
+                    {
+                        var footprint = footprints[footprintIndex];
+                        // 最近邊界含洞邊：落在未被其他板填住的開口內的頂點，以洞緣為放坡起點。
+                        var (boundaryPoint, distance, onHole) = footprint.NearestBoundary(sample);
+                        if (distance < nearestDistance)
+                        {
+                            nearestDistance = distance;
+                            nearestFootprint = footprint;
+                            nearestFootprintIndex = footprintIndex;
+                            nearestBoundary = boundaryPoint;
+                            nearestOnHole = onHole;
+                        }
+                    }
+
+                    if (nearestFootprint == null || nearestDistance > bandCandidateWidth + xyTolerance)
+                    {
+                        continue;
+                    }
+
+                    var boundaryBottomZ = nearestFootprint.BottomElevationAt(nearestBoundary.X, nearestBoundary.Y);
+                    var localTerrainZ = position.Z;
+                    // V3-S2：距離場坡率取「最近邊界位置」生效值（逐邊政策＋角點混坡）。
+                    // 洞緣上的最近點不在外框邊上，逐邊政策坡率場不適用，改用預設坡率。
+                    var fieldRate = (nearestOnHole ? null : rateFields?[nearestFootprintIndex]?.RateAt(nearestBoundary))
+                        ?? settings.RunPerRise;
+                    var targetZ = settings.Mode == GradingMode.OffsetTransition
+                        ? TransitionGeometry.OffsetTargetZ(
+                            boundaryBottomZ, localTerrainZ, nearestDistance, offsetWidthFeet)
+                        : TransitionGeometry.SlopeTargetZ(
+                            boundaryBottomZ, localTerrainZ, nearestDistance, fieldRate);
+
+                    // 不覆蓋政策：頂點落在外露非控制樓板投影內（洞內不算）→ 目標壓至板底以下。
+                    foreach (var capFloor in capFloorFootprints)
+                    {
+                        double floorBottomZ;
+                        try
+                        {
+                            if (!capFloor.TryLowestBottomZ(sample, xyTolerance, out floorBottomZ))
+                            {
+                                continue;
+                            }
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // 非控制樓板只做壓蓋保護：取不到板底就略過該板（警告一次），不中止整批整地。
+                            unreadableCapFloorIds.Add(capFloor.FloorId);
+                            continue;
+                        }
+
+                        var capped = FloorBurialCheck.CapTargetZ(
+                            targetZ, localTerrainZ, floorBottomZ, capTolerance);
+                        if (capped < targetZ)
+                        {
+                            targetZ = capped;
+                            cappedFloorIds.Add(capFloor.FloorId);
+                        }
+                    }
+
+                    if (Math.Abs(targetZ - localTerrainZ) <= elevationTolerance)
+                    {
+                        continue;
+                    }
+
+                    targets.Add(new VertexTarget(position, targetZ));
+                }
+
+                bandScope.Dispose();
+
+                foreach (var cappedFloorId in cappedFloorIds)
+                {
+                    warnings.Add(
+                        $"非控制樓板 ID {cappedFloorId} 位於放坡帶內：設計地形已壓至其底面以下、不覆蓋該板；"
+                        + "如需連續放坡請將該板納入 floorIds 一併整地。");
+                }
+
+                foreach (var unreadableFloorId in unreadableCapFloorIds)
+                {
+                    warnings.Add(
+                        $"非控制樓板 ID {unreadableFloorId} 位於放坡帶內但取不到板底高程（非平面底面求交失敗），"
+                        + "已略過該板的壓蓋保護；請檢查整地後是否蓋過該板。");
+                }
+            }
 
             if (targets.Count == 0)
             {
@@ -412,7 +903,57 @@ namespace RevitMCP.Core.Grading
                     rayTopZ);
             }
 
-            return targets.Count;
+            if (settings.Mode != GradingMode.FootprintOnly)
+            {
+                using (_timeline.Measure("銜接帶包絡驗收"))
+                {
+                    VerifyTransitionBand(
+                        original, design, footprints, settings, rateFields,
+                        elevationTolerance, xyTolerance, rayBottomZ, rayTopZ);
+                }
+            }
+
+            // 非控制樓板覆蓋告警：Revit 的 overlap 警告會被 FailuresPreprocessor 自動消化、
+            // 不夠醒目（實機教訓 2026-07-07：坡道板未納入 floorIds 被 1:12 填坡整片蓋掉）。
+            // 只告警、不回滾——蓋掉可能是刻意的（如回填既有平台）。
+            using (_timeline.Measure("非控制樓板覆蓋檢查"))
+            {
+                WarnNonControlFloorBurial(
+                    doc, original, design, footprints, settings, rayBottomZ, rayTopZ, warnings);
+            }
+
+            // 方案指標：最大挖深/填高取自控制點原高程與目標高程差；
+            // 擾動面積 = 樓板投影面積（精確）＋銜接帶外圈面積（近似，圈點缺段時取樣不全）。
+            var disturbedArea = footprints.Sum(fp => fp.OwnRegionArea());
+            var disturbedAreaIsApproximate = false;
+            if (settings.Mode != GradingMode.FootprintOnly && transitionRings != null)
+            {
+                disturbedAreaIsApproximate = true;
+                for (var footprintIndex = 0; footprintIndex < footprints.Count; footprintIndex++)
+                {
+                    var ring = transitionRings[footprintIndex];
+                    if (ring.Count < 3)
+                    {
+                        continue;
+                    }
+
+                    var ringLoop = ring.Select(ToPoint2D).ToList();
+                    disturbedArea += Math.Max(
+                        Polygon2D.Area(ringLoop) - Polygon2D.Area(footprints[footprintIndex].OuterLoop),
+                        0);
+                }
+            }
+
+            return new GradingOutcome
+            {
+                ModifiedPointCount = targets.Count,
+                MaxCutDepthFeet = SchemeMetrics.MaxCutDepth(
+                    targets.Select(target => (target.Position.Z, target.TargetZ))),
+                MaxFillHeightFeet = SchemeMetrics.MaxFillHeight(
+                    targets.Select(target => (target.Position.Z, target.TargetZ))),
+                DisturbedAreaSquareFeet = disturbedArea,
+                DisturbedAreaIsApproximate = disturbedAreaIsApproximate
+            };
         }
 
         private readonly struct VertexTarget
@@ -431,60 +972,10 @@ namespace RevitMCP.Core.Grading
         private static double VertexMatchTolerance =>
             UnitUtils.ConvertToInternalUnits(10.0, UnitTypeId.Millimeters);
 
-        private static void EnsureNoConflictingOverlaps(
-            IReadOnlyList<FloorFootprint> footprints,
-            double xyTolerance,
-            double elevationTolerance)
-        {
-            for (var firstIndex = 0; firstIndex < footprints.Count; firstIndex++)
-            {
-                for (var secondIndex = firstIndex + 1; secondIndex < footprints.Count; secondIndex++)
-                {
-                    var first = footprints[firstIndex];
-                    var second = footprints[secondIndex];
-                    if (!Polygon2D.Overlaps(first.OuterLoop, second.OuterLoop, xyTolerance))
-                    {
-                        continue;
-                    }
-
-                    if (HasConflictingElevation(first, second, xyTolerance, elevationTolerance)
-                        || HasConflictingElevation(second, first, xyTolerance, elevationTolerance))
-                    {
-                        throw new InvalidOperationException(
-                            $"樓板 ID {first.FloorId} 與 {second.FloorId} 的投影重疊且底面高程不同，請先處理衝突。");
-                    }
-                }
-            }
-        }
-
-        private static bool HasConflictingElevation(
-            FloorFootprint sampled,
-            FloorFootprint other,
-            double xyTolerance,
-            double elevationTolerance)
-        {
-            foreach (var point in sampled.OuterLoop)
-            {
-                if (!Polygon2D.Contains(other.OuterLoop, point, xyTolerance))
-                {
-                    continue;
-                }
-
-                var sampledZ = sampled.BottomElevationAt(point.X, point.Y);
-                var otherZ = other.BottomElevationAt(point.X, point.Y);
-                if (Math.Abs(sampledZ - otherZ) > elevationTolerance)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static IReadOnlyList<Solid> CollectSolids(Toposolid toposolid)
+        internal static IReadOnlyList<Solid> CollectSolids(Element element)
         {
             var solids = new List<Solid>();
-            var geometry = toposolid.get_Geometry(new Options());
+            var geometry = element.get_Geometry(new Options());
             if (geometry != null)
             {
                 foreach (var geometryObject in geometry)
@@ -499,7 +990,7 @@ namespace RevitMCP.Core.Grading
             return solids;
         }
 
-        private static double? IntersectTerrainTopZ(
+        internal static double? IntersectTerrainTopZ(
             IReadOnlyList<Solid> solids,
             Point2D point,
             double rayBottomZ,
@@ -533,12 +1024,24 @@ namespace RevitMCP.Core.Grading
             return topZ;
         }
 
+        // SlabShapeVertex.IsValidObject is not in the Revit 2024.0 API; there the vertex
+        // array is read fresh from the editor each time, so a null check is sufficient.
+        // （移植自 main 13dcb49：Revit 2024.0 相容；2025 以上維持 IsValidObject。）
+        private static bool IsUsableVertex(SlabShapeVertex vertex)
+        {
+#if REVIT2025_OR_GREATER
+            return vertex != null && vertex.IsValidObject;
+#else
+            return vertex != null;
+#endif
+        }
+
         private static List<XYZ> CollectVertexPositions(SlabShapeEditor editor)
         {
             var positions = new List<XYZ>();
             foreach (SlabShapeVertex vertex in editor.SlabShapeVertices)
             {
-                if (vertex != null && vertex.IsValidObject)
+                if (IsUsableVertex(vertex))
                 {
                     positions.Add(vertex.Position);
                 }
@@ -547,18 +1050,15 @@ namespace RevitMCP.Core.Grading
             return positions;
         }
 
-        private static bool HasNearbyXY(IReadOnlyList<XYZ> points, XYZ candidate, double tolerance)
+        private static PointGridIndex BuildPointIndex(IReadOnlyList<XYZ> points, double tolerance)
         {
-            var toleranceSquared = tolerance * tolerance;
+            var index = new PointGridIndex(tolerance);
             foreach (var point in points)
             {
-                if (XYDistanceSquared(point, candidate) <= toleranceSquared)
-                {
-                    return true;
-                }
+                index.Add(point.X, point.Y);
             }
 
-            return false;
+            return index;
         }
 
         private static double XYDistanceSquared(XYZ first, XYZ second)
@@ -576,7 +1076,7 @@ namespace RevitMCP.Core.Grading
             var vertices = new List<SlabShapeVertex>();
             foreach (SlabShapeVertex vertex in editor.SlabShapeVertices)
             {
-                if (vertex != null && vertex.IsValidObject)
+                if (IsUsableVertex(vertex))
                 {
                     vertices.Add(vertex);
                 }
@@ -644,52 +1144,85 @@ namespace RevitMCP.Core.Grading
         private static void DrawBoundarySplitLines(
             SlabShapeEditor editor,
             IReadOnlyList<FloorFootprint> footprints,
+            IReadOnlyList<IReadOnlyList<Point2D?>> stepRings,
             double xyTolerance)
         {
             var vertices = new List<SlabShapeVertex>();
             foreach (SlabShapeVertex vertex in editor.SlabShapeVertices)
             {
-                if (vertex != null && vertex.IsValidObject)
+                if (IsUsableVertex(vertex))
                 {
                     vertices.Add(vertex);
                 }
             }
 
-            var matchTolerance = VertexMatchTolerance;
-            foreach (var footprint in footprints)
+            // 線段清單：外框與洞緣（洞緣也是板緣）＋階差環相鄰兩點（兩端都有點才連）。
+            var segments = new List<(Point2D Start, Point2D End)>();
+            foreach (var loop in footprints.SelectMany(footprint => footprint.AllLoops()))
             {
-                var loop = footprint.OuterLoop;
                 for (var index = 0; index < loop.Count; index++)
                 {
-                    var startVertex = FindNearestVertex(vertices, loop[index], matchTolerance);
-                    var endVertex = FindNearestVertex(vertices, loop[(index + 1) % loop.Count], matchTolerance);
-                    if (startVertex == null || endVertex == null)
-                    {
-                        // 邊界點可能因超出地形未建立（規則 7），跳過該段；完整性由表面抽樣驗收把關。
-                        continue;
-                    }
+                    segments.Add((loop[index], loop[(index + 1) % loop.Count]));
+                }
+            }
 
-                    if (XYDistanceSquared(startVertex.Position, endVertex.Position) <= xyTolerance * xyTolerance)
+            foreach (var ring in stepRings)
+            {
+                for (var index = 0; index < ring.Count; index++)
+                {
+                    var from = ring[index];
+                    var to = ring[(index + 1) % ring.Count];
+                    if (from.HasValue && to.HasValue)
                     {
-                        continue;
-                    }
-
-                    try
-                    {
-#if REVIT2026_OR_GREATER
-                        // Revit 2026 API 將 SlabShapeEditor.DrawSplitLine 更名為 AddSplitLine（參數不變）。
-                        editor.AddSplitLine(startVertex, endVertex);
-#else
-                        editor.DrawSplitLine(startVertex, endVertex);
-#endif
-                    }
-                    catch (Autodesk.Revit.Exceptions.ApplicationException)
-                    {
-                        // 既有摺線或退化線段會被 Revit 拒絕；缺段風險由表面抽樣驗收把關。
-                        continue;
+                        segments.Add((from.Value, to.Value));
                     }
                 }
             }
+
+            var matchTolerance = VertexMatchTolerance;
+            foreach (var segment in segments)
+            {
+                var startVertex = FindNearestVertex(vertices, segment.Start, matchTolerance);
+                var endVertex = FindNearestVertex(vertices, segment.End, matchTolerance);
+                if (startVertex == null || endVertex == null)
+                {
+                    // 邊界點可能因超出地形未建立（規則 7），跳過該段；完整性由表面抽樣驗收把關。
+                    continue;
+                }
+
+                if (XYDistanceSquared(startVertex.Position, endVertex.Position) <= xyTolerance * xyTolerance)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    DrawSlabSplitLine(editor, startVertex, endVertex);
+                }
+                catch (Autodesk.Revit.Exceptions.ApplicationException)
+                {
+                    // 既有摺線或退化線段會被 Revit 拒絕；缺段風險由表面抽樣驗收把關。
+                    continue;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 2026-07-10：SlabShapeEditor.DrawSplitLine 於 Revit 2025 起棄用、2026 移除，
+        /// 改用 AddSplitLine（參數相同、回傳型別不同，本專案兩處呼叫都不用回傳值）。
+        /// 查證來源：revitapidocs.com DrawSplitLine/AddSplitLine 方法頁（2025/2026）。
+        /// AddSplitLine 僅 2025+ 存在，R22~R24 仍須呼叫 DrawSplitLine——單一程式碼庫同時
+        /// 編譯五個 Revit 版本，用 Nice3point SDK 自動產生的 REVIT2025_OR_GREATER 版本條件式
+        /// 收斂成一個共用入口，避免兩處呼叫各自寫一份 #if 之後漏改。
+        /// </summary>
+        private static void DrawSlabSplitLine(
+            SlabShapeEditor editor, SlabShapeVertex startVertex, SlabShapeVertex endVertex)
+        {
+#if REVIT2025_OR_GREATER
+            editor.AddSplitLine(startVertex, endVertex);
+#else
+            editor.DrawSplitLine(startVertex, endVertex);
+#endif
         }
 
         private static SlabShapeVertex FindNearestVertex(
@@ -713,6 +1246,716 @@ namespace RevitMCP.Core.Grading
             }
 
             return nearestDistanceSquared <= matchTolerance * matchTolerance ? nearest : null;
+        }
+
+        private static double ToInternalMeters(double meters)
+        {
+            return UnitUtils.ConvertToInternalUnits(meters, UnitTypeId.Meters);
+        }
+
+        /// <summary>V3-S2：逐板建邊界坡率場；僅放坡模式＋板帶政策時生效，其餘為 null（單一坡率行為不變）。</summary>
+        private static IReadOnlyList<BoundaryRateField> BuildBoundaryRateFields(
+            IReadOnlyList<FloorFootprint> footprints,
+            TransitionSettings settings,
+            ICollection<string> warnings)
+        {
+            var fields = new BoundaryRateField[footprints.Count];
+            for (var index = 0; index < footprints.Count; index++)
+            {
+                var footprint = footprints[index];
+                var policies = footprint.EdgePolicies;
+                if (policies == null || policies.Count == 0)
+                {
+                    continue;
+                }
+
+                if (settings.Mode != GradingMode.SlopeTransition)
+                {
+                    warnings.Add(
+                        $"樓板 ID {footprint.FloorId} 帶 {policies.Count} 條邊坡率政策，"
+                        + "但僅 slope_transition（放坡）模式生效，本次已忽略。");
+                    continue;
+                }
+
+                var (edgeRates, unmatched) = EdgeSlopePolicies.MatchEdgeRates(
+                    footprint.OutlineLoop, policies, settings.RunPerRise);
+                if (unmatched.Count > 0)
+                {
+                    warnings.Add(
+                        $"樓板 ID {footprint.FloorId} 有 {unmatched.Count} 條邊坡率政策找不到對應邊"
+                        + "（板輪廓改過？），已忽略——請以「邊坡率」重新指定。");
+                }
+
+                if (edgeRates.Any(rate => Math.Abs(rate - settings.RunPerRise) > 1e-12))
+                {
+                    fields[index] = new BoundaryRateField(
+                        footprint.OutlineLoop, edgeRates, ToInternalMeters(BoundaryRateBlendMeters));
+                }
+            }
+
+            return fields;
+        }
+
+        /// <summary>逐邊坡率的角點混坡長度（公尺）。</summary>
+        private const double BoundaryRateBlendMeters = 2.0;
+
+        private (IReadOnlyList<IReadOnlyList<XYZ>> Rings, IReadOnlyList<IReadOnlyCollection<int>> RingBreaks, IReadOnlyList<XYZ> BandFill) BuildTransitionRings(
+            IReadOnlyList<Solid> solids,
+            IReadOnlyList<FloorFootprint> footprints,
+            TransitionSettings settings,
+            IReadOnlyList<BoundaryRateField> rateFields,
+            double xyTolerance,
+            double elevationTolerance,
+            double rayBottomZ,
+            double rayTopZ,
+            ICollection<string> warnings)
+        {
+            var offsetFeet = settings.Mode == GradingMode.OffsetTransition
+                ? ToInternalMeters(settings.OffsetDistanceMeters)
+                : 0.0;
+            var maxExtensionFeet = settings.Mode == GradingMode.SlopeTransition
+                ? ToInternalMeters(settings.MaxExtensionMeters)
+                : 0.0;
+            var rings = new List<IReadOnlyList<XYZ>>(footprints.Count);
+            var ringBreaks = new List<IReadOnlyCollection<int>>(footprints.Count);
+            var bandFill = new List<XYZ>();
+            for (var footprintIndex = 0; footprintIndex < footprints.Count; footprintIndex++)
+            {
+                var footprint = footprints[footprintIndex];
+                var rateField = rateFields?[footprintIndex];
+                var loop = footprint.OuterLoop;
+                // 2026-07-05：改用「直邊細分＋凸角圓弧」密錨點取代每頂點單一角平分點，
+                // 讓控制環貼合距離場真實坡腳（凸角圓弧、凹角收斂），消除稀疏圈點造成的三角網過衝（offset 包絡失敗根因）。
+                var anchors = Polygon2D.DensifiedBoundaryWithCornerArcs(
+                    loop, RingMaxChordFeet, RingArcMaxStepRadians);
+                var ring = new List<XYZ>(anchors.Count);
+                // 2026-07-08 實機教訓：錨點被跳過（鄰板投影/超出地形/無帶可放）時摺線必須斷段，
+                // 封圈連弦會從高處斜切樓板上空、SlabShape 沿線抬升成垂直細片鰭。
+                var breakTracker = new RingBreakTracker();
+                var cappedCount = 0;
+                var maxResidualFeet = 0.0;
+                foreach (var (boundaryPoint, direction) in anchors)
+                {
+                    var boundaryBottomZ = footprint.BottomElevationAt(boundaryPoint.X, boundaryPoint.Y);
+                    // V3-S2：此錨點生效坡率（逐邊政策＋角點混坡）；無政策＝整圈預設坡率。
+                    var anchorRate = rateField?.RateAt(boundaryPoint) ?? settings.RunPerRise;
+                    double extension;
+                    if (settings.Mode == GradingMode.OffsetTransition)
+                    {
+                        extension = offsetFeet;
+                    }
+                    else
+                    {
+                        // 定點迭代：放坡與地形相交距離依地形起伏而變，迭代 8 輪足夠收斂；
+                        // 未收斂不報錯——最終高程由距離場函式決定，圈點只是網格密度控制。
+                        extension = maxExtensionFeet;
+                        for (var iteration = 0; iteration < 8; iteration++)
+                        {
+                            var probe = new Point2D(
+                                boundaryPoint.X + (direction.X * extension),
+                                boundaryPoint.Y + (direction.Y * extension));
+                            var probeTerrainZ = IntersectTerrainTopZ(solids, probe, rayBottomZ, rayTopZ);
+                            if (!probeTerrainZ.HasValue)
+                            {
+                                break;
+                            }
+
+                            var needed = TransitionGeometry.SlopeExtensionNeeded(
+                                boundaryBottomZ, probeTerrainZ.Value, anchorRate);
+                            extension = Math.Min(needed, maxExtensionFeet);
+                        }
+
+                        if (extension < xyTolerance)
+                        {
+                            breakTracker.MarkSkipped();
+                            continue; // 地形已在板底高程，無帶可放。
+                        }
+                    }
+
+                    var ringXY = new Point2D(
+                        boundaryPoint.X + (direction.X * extension),
+                        boundaryPoint.Y + (direction.Y * extension));
+                    if (footprints.Any(other => other.CoversXY(ringXY, xyTolerance)))
+                    {
+                        breakTracker.MarkSkipped();
+                        continue; // 凹角或鄰板：圈點落回投影內時跳過，缺段由鄰板邊界摺線把關。
+                    }
+
+                    var terrainZ = IntersectTerrainTopZ(solids, ringXY, rayBottomZ, rayTopZ);
+                    if (!terrainZ.HasValue)
+                    {
+                        breakTracker.MarkSkipped();
+                        continue; // 規則 7：超出地形不處理。
+                    }
+
+                    if (settings.Mode == GradingMode.SlopeTransition)
+                    {
+                        var targetAtRing = TransitionGeometry.SlopeTargetZ(
+                            boundaryBottomZ, terrainZ.Value, extension, anchorRate);
+                        var residual = Math.Abs(targetAtRing - terrainZ.Value);
+                        if (extension >= maxExtensionFeet - xyTolerance && residual > elevationTolerance)
+                        {
+                            cappedCount++;
+                            maxResidualFeet = Math.Max(maxResidualFeet, residual);
+                        }
+                    }
+
+                    ring.Add(new XYZ(ringXY.X, ringXY.Y, terrainZ.Value));
+                    breakTracker.MarkAdded();
+
+                    // 徑向填充：在此錨點的放坡帶寬度中間每 RadialFillStepFeet 補控制點，
+                    // 供距離場分類賦予漸變目標高程，砍除跨帶寬三角網鼓起（offset 陡坡地包絡殘留）。
+                    for (var fillDistance = RadialFillStepFeet;
+                        fillDistance < extension - (RadialFillStepFeet / 2.0);
+                        fillDistance += RadialFillStepFeet)
+                    {
+                        var fillXY = new Point2D(
+                            boundaryPoint.X + (direction.X * fillDistance),
+                            boundaryPoint.Y + (direction.Y * fillDistance));
+                        if (footprints.Any(other => other.CoversXY(fillXY, xyTolerance)))
+                        {
+                            continue;
+                        }
+
+                        var fillTerrainZ = IntersectTerrainTopZ(solids, fillXY, rayBottomZ, rayTopZ);
+                        if (fillTerrainZ.HasValue)
+                        {
+                            bandFill.Add(new XYZ(fillXY.X, fillXY.Y, fillTerrainZ.Value));
+                        }
+                    }
+                }
+
+                if (cappedCount > 0)
+                {
+                    var residualMeters = UnitUtils.ConvertFromInternalUnits(maxResidualFeet, UnitTypeId.Meters);
+                    warnings.Add(
+                        $"樓板 ID {footprint.FloorId} 放坡有 {cappedCount} 個邊界點在 maxExtension 上限截止，"
+                        + $"殘留高差最大 {residualMeters:F2} m。");
+                }
+
+                rings.Add(ring);
+                ringBreaks.Add(breakTracker.Finalize());
+            }
+
+            return (rings, ringBreaks, bandFill);
+        }
+
+        private static void DrawRingSplitLines(
+            SlabShapeEditor editor,
+            IReadOnlyList<IReadOnlyList<XYZ>> rings,
+            IReadOnlyList<IReadOnlyCollection<int>> ringBreaks,
+            double xyTolerance)
+        {
+            var vertices = new List<SlabShapeVertex>();
+            foreach (SlabShapeVertex vertex in editor.SlabShapeVertices)
+            {
+                if (IsUsableVertex(vertex))
+                {
+                    vertices.Add(vertex);
+                }
+            }
+
+            var matchTolerance = VertexMatchTolerance;
+            for (var ringIndex = 0; ringIndex < rings.Count; ringIndex++)
+            {
+                var ring = rings[ringIndex];
+                var breaks = ringBreaks != null && ringIndex < ringBreaks.Count
+                    ? ringBreaks[ringIndex]
+                    : null;
+                for (var index = 0; index < ring.Count; index++)
+                {
+                    if (breaks != null && breaks.Contains(index))
+                    {
+                        // 斷段（錨點缺口）：不連弦，缺口段地形由鄰板邊界摺線或原地形自身把關。
+                        continue;
+                    }
+
+                    var startVertex = FindNearestVertex(vertices, ToPoint2D(ring[index]), matchTolerance);
+                    var endVertex = FindNearestVertex(
+                        vertices, ToPoint2D(ring[(index + 1) % ring.Count]), matchTolerance);
+                    if (startVertex == null || endVertex == null)
+                    {
+                        continue;
+                    }
+
+                    if (XYDistanceSquared(startVertex.Position, endVertex.Position) <= xyTolerance * xyTolerance)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        DrawSlabSplitLine(editor, startVertex, endVertex);
+                    }
+                    catch (Autodesk.Revit.Exceptions.ApplicationException)
+                    {
+                        continue; // 既有摺線或退化線段；缺段風險由包絡驗收把關。
+                    }
+                }
+            }
+        }
+
+        // 非控制樓板覆蓋告警：取樣步距 2 m、覆蓋門檻 50 mm（告警用途，非工程閘門）。
+        private const double BurialSampleStepMillimeters = 2000.0;
+        private const double BurialToleranceMillimeters = 50.0;
+
+        /// <summary>擾動範圍外框：全部控制樓板投影包圍盒外擴帶寬。</summary>
+        private static (double MinX, double MinY, double MaxX, double MaxY) ComputeDisturbedExtent(
+            IReadOnlyList<FloorFootprint> footprints,
+            double bandWidth)
+        {
+            var minX = double.MaxValue;
+            var minY = double.MaxValue;
+            var maxX = double.MinValue;
+            var maxY = double.MinValue;
+            foreach (var footprint in footprints.SelectMany(fp => fp.SplitRegions()))
+            {
+                foreach (var point in footprint.OuterLoop)
+                {
+                    minX = Math.Min(minX, point.X);
+                    minY = Math.Min(minY, point.Y);
+                    maxX = Math.Max(maxX, point.X);
+                    maxY = Math.Max(maxY, point.Y);
+                }
+            }
+
+            return (minX - bandWidth, minY - bandWidth, maxX + bandWidth, maxY + bandWidth);
+        }
+
+        /// <summary>
+        /// 連續放坡：迭代發現「會被距離場覆蓋的外露非控制樓板」並納入控制樓板清單。
+        /// 每輪以當前清單重建坡率場與候選集（新納入樓板的放坡帶可能再覆蓋更外圍的樓板），
+        /// 至無新增或達輪數上限為止；與既有控制板投影重疊衝突者跳過（退回帶頂點壓蓋保護）。
+        /// </summary>
+        private static IReadOnlyList<FloorFootprint> AutoIncludeCoveredFloors(
+            Document doc,
+            Toposolid design,
+            IReadOnlyList<FloorFootprint> footprints,
+            TransitionSettings settings,
+            double xyTolerance,
+            double elevationTolerance,
+            ICollection<string> warnings)
+        {
+            var terrainSolids = CollectSolids(design);
+            var boundingBox = design.get_BoundingBox(null);
+            if (terrainSolids.Count == 0 || boundingBox == null)
+            {
+                return footprints; // 拿不到幾何就不擴充；覆蓋風險由壓蓋與告警把關。
+            }
+
+            var rayBottomZ = boundingBox.Min.Z - 10.0;
+            var rayTopZ = boundingBox.Max.Z + 10.0;
+            var bandWidth = ToInternalMeters(settings.Mode == GradingMode.OffsetTransition
+                ? settings.OffsetDistanceMeters
+                : settings.MaxExtensionMeters);
+            var offsetWidthFeet = settings.Mode == GradingMode.OffsetTransition
+                ? ToInternalMeters(settings.OffsetDistanceMeters)
+                : 0.0;
+            var sampleStep = UnitUtils.ConvertToInternalUnits(
+                BurialSampleStepMillimeters, UnitTypeId.Millimeters);
+            var tolerance = UnitUtils.ConvertToInternalUnits(
+                BurialToleranceMillimeters, UnitTypeId.Millimeters);
+
+            var working = footprints.ToList();
+            const int maxRounds = 5;
+            for (var round = 0; round < maxRounds; round++)
+            {
+                // 政策匹配警告只在正式建場（ApplyGrading 本體）時記；發現階段用暫存清單避免重複。
+                var probeWarnings = new List<string>();
+                var rateFields = BuildBoundaryRateFields(working, settings, probeWarnings);
+                var candidates = CollectCapFloorFootprints(doc, working, bandWidth);
+                var added = false;
+                foreach (var candidate in candidates)
+                {
+                    var samples = new List<(double FloorBottomZ, double OriginalZ, double FieldTargetZ)>();
+                    var candidateUnreadable = false;
+                    var extent = ComputeDisturbedExtent(new[] { candidate }, 0.0);
+                    for (var x = extent.MinX + (sampleStep / 2); x <= extent.MaxX; x += sampleStep)
+                    {
+                        for (var y = extent.MinY + (sampleStep / 2); y <= extent.MaxY; y += sampleStep)
+                        {
+                            var sample = new Point2D(x, y);
+                            // 覆蓋判定含洞、含候選板的全部朝下面；落在洞內的取樣點不屬該板。
+                            double candidateBottomZ;
+                            try
+                            {
+                                if (!candidate.TryLowestBottomZ(sample, xyTolerance, out candidateBottomZ))
+                                {
+                                    continue;
+                                }
+                            }
+                            catch (InvalidOperationException)
+                            {
+                                candidateUnreadable = true;
+                                continue;
+                            }
+
+                            var originalZ = IntersectTerrainTopZ(
+                                terrainSolids, sample, rayBottomZ, rayTopZ);
+                            if (!originalZ.HasValue)
+                            {
+                                continue; // 規則 7：超出地形不處理。
+                            }
+
+                            var nearestDistance = double.MaxValue;
+                            var nearestIndex = -1;
+                            var nearestBoundary = default(Point2D);
+                            var nearestOnHole = false;
+                            for (var index = 0; index < working.Count; index++)
+                            {
+                                var (boundaryPoint, distance, onHole) = working[index].NearestBoundary(sample);
+                                if (distance < nearestDistance)
+                                {
+                                    nearestDistance = distance;
+                                    nearestIndex = index;
+                                    nearestBoundary = boundaryPoint;
+                                    nearestOnHole = onHole;
+                                }
+                            }
+
+                            if (nearestIndex < 0 || nearestDistance > bandWidth + xyTolerance)
+                            {
+                                continue; // 帶外：距離場不會動到這裡。
+                            }
+
+                            var boundaryBottomZ = working[nearestIndex]
+                                .BottomElevationAt(nearestBoundary.X, nearestBoundary.Y);
+                            var fieldRate = (nearestOnHole ? null : rateFields?[nearestIndex]?.RateAt(nearestBoundary))
+                                ?? settings.RunPerRise;
+                            var fieldTarget = settings.Mode == GradingMode.OffsetTransition
+                                ? TransitionGeometry.OffsetTargetZ(
+                                    boundaryBottomZ, originalZ.Value, nearestDistance, offsetWidthFeet)
+                                : TransitionGeometry.SlopeTargetZ(
+                                    boundaryBottomZ, originalZ.Value, nearestDistance, fieldRate);
+                            samples.Add((
+                                candidateBottomZ,
+                                originalZ.Value,
+                                fieldTarget));
+                        }
+                    }
+
+                    if (candidateUnreadable)
+                    {
+                        warnings.Add(
+                            $"非控制樓板 ID {candidate.FloorId} 取不到部分板底高程（非平面底面求交失敗），"
+                            + "已略過自動納入連續放坡；該板仍由壓蓋保護處理。");
+                        continue;
+                    }
+
+                    if (!FloorBurialCheck.ShouldAutoInclude(samples, tolerance))
+                    {
+                        continue;
+                    }
+
+                    // 與既有控制板投影重疊且板底高程衝突 → 無法納入，退回壓蓋保護（共邊等高不算衝突）。
+                    // 判斷只用於「要不要自動納入」：整地主流程的重疊已改取最低板底、不再報錯，
+                    // 但自動納入的非控制板若與控制板疊在同一處又不等高，納入會改變使用者沒選的板的處理，故仍退回壓蓋。
+                    var candidateRegions = candidate.SplitRegions();
+                    bool conflicting;
+                    try
+                    {
+                        conflicting = candidateRegions.Any(region => working.Any(existing =>
+                            FootprintCoverage.HasElevationConflict(
+                                existing, region, xyTolerance, elevationTolerance)));
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        warnings.Add(
+                            $"非控制樓板 ID {candidate.FloorId} 取不到板底高程（非平面底面求交失敗），已略過自動納入連續放坡。");
+                        continue;
+                    }
+
+                    if (conflicting)
+                    {
+                        warnings.Add(
+                            $"非控制樓板 ID {candidate.FloorId} 會被放坡覆蓋，但與控制樓板投影重疊且底面高程衝突，"
+                            + "無法自動納入連續放坡；退回不覆蓋壓蓋保護（板緣將出現高差）。");
+                        continue;
+                    }
+
+                    working.AddRange(candidateRegions);
+                    added = true;
+                    warnings.Add(
+                        $"非控制樓板 ID {candidate.FloorId} 會被放坡覆蓋，已自動納入控制樓板連續放坡"
+                        + "（地形沿板底通過、於板緣接續放坡）。");
+                }
+
+                if (!added)
+                {
+                    break;
+                }
+            }
+
+            return working;
+        }
+
+        /// <summary>
+        /// 不覆蓋政策：蒐集放坡帶可能觸及的非控制樓板 footprint（帶頂點壓蓋用）。
+        /// 底面抽取失敗的特殊樓板跳過——留給覆蓋告警把關。
+        /// </summary>
+        private static IReadOnlyList<FloorFootprint> CollectCapFloorFootprints(
+            Document doc,
+            IReadOnlyList<FloorFootprint> footprints,
+            double bandWidth)
+        {
+            var extent = ComputeDisturbedExtent(footprints, bandWidth);
+            var controlFloorIds = new HashSet<long>(footprints.Select(fp => fp.FloorId));
+            var capFloors = new List<FloorFootprint>();
+            foreach (var floor in new FilteredElementCollector(doc).OfClass(typeof(Floor)).Cast<Floor>())
+            {
+                long floorId = floor.Id.GetIdValue();
+                if (controlFloorIds.Contains(floorId))
+                {
+                    continue;
+                }
+
+                var bounds = floor.get_BoundingBox(null);
+                if (bounds == null
+                    || bounds.Max.X < extent.MinX || bounds.Min.X > extent.MaxX
+                    || bounds.Max.Y < extent.MinY || bounds.Min.Y > extent.MaxY)
+                {
+                    continue; // 樓板不在擾動範圍內。
+                }
+
+                try
+                {
+                    capFloors.Add(ExtractBottomFootprint(floor));
+                }
+                catch (InvalidOperationException)
+                {
+                    // 非單一平面底面等特殊樓板：無法壓蓋，由覆蓋告警把關。
+                }
+            }
+
+            return capFloors;
+        }
+
+        /// <summary>
+        /// 掃描擾動範圍（控制樓板投影外擴帶寬）內的非控制樓板，
+        /// 以 FloorBurialCheck 判定整地是否「新增」蓋過其頂面；有則加告警（不回滾）。
+        /// </summary>
+        private static void WarnNonControlFloorBurial(
+            Document doc,
+            Toposolid original,
+            Toposolid design,
+            IReadOnlyList<FloorFootprint> footprints,
+            TransitionSettings settings,
+            double rayBottomZ,
+            double rayTopZ,
+            ICollection<string> warnings)
+        {
+            var originalSolids = CollectSolids(original);
+            var designSolids = CollectSolids(design);
+            if (originalSolids.Count == 0 || designSolids.Count == 0)
+            {
+                return; // 告警檢查拿不到幾何就靜默跳過，不阻斷整地。
+            }
+
+            var bandWidth = settings.Mode == GradingMode.FootprintOnly
+                ? 0.0
+                : ToInternalMeters(settings.Mode == GradingMode.OffsetTransition
+                    ? settings.OffsetDistanceMeters
+                    : settings.MaxExtensionMeters);
+
+            var extent = ComputeDisturbedExtent(footprints, bandWidth);
+            var controlFloorIds = new HashSet<long>(footprints.Select(fp => fp.FloorId));
+            var sampleStep = UnitUtils.ConvertToInternalUnits(
+                BurialSampleStepMillimeters, UnitTypeId.Millimeters);
+            var tolerance = UnitUtils.ConvertToInternalUnits(
+                BurialToleranceMillimeters, UnitTypeId.Millimeters);
+
+            var floors = new FilteredElementCollector(doc).OfClass(typeof(Floor)).Cast<Floor>();
+            foreach (var floor in floors)
+            {
+                long floorId = floor.Id.GetIdValue();
+                if (controlFloorIds.Contains(floorId))
+                {
+                    continue;
+                }
+
+                var bounds = floor.get_BoundingBox(null);
+                if (bounds == null)
+                {
+                    continue;
+                }
+
+                var minX = Math.Max(bounds.Min.X, extent.MinX);
+                var maxX = Math.Min(bounds.Max.X, extent.MaxX);
+                var minY = Math.Max(bounds.Min.Y, extent.MinY);
+                var maxY = Math.Min(bounds.Max.Y, extent.MaxY);
+                if (minX > maxX || minY > maxY)
+                {
+                    continue; // 樓板不在擾動範圍內。
+                }
+
+                var floorSolids = CollectSolids(floor);
+                if (floorSolids.Count == 0)
+                {
+                    continue;
+                }
+
+                var samples = new List<(double FloorTopZ, double OriginalZ, double DesignZ)>();
+                void AddSample(double x, double y)
+                {
+                    var point = new Point2D(x, y);
+                    var floorTopZ = IntersectTerrainTopZ(floorSolids, point, rayBottomZ, rayTopZ);
+                    if (!floorTopZ.HasValue)
+                    {
+                        return; // 射線沒打到樓板（重疊框的空角）。
+                    }
+
+                    var originalZ = IntersectTerrainTopZ(originalSolids, point, rayBottomZ, rayTopZ);
+                    var designZ = IntersectTerrainTopZ(designSolids, point, rayBottomZ, rayTopZ);
+                    if (originalZ.HasValue && designZ.HasValue)
+                    {
+                        samples.Add((floorTopZ.Value, originalZ.Value, designZ.Value));
+                    }
+                }
+
+                for (var x = minX + (sampleStep / 2); x <= maxX; x += sampleStep)
+                {
+                    for (var y = minY + (sampleStep / 2); y <= maxY; y += sampleStep)
+                    {
+                        AddSample(x, y);
+                    }
+                }
+
+                if (samples.Count == 0)
+                {
+                    // 細長薄板可能整片落在步距之間，至少取重疊框中心一點。
+                    AddSample((minX + maxX) / 2, (minY + maxY) / 2);
+                }
+
+                var (newlyBuried, maxNewDepth) = FloorBurialCheck.Evaluate(samples, tolerance);
+                if (newlyBuried)
+                {
+                    var depthMeters = UnitUtils.ConvertFromInternalUnits(maxNewDepth, UnitTypeId.Meters);
+                    warnings.Add(
+                        $"非控制樓板 ID {floorId} 整地後被設計地形覆蓋（新增埋深最大 {depthMeters:F2} m）；"
+                        + "若需保留外露，請將該板納入 floorIds 一併整地，或調整坡率／邊坡率政策。");
+                }
+            }
+        }
+
+        // 銜接帶粗閘門：帶內為近似銜接面（非 2 mm 工程保證），此閘門抓「跨越樓板上空／
+        // 漏摺線」級錯誤；土方量以實際網格計算，數字仍精確。
+        private const double TransitionBandToleranceMillimeters = 500.0;
+
+        private static void VerifyTransitionBand(
+            Toposolid original,
+            Toposolid design,
+            IReadOnlyList<FloorFootprint> footprints,
+            TransitionSettings settings,
+            IReadOnlyList<BoundaryRateField> rateFields,
+            double elevationTolerance,
+            double xyTolerance,
+            double rayBottomZ,
+            double rayTopZ)
+        {
+            var originalSolids = CollectSolids(original);
+            var designSolids = CollectSolids(design);
+            if (originalSolids.Count == 0 || designSolids.Count == 0)
+            {
+                throw new InvalidOperationException("包絡驗收無法取得原地形或設計地形的實體幾何。");
+            }
+
+            var bandTolerance = UnitUtils.ConvertToInternalUnits(
+                TransitionBandToleranceMillimeters, UnitTypeId.Millimeters);
+            var boundaryMargin = UnitUtils.ConvertToInternalUnits(300, UnitTypeId.Millimeters);
+            var sampleStep = UnitUtils.ConvertToInternalUnits(2000, UnitTypeId.Millimeters);
+            var bandWidth = ToInternalMeters(settings.Mode == GradingMode.OffsetTransition
+                ? settings.OffsetDistanceMeters
+                : settings.MaxExtensionMeters);
+            for (var footprintIndex = 0; footprintIndex < footprints.Count; footprintIndex++)
+            {
+                var footprint = footprints[footprintIndex];
+                var loop = footprint.OuterLoop;
+                var minX = double.MaxValue;
+                var minY = double.MaxValue;
+                var maxX = double.MinValue;
+                var maxY = double.MinValue;
+                foreach (var point in loop)
+                {
+                    minX = Math.Min(minX, point.X);
+                    minY = Math.Min(minY, point.Y);
+                    maxX = Math.Max(maxX, point.X);
+                    maxY = Math.Max(maxY, point.Y);
+                }
+
+                for (var x = minX - bandWidth + (sampleStep / 2); x <= maxX + bandWidth; x += sampleStep)
+                {
+                    for (var y = minY - bandWidth + (sampleStep / 2); y <= maxY + bandWidth; y += sampleStep)
+                    {
+                        var sample = new Point2D(x, y);
+                        if (footprints.Any(any => any.CoversXY(sample, xyTolerance)))
+                        {
+                            continue; // 投影內由既有 2 mm 抽樣把關。
+                        }
+
+                        var (boundaryPoint, distance, onHole) = footprint.NearestBoundary(sample);
+                        if (distance < boundaryMargin || distance > bandWidth - boundaryMargin)
+                        {
+                            continue;
+                        }
+
+                        // 頂點分類只認「最近邊界」所屬的那一面（同距取序號小者）；驗收也只檢查該面，
+                        // 避免同一樓板的多個朝下面、或相鄰階差板，以不是實際施放者的板底誤判包絡。
+                        var isNearestFootprint = true;
+                        for (var otherIndex = 0; otherIndex < footprints.Count && isNearestFootprint; otherIndex++)
+                        {
+                            if (otherIndex == footprintIndex)
+                            {
+                                continue;
+                            }
+
+                            var otherDistance = footprints[otherIndex].NearestBoundary(sample).Distance;
+                            if (otherIndex < footprintIndex ? otherDistance <= distance : otherDistance < distance)
+                            {
+                                isNearestFootprint = false;
+                            }
+                        }
+
+                        if (!isNearestFootprint)
+                        {
+                            continue;
+                        }
+
+                        var terrainZ = IntersectTerrainTopZ(originalSolids, sample, rayBottomZ, rayTopZ);
+                        var designZ = IntersectTerrainTopZ(designSolids, sample, rayBottomZ, rayTopZ);
+                        if (!terrainZ.HasValue || !designZ.HasValue)
+                        {
+                            continue; // 規則 7：超出地形不檢查。
+                        }
+
+                        var boundaryBottomZ = footprint.BottomElevationAt(boundaryPoint.X, boundaryPoint.Y);
+                        if (settings.Mode == GradingMode.SlopeTransition)
+                        {
+                            // V3-S2：貼合判定用該取樣點最近邊界位置的生效坡率（逐邊政策＋角點混坡），
+                            // 與放坡寫入端同一個坡率場；用預設坡率會在例外邊誤判帶內外。
+                            var fieldRate = (onHole ? null : rateFields?[footprintIndex]?.RateAt(boundaryPoint))
+                                ?? settings.RunPerRise;
+                            var targetZ = TransitionGeometry.SlopeTargetZ(
+                                boundaryBottomZ, terrainZ.Value, distance, fieldRate);
+                            if (Math.Abs(targetZ - terrainZ.Value) <= elevationTolerance)
+                            {
+                                continue; // 帶外：放坡已在此距離前貼合地形。
+                            }
+                        }
+
+                        var lower = Math.Min(boundaryBottomZ, terrainZ.Value) - bandTolerance;
+                        var upper = Math.Max(boundaryBottomZ, terrainZ.Value) + bandTolerance;
+                        if (designZ.Value < lower || designZ.Value > upper)
+                        {
+                            var deviationMeters = UnitUtils.ConvertFromInternalUnits(
+                                designZ.Value > upper ? designZ.Value - upper : lower - designZ.Value,
+                                UnitTypeId.Meters);
+                            throw new InvalidOperationException(
+                                $"樓板 ID {footprint.FloorId} 銜接帶抽樣超出包絡 {deviationMeters:F2} m"
+                                + "（容許 0.5 m），疑似網格跨越或摺線缺漏，已回滾整地。");
+                        }
+                    }
+                }
+            }
         }
 
         private static void VerifySurfaceAgainstFootprints(
@@ -751,12 +1994,26 @@ namespace RevitMCP.Core.Grading
                     for (var y = minY + sampleStep / 2; y <= maxY; y += sampleStep)
                     {
                         var sample = new Point2D(x, y);
-                        if (!Polygon2D.Contains(loop, sample, xyTolerance))
+                        // 洞內的點不屬該板；洞緣（含洞邊界 margin 內）與外框一樣略過。
+                        if (!footprint.CoversOwnRegion(sample, xyTolerance))
                         {
                             continue;
                         }
 
-                        if (DistanceToBoundary(loop, sample) < boundaryMargin)
+                        // 任一塊板（含洞緣）的邊界 margin 內都略過：相鄰／重疊板底不同高時，
+                        // 共邊旁有階差環（StepInsetMillimeters，遠小於 margin），階差區落在略過帶內；
+                        // 不限覆蓋此點的板——較低板的板緣外側、仍在較高板內的取樣點同樣受階差影響。
+                        var nearAnyBoundary = false;
+                        foreach (var other in footprints)
+                        {
+                            if (other.NearestBoundary(sample).Distance < boundaryMargin)
+                            {
+                                nearAnyBoundary = true;
+                                break;
+                            }
+                        }
+
+                        if (nearAnyBoundary)
                         {
                             continue;
                         }
@@ -768,7 +2025,12 @@ namespace RevitMCP.Core.Grading
                             continue;
                         }
 
-                        var bottomZ = footprint.BottomElevationAt(x, y);
+                        // 期望高程＝該點正下方所有板底的最低者（與頂點分類同一規則）。
+                        if (!FootprintCoverage.TryLowestBottomZ(footprints, sample, xyTolerance, out var bottomZ))
+                        {
+                            continue;
+                        }
+
                         if (Math.Abs(surfaceZ.Value - bottomZ) > elevationTolerance)
                         {
                             var deviationMillimeters = UnitUtils.ConvertFromInternalUnits(
@@ -781,35 +2043,6 @@ namespace RevitMCP.Core.Grading
                     }
                 }
             }
-        }
-
-        private static double DistanceToBoundary(IReadOnlyList<Point2D> loop, Point2D point)
-        {
-            var minDistanceSquared = double.MaxValue;
-            for (var index = 0; index < loop.Count; index++)
-            {
-                var start = loop[index];
-                var end = loop[(index + 1) % loop.Count];
-                var edgeX = end.X - start.X;
-                var edgeY = end.Y - start.Y;
-                var lengthSquared = edgeX * edgeX + edgeY * edgeY;
-                double t = 0;
-                if (lengthSquared > 0)
-                {
-                    t = ((point.X - start.X) * edgeX + (point.Y - start.Y) * edgeY) / lengthSquared;
-                    t = Math.Max(0, Math.Min(1, t));
-                }
-
-                var deltaX = point.X - (start.X + t * edgeX);
-                var deltaY = point.Y - (start.Y + t * edgeY);
-                var distanceSquared = deltaX * deltaX + deltaY * deltaY;
-                if (distanceSquared < minDistanceSquared)
-                {
-                    minDistanceSquared = distanceSquared;
-                }
-            }
-
-            return Math.Sqrt(minDistanceSquared);
         }
 
         public (double cutCubicMeters, double fillCubicMeters) ReadCutFill(Toposolid design)
@@ -838,62 +2071,251 @@ namespace RevitMCP.Core.Grading
                 UnitUtils.ConvertFromInternalUnits(fill, UnitTypeId.CubicMeters));
         }
 
+        /// <summary>
+        /// 擷取樓板的板底投影：收集全部朝下面（含斜面、改過形狀的板的各個面、非平面面），
+        /// 每個面各一個區域（外框＋洞＋該面的板底高程函式）；面積最大者為主區域，其餘放 ExtraRegions。
+        /// 同一 (x,y) 被多個面覆蓋時，由 TryLowestBottomZ 取最低板底。
+        /// </summary>
         private static FloorFootprint ExtractBottomFootprint(Floor floor)
         {
+            var floorId = floor.Id.Value;
+            var bounds = floor.get_BoundingBox(null);
+            var zLow = (bounds?.Min.Z ?? -1000.0) - 1.0;
+            var zHigh = (bounds?.Max.Z ?? 1000.0) + 1.0;
+
+            var regions = new List<FloorFootprint>();
             var geometry = floor.get_Geometry(new Options());
-            var bottomFaces = new List<PlanarFace>();
             if (geometry != null)
             {
-                foreach (var geometryObject in geometry)
+                foreach (var solid in EnumerateSolids(geometry))
                 {
-                    if (!(geometryObject is Solid solid) || solid.Volume <= 0)
-                    {
-                        continue;
-                    }
-
                     foreach (Face face in solid.Faces)
                     {
-                        if (face is PlanarFace planarFace && planarFace.FaceNormal.Z < BottomFaceNormalZMaximum)
+                        if (!IsDownwardFace(face))
                         {
-                            bottomFaces.Add(planarFace);
+                            continue;
+                        }
+
+                        var region = TryBuildBottomRegion(floorId, face, zLow, zHigh);
+                        if (region != null)
+                        {
+                            regions.Add(region);
                         }
                     }
                 }
             }
 
-            if (bottomFaces.Count != 1)
+            if (regions.Count == 0)
             {
                 throw new InvalidOperationException(
-                    $"樓板 ID {floor.Id.Value} 沒有可用的單一平面底面");
+                    $"樓板 ID {floorId} 沒有可用的朝下底面");
             }
 
-            var bottomFace = bottomFaces[0];
-            var loops = bottomFace.GetEdgesAsCurveLoops();
+            var primary = regions.OrderByDescending(region => region.OwnRegionArea()).First();
+            primary.ExtraRegions = regions.Where(region => !ReferenceEquals(region, primary)).ToList();
+            return primary;
+        }
+
+        private static IEnumerable<Solid> EnumerateSolids(GeometryElement geometry)
+        {
+            foreach (var geometryObject in geometry)
+            {
+                if (geometryObject is Solid solid)
+                {
+                    if (solid.Volume > 0)
+                    {
+                        yield return solid;
+                    }
+                }
+                else if (geometryObject is GeometryInstance instance)
+                {
+                    var instanceGeometry = instance.GetInstanceGeometry();
+                    if (instanceGeometry == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (var nested in EnumerateSolids(instanceGeometry))
+                    {
+                        yield return nested;
+                    }
+                }
+            }
+        }
+
+        private static bool IsDownwardFace(Face face)
+        {
+            if (face is PlanarFace planarFace)
+            {
+                return planarFace.FaceNormal.Z < BottomFaceNormalZMaximum;
+            }
+
+            // 非平面面：以參數範圍中心的法向量判斷朝向。
+            var box = face.GetBoundingBox();
+            if (box == null)
+            {
+                return false;
+            }
+
+            var middle = new UV((box.Min.U + box.Max.U) / 2.0, (box.Min.V + box.Max.V) / 2.0);
+            return face.ComputeNormal(middle).Z < BottomFaceNormalZMaximum;
+        }
+
+        /// <summary>單一朝下面 → 區域（外框＝面積最大的環，其餘環為洞）；退化面回 null。</summary>
+        private static FloorFootprint TryBuildBottomRegion(long floorId, Face face, double zLow, double zHigh)
+        {
+            var loops = face.GetEdgesAsCurveLoops();
             if (loops == null || loops.Count == 0)
             {
-                throw new InvalidOperationException(
-                    $"樓板 ID {floor.Id.Value} 沒有可用的單一平面底面");
+                return null;
             }
 
-            var outerLoop = loops
+            var discretized = loops
                 .Select(DiscretizeLoop)
                 .Where(points => points.Count >= 3)
                 .OrderByDescending(points => Math.Abs(SignedArea(points)))
-                .FirstOrDefault();
-            if (outerLoop == null)
+                .ToList();
+            if (discretized.Count == 0
+                || Math.Abs(SignedArea(discretized[0])) < MinimumBottomFaceAreaSquareFeet)
             {
-                throw new InvalidOperationException(
-                    $"樓板 ID {floor.Id.Value} 沒有可用的單一平面底面");
+                return null;
             }
 
-            var origin = bottomFace.Origin;
-            var normal = bottomFace.FaceNormal;
+            var originalOuterLoop = discretized[0];
+            var outerLoop = originalOuterLoop;
+            var holeLoops = discretized
+                .Skip(1)
+                .Where(points => Math.Abs(SignedArea(points)) >= MinimumBottomFaceAreaSquareFeet)
+                .ToList();
+            var elevation = BuildBottomElevationFunction(
+                floorId, face, originalOuterLoop, holeLoops, zLow, zHigh);
+            var nonPlanar = !(face is PlanarFace);
+            if (nonPlanar)
+            {
+                // 非平面：直邊兩端點間線性內插會以弦代弧，板緣先補點（弦長與自適應），
+                // 板緣頂點本身貼合曲面；內部另由 SurfaceDensifier.Build 在 ApplyGrading 加密。
+                var maxSegment = UnitUtils.ConvertToInternalUnits(DensifyGridMillimeters, UnitTypeId.Millimeters);
+                var tolerance = UnitUtils.ConvertToInternalUnits(DensifyToleranceMillimeters, UnitTypeId.Millimeters);
+                var minSegment = UnitUtils.ConvertToInternalUnits(DensifyMinEdgeSegmentMillimeters, UnitTypeId.Millimeters);
+                outerLoop = SurfaceDensifier.RefineLoop(
+                    outerLoop, elevation, maxSegment, tolerance, DensifyEdgeMaxDepth, minSegment);
+                holeLoops = holeLoops
+                    .Select(hole => SurfaceDensifier.RefineLoop(
+                        hole, elevation, maxSegment, tolerance, DensifyEdgeMaxDepth, minSegment))
+                    .ToList();
+            }
+
             return new FloorFootprint
             {
-                FloorId = floor.Id.Value,
+                FloorId = floorId,
                 OuterLoop = outerLoop,
-                BottomElevationAt = (x, y) => origin.Z
-                    - ((normal.X * (x - origin.X) + normal.Y * (y - origin.Y)) / normal.Z)
+                // 細分前的原始外框：邊坡率政策指紋與逐邊坡率比對都以原始邊為準（子線段歸回原邊）。
+                OriginalOuterLoop = nonPlanar ? originalOuterLoop : null,
+                Holes = holeLoops.Select(hole => (IReadOnlyList<Point2D>)hole).ToList(),
+                BottomElevationAt = elevation,
+                RequiresInteriorDensification = nonPlanar
+            };
+        }
+
+        private static Func<double, double, double> BuildBottomElevationFunction(
+            long floorId,
+            Face face,
+            IReadOnlyList<Point2D> outerLoop,
+            IReadOnlyList<IReadOnlyList<Point2D>> holeLoops,
+            double zLow,
+            double zHigh)
+        {
+            if (face is PlanarFace planarFace)
+            {
+                var origin = planarFace.Origin;
+                var normal = planarFace.FaceNormal;
+                return (x, y) => FootprintCoverage.PlaneZ(
+                    origin.X, origin.Y, origin.Z, normal.X, normal.Y, normal.Z, x, y);
+            }
+
+            // 非平面面：鉛直線與面求交取最低交點（不再用 Project——最近點投影不是鉛直，板緣附近有誤差）。
+            // 邊界點離散後可能剛好落在面外一點點：朝外框形心依序內推 1／5／20 mm 重試（誤差＝該處坡度×內推量，
+            // 遠小於 2 mm 驗收門檻的量級，仍求不到才丟例外，絕不回 NaN 讓呼叫端靜默略過）。
+            var centroidX = outerLoop.Average(point => point.X);
+            var centroidY = outerLoop.Average(point => point.Y);
+            var nudgesFeet = new[]
+            {
+                0.0,
+                UnitUtils.ConvertToInternalUnits(1.0, UnitTypeId.Millimeters),
+                UnitUtils.ConvertToInternalUnits(5.0, UnitTypeId.Millimeters),
+                UnitUtils.ConvertToInternalUnits(20.0, UnitTypeId.Millimeters)
+            };
+
+            double? IntersectVertical(double x, double y)
+            {
+                var line = Line.CreateBound(new XYZ(x, y, zLow), new XYZ(x, y, zHigh));
+                if (face.Intersect(line, out var hits) != SetComparisonResult.Overlap || hits == null)
+                {
+                    return null;
+                }
+
+                double? lowest = null;
+                foreach (IntersectionResult hit in hits)
+                {
+                    var z = hit.XYZPoint.Z;
+                    if (!lowest.HasValue || z < lowest.Value)
+                    {
+                        lowest = z;
+                    }
+                }
+
+                return lowest;
+            }
+
+            var boundaryTolerance = UnitUtils.ConvertToInternalUnits(2.0, UnitTypeId.Millimeters);
+            return (x, y) =>
+            {
+                var direct = IntersectVertical(x, y);
+                if (direct.HasValue)
+                {
+                    return direct.Value;
+                }
+
+                // 內推方向：點在外框頂點／邊上時沿該頂點內向角平分線（邊上為內法線），
+                // 凹形（L／U 形）的凸角朝形心內推會指到面外；不在邊界上才退回朝形心。
+                double towardX;
+                double towardY;
+                // 洞緣上的點：「內向」是遠離洞（進入板材），不是朝外框內（會推進洞裡）。
+                if (BoundaryNudge.TryInwardDirection(
+                    outerLoop, holeLoops, new Point2D(x, y), boundaryTolerance, out var inward))
+                {
+                    towardX = inward.X;
+                    towardY = inward.Y;
+                }
+                else
+                {
+                    towardX = centroidX - x;
+                    towardY = centroidY - y;
+                }
+
+                var length = Math.Sqrt((towardX * towardX) + (towardY * towardY));
+                foreach (var nudge in nudgesFeet)
+                {
+                    if (nudge <= 0 || length <= 1e-12)
+                    {
+                        continue; // 第 0 次（不內推）已在上面試過。
+                    }
+
+                    var sampleX = x + (towardX / length * nudge);
+                    var sampleY = y + (towardY / length * nudge);
+                    var z = IntersectVertical(sampleX, sampleY);
+                    if (z.HasValue)
+                    {
+                        return z.Value;
+                    }
+                }
+
+                throw new InvalidOperationException(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "樓板 ID {0} 在 ({1:F3}, {2:F3}) m 處取不到非平面底面的板底高程（鉛直線與底面求交失敗），已中止整地。",
+                    floorId,
+                    UnitUtils.ConvertFromInternalUnits(x, UnitTypeId.Meters),
+                    UnitUtils.ConvertFromInternalUnits(y, UnitTypeId.Meters)));
             };
         }
 

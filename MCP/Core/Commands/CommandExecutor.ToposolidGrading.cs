@@ -32,9 +32,12 @@ namespace RevitMCP.Core
                 UpdateExisting = parameters["updateExisting"]?.Value<bool>() ?? false
             };
             request.Validate();
+            // GradingRequest now understands the experimental transition modes; the stable tool still accepts footprint_only only.
+            if (!string.Equals(request.Mode, "footprint_only", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("本次試跑僅支援 footprint_only。");
 
             var doc = _uiApp.ActiveUIDocument.Document;
-            IToposolidGradingAdapter adapter = new RevitToposolidGradingAdapter(timeline);
+            var adapter = new LegacyFootprintGradingAdapter(timeline);
             Toposolid original;
             IReadOnlyList<Floor> floors;
             IReadOnlyList<FloorFootprint> footprints;

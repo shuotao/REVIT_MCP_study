@@ -27,19 +27,24 @@ namespace RevitMCP.Commands
                 if (running)
                 {
                     // 已在執行 → 停止
+                    // 成功不跳對話框：按鈕圖示（ON/OFF）與 tooltip 就是狀態回饋；失敗仍會跳錯誤。
                     Application.StopMCPService();
                     Logger.Info("使用者手動停止 MCP 服務");
-                    TaskDialog.Show("MCP 服務", "🔴 MCP 服務已關閉。");
                 }
                 else
                 {
                     // 未執行 → 啟動
+                    // StartAsync 是背景啟動，這裡還不知道成功與否（舊版在這裡就說「已啟動」，
+                    // 埠號被占用時其實沒有啟動）。改由 Idling 在期限內讀回 IsRunning：
+                    // 成功只換圖示，期限到仍未啟動才跳錯誤說明（Application.NotifyStartRequested）。
+                    if (Application.IsStartPending)
+                    {
+                        Logger.Info("MCP 服務正在啟動中，忽略重複點擊");
+                        return Result.Succeeded;
+                    }
                     Logger.Info("使用者手動啟動 MCP 服務");
                     Application.StartMCPService(commandData.Application);
-                    TaskDialog.Show("MCP 服務",
-                        "🟢 MCP 服務已啟動。\n\n" +
-                        "正在 localhost:8964 監聽，等待 AI 客戶端連入。\n" +
-                        "（連上後可在「MCP 設定」查看目前佔用連線的客戶端）");
+                    Application.NotifyStartRequested();
                 }
 
                 Application.RequestToggleButtonIconRefresh();
@@ -69,6 +74,12 @@ namespace RevitMCP.Commands
         {
             try
             {
+                // 主題化設定視窗（UI/McpSettingsWindow.cs），擁有者設為 Revit 主視窗，讓它置中且不會被蓋到後面。
+                var window = new UI.McpSettingsWindow();
+                new System.Windows.Interop.WindowInteropHelper(window).Owner = commandData.Application.MainWindowHandle;
+                window.ShowDialog();
+                return Result.Succeeded;
+#if false // 舊版：唯讀 TaskDialog（2026-12-22 以設定視窗取代）
                 var settings = Configuration.ConfigManager.Instance.Settings;
                 string info = $"目前設定:\n\n" +
                     $"主機: {settings.Host}\n" +
@@ -91,6 +102,7 @@ namespace RevitMCP.Commands
 
                 TaskDialog.Show("MCP 設定", info);
                 return Result.Succeeded;
+#endif
             }
             catch (Exception ex)
             {

@@ -96,12 +96,12 @@
     <div class="bim-card contrib-card">
       <h4>林家維 <a class="handle-link" href="https://github.com/CWLin0518" target="_blank" rel="noopener">@CWLin0518</a></h4>
       <p>綠建材（<code>GM_</code>）導入工具鏈：TABC 四大標章分類與 8 大建材 ↔ Revit Category 對照、六槽位 64 欄位共享參數 schema、門窗 RFA 家族注入 SOP、關鍵字檢索規範共 4 份 domain；7 支 <code>GM_*</code> skill 與 12 支材質／參數工具（<code>set_green_material_type_parameters</code>、<code>inject_green_material_into_family</code> 等）。另提煉 L-031「<code>Set()</code> 不拋例外 ≠ 寫入真的生效」教訓，並一併帶來 Monstrare 看板流程層（<a href="kanban-index.html">看板卡索引</a>）。<strong>2026-08-31 已收編</strong>——以外科式移植併入，TABC 第三方認證資料（<code>archive/</code> 與 <code>docs/tabc_search.html</code>）依授權理由排除於版控外。</p>
-      <div class="contrib-refs">PR #116（closed，2026-08-31 外科式移植收編）· 18 個工作 commit · 同源檢索工具已併入 HJPLUS 知識庫 PR #47／#57</div>
+      <div class="contrib-refs">PR #116（closed，2026-08-31 外科式移植收編）· 18 個工作 commit · 同源檢索工具已併入 HJPLUS 知識庫 PR #47／#57 · 2026-12-22 收編 fork 工具 52 支：族群編輯器 <code>rfa_*</code> 17 支、室內裝修審查／立面／牆與房間編修 35 支（實驗性，預設停用、未經 Revit 實機驗證）</div>
     </div>
     <div class="bim-card contrib-card">
       <h4><a class="handle-link" href="https://github.com/phondo" target="_blank" rel="noopener">@phondo</a></h4>
       <p>避難步行距離檢討：<code>audit_room_egress</code>、<code>generate_egress_sheet_note</code> 兩支工具、<code>walking-egress-review.md</code> domain 與同名 skill（協作整合：范姜政佑 <a class="handle-link" href="https://github.com/Fanchiang0418" target="_blank" rel="noopener">@Fanchiang0418</a>）。收編時未納入附帶的本機 HTTP bridge。</p>
-      <div class="contrib-refs">2026-12 收編（未經實機驗證，不可直接作為送審依據）</div>
+      <div class="contrib-refs">2026-12 收編（未經實機驗證，不可直接作為送審依據） · 2026-12-22 另收編 <a class="handle-link" href="https://github.com/fanchiang0418" target="_blank" rel="noopener">@fanchiang0418</a> fork 的排煙窗改善 plan／apply／undo 9 支工具（實驗性，預設停用、未經 Revit 實機驗證）</div>
     </div>
   </div>
 </section>
@@ -123,7 +123,7 @@
     <div class="bim-card contrib-card">
       <h4>任遠 <a class="handle-link" href="https://github.com/7alexhuang-ux" target="_blank" rel="noopener">@7alexhuang-ux</a></h4>
       <p>帷幕牆圖樣與 Toposolid 分級轉樓板工具 <code>grade_toposolid_to_floors</code>，併入正典 <code>registerRevitTools()</code> 取代原先繞過路徑的 wrapper hack。2026-10 再收編本專案目前最大的單筆貢獻：Revit <strong>相機管理停靠面板</strong>（<code>MCP/UI/CameraManagerPanelControl.cs</code> 等 9 檔 + <code>MCP/Core/CameraKeyPlanService</code> 八個 partial）、一鍵 Key Plan 四視圖，以及視圖診斷／篩選器／Section Box／文件操作共 29 支工具（192→221），另附 <code>docs/camera-manager/</code> 規格／ADR／roadmap 與 <code>domain/lessons.md</code> L-033「剖面範圍對不等於方向對」。</p>
-      <div class="contrib-refs">PR #7, #17, #70（merged）· Wave 1 收編 · <code>feat/camera-manager</code> 分支 2026-10-12 以 squash 收編（PR #132、#136 為其祖先，一併涵蓋）</div>
+      <div class="contrib-refs">PR #7, #17, #70（merged）· Wave 1 收編 · <code>feat/camera-manager</code> 分支 2026-10-12 以 squash 收編（PR #132、#136 為其祖先，一併涵蓋） · 2026-12-22 收編 fork 工具 37 支（整地方案、坵塊坡度、土方平衡、走動展示、圖紙輸出、族群載入、接合）與「MCP 實驗性」面板的 6 顆整地按鈕（實驗性，預設停用、未經 Revit 實機驗證）；Revit API 基準版本釘選的構想亦出自此 fork</div>
     </div>
     <div class="bim-card contrib-card">
       <h4>洪友川 <a class="handle-link" href="https://github.com/Roy-y111" target="_blank" rel="noopener">@Roy-y111</a></h4>
@@ -150,7 +150,7 @@
     <div class="bim-card contrib-card">
       <h4>啟銘 <a class="handle-link" href="https://github.com/ChimingLu" target="_blank" rel="noopener">@ChimingLu</a></h4>
       <p>Core 熱重載（core-reload）opt-in 開發線主體貢獻，<code>feat/DWSchedule</code> 收編為新 opt-in 分支；另有樓梯檢核（staircheck）相關 <code>.gitignore</code> 修正與 Socket 服務修正。</p>
-      <div class="contrib-refs">PR #2, #66（merged）· feature/core-reload-optin 分支</div>
+      <div class="contrib-refs">PR #2, #66（merged）· feature/core-reload-optin 分支 · 2026-12-22 收編明細表編修、帷幕嵌板樓層同步與車道超高 7 支等共 9 支工具（實驗性，預設停用、未經 Revit 實機驗證）</div>
     </div>
     <div class="bim-card contrib-card">
       <h4>啟敏 <a class="handle-link" href="https://github.com/CyberPotato0416" target="_blank" rel="noopener">@CyberPotato0416</a></h4>
@@ -160,12 +160,12 @@
     <div class="bim-card contrib-card">
       <h4>朱宣宇 <a class="handle-link" href="https://github.com/s9101800111-byte" target="_blank" rel="noopener">@s9101800111-byte</a></h4>
       <p>7 個工具貢獻（schedule 讀取 ×2、<code>join_wall_tops</code>、<code>export_families</code>、<code>list_categories</code>、CAD link ×2）+ <code>dll-to-mcp-tool</code> skill，用於把既有 DLL/.cs command 封裝成 MCP 工具。2026-10 再收編網格建立（<code>create_grids</code>、<code>create_grids_from_dwg</code>）、開口型別、標籤、牆飾條與門窗座標共 7 支工具。</p>
-      <div class="contrib-refs">Wave 2 收編（108→115 工具）· 2026-10 再收編 7 支工具（commit <code>d89672c</code>）</div>
+      <div class="contrib-refs">Wave 2 收編（108→115 工具）· 2026-10 再收編 7 支工具（commit <code>d89672c</code>） · 2026-12-22 收編 <code>get_painted_areas</code>（實驗性，預設停用、未經 Revit 實機驗證）</div>
     </div>
     <div class="bim-card contrib-card">
       <h4><a class="handle-link" href="https://github.com/hb5138111" target="_blank" rel="noopener">@hb5138111</a></h4>
       <p>模型檢討工具組 8 支：<code>get_model_snapshot</code>、<code>get_model_warnings</code>、<code>get_recent_changes</code>、<code>export_view_image</code>、<code>batch_modify_elements</code>、<code>check_beam_clear_height</code>、<code>check_mep_spacing</code>、<code>clear_review_markers</code>，以及 <code>beam-clear-height-check.md</code>、<code>mep-spacing-clearance-check.md</code> 兩份 domain。</p>
-      <div class="contrib-refs">commit <code>1eee3e5</code>（以檔案內容移植，Revit 實機未驗證）</div>
+      <div class="contrib-refs">commit <code>1eee3e5</code>（以檔案內容移植，Revit 實機未驗證） · 2026-12-22 收編修訂雲／PDF 工具 5 支（移植自 MIT 授權的 Rirychh/revit-mcp，保留授權聲明）（實驗性，預設停用、未經 Revit 實機驗證）</div>
     </div>
     <div class="bim-card contrib-card">
       <h4><a class="handle-link" href="https://github.com/bestwish1987-hash" target="_blank" rel="noopener">@bestwish1987-hash</a> <span class="handle-note">（帳號已刪除）</span></h4>
@@ -185,7 +185,7 @@
     <div class="bim-card contrib-card">
       <h4>尚霖 <a class="handle-link" href="https://github.com/Archwiz-boss" target="_blank" rel="noopener">@Archwiz-boss</a></h4>
       <p>可選 Archicad backend 的提案者與唯一實測來源：<code>.claude/skills/archicad-skill-adapter/</code>（Revit 意圖 → Archicad 的受控轉譯，Domain 方法與 Revit 路線都保留）、<code>docs/integrations/archicad-skill-portability.md</code> 與 translation-wave2 可攜性矩陣，以及 <code>domain/tool-capability-boundary.md</code> L11。該 skill 的 runtime 事實全部由他在自己的 fork（<code>Archwiz-boss/BIM_MCP_study</code>）實機蒐集，本 repo 未複驗——這點在檔首就寫明了。</p>
-      <div class="contrib-refs">issue #98（RFC）· PR #122、#123（內容已收編：commit 6636778、5dad238）· #130、#131、#139、#140 已以 PR 合併（merge <code>34a27ce</code>、<code>3298716</code>、<code>684224f</code>、<code>4e6537a</code>）</div>
+      <div class="contrib-refs">issue #98（RFC）· PR #122、#123（內容已收編：commit 6636778、5dad238）· #130、#131、#139、#140 已以 PR 合併（merge <code>34a27ce</code>、<code>3298716</code>、<code>684224f</code>、<code>4e6537a</code>） · PR #191（merged 2026-12-22）：Archicad 執行期契約、BIM 資料可信度與資料同步 3 份 domain</div>
     </div>
     <div class="bim-card contrib-card">
       <h4>黃律銘 <a class="handle-link" href="https://github.com/LUIMIN921-1" target="_blank" rel="noopener">@LUIMIN921-1</a></h4>
@@ -217,7 +217,7 @@
     <div class="bim-card contrib-card">
       <h4><a class="handle-link" href="https://github.com/Rumi-3653" target="_blank" rel="noopener">@Rumi-3653</a></h4>
       <p>CAD 圖塊點位放置三工具 <code>get_dwg_block_instances</code>、<code>preview_family_instances_from_dwg_blocks</code>、<code>create_family_instances_from_dwg_blocks</code>，實作 <code>domain/cad-block-point-placement.md</code> 規格。PR #115 是 PR #114 的 reopen（見 <code>log/2026-08.md</code>）。</p>
-      <div class="contrib-refs">PR #115（issue #113）· commit <code>1761148</code>（Revit 實機未驗證）</div>
+      <div class="contrib-refs">PR #115（issue #113）· commit <code>1761148</code>（Revit 實機未驗證） · 2026-12-22 收編 fork 分支工具 4 支（混凝土數量、詳圖索引視圖、CAD 註解回填）與停車淨高「≥210cm 通過」的 domain 修正（實驗性，預設停用、未經 Revit 實機驗證）</div>
     </div>
     <div class="bim-card contrib-card">
       <h4>郭軍廷 <a class="handle-link" href="https://github.com/sx89514" target="_blank" rel="noopener">@sx89514</a></h4>
@@ -234,7 +234,7 @@
     <div class="bim-card contrib-card">
       <h4>徐灝 <a class="handle-link" href="https://github.com/h30190" target="_blank" rel="noopener">@h30190</a></h4>
       <p>Antigravity MCP 完整指南、MCP Server 設置指南、Claude Skills 學習筆記（989 行）、Level 1 Skill 範例解說（597 行）、帷幕牆預覽伺服器與應用腳本等大量教材與側錄資源。</p>
-      <div class="contrib-refs">PR #9（merged）</div>
+      <div class="contrib-refs">PR #9（merged） · PR #190（merged 2026-12-22）：內建 AI 助手的 OpenTelemetry 追蹤（僅 Revit 2025 以上）</div>
     </div>
   </div>
 </section>

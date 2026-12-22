@@ -2,8 +2,8 @@
 name: local-update-workflow
 description: "本機環境同步後的更新與部署 SOP（環境專屬）：pull 後重新編譯 MCP Server、處理 Nice3point SDK 版本相容、手動部署 DLL 至 Revit Addins 目錄。當使用者提到本機更新、pull 後部署、重新編譯部署、local update、環境專屬部署流程時參考。"
 metadata:
-  version: "1.1"
-  updated: "2026-08-11"
+  version: "1.2"
+  updated: "2026-12-22"
   created: "2026-06-15"
   references:
     - "2026-08-10 實測：Revit 2026 部署因『只複製 RevitMCP.dll』而長期缺 6 個相依，Excel 類工具必然 runtime 失敗"
@@ -23,7 +23,7 @@ metadata:
 ## 環境背景與限制
 
 > 以下是**原始撰寫者的環境快照**，用來說明本 SOP 誕生的脈絡，不是限制。
-> 本流程適用 Revit 2022–2026，把下方指令中的版本／組態換成你自己的即可（對應表見步驟 3）。
+> 本流程適用 Revit 2022–2027，把下方指令中的版本／組態換成你自己的即可（對應表見步驟 3）。
 
 - **使用者系統**：Windows
 - **Revit 目標版本**：2025 (`Release.R25`)　←　原始撰寫環境，非唯一支援版本
@@ -57,7 +57,7 @@ MCP Server 是 Node.js 專案，需要重新安裝套件與編譯 TypeScript。
 - **執行編譯指令**：
   ```powershell
   # 工作目錄需在 <REPO_ROOT>\MCP
-  # 把 R25 換成你的目標版本：2022→R22、2023→R23、2024→R24、2025→R25、2026→R26
+  # 把 R25 換成你的目標版本：2022→R22、2023→R23、2024→R24、2025→R25、2026→R26、2027→R27（Revit 2027 為 .NET 10，需安裝 .NET 10 SDK）
   dotnet build -c Release.R25 RevitMCP.csproj
   ```
 

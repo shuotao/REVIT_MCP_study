@@ -139,7 +139,7 @@ Remove-Item -Recurse -Force "C:\Users\<YOUR_USERNAME>\Desktop\REVIT_MCP"
 | 檔案 | 用途 | 必須性 |
 |:-----|:-----|:------|
 | `mcp_config.json` | Antigravity 的 MCP Server 設定檔 | ✅ 必須 |
-| `RevitMCP.csproj` | C# 統一專案建置檔 (Revit 2022–2026, Nice3point SDK) | ✅ 必須 |
+| `RevitMCP.csproj` | C# 統一專案建置檔 (Revit 2022–2027, Nice3point SDK) | ✅ 必須 |
 | `package.json` | Node.js 專案設定 | 📖 參考 |
 | `install-addon.ps1` | 自動安裝腳本（唯一的主要安裝器） | 🔧 選用 |
 
@@ -154,7 +154,7 @@ Antigravity IDE 內部設定管理
 
 專案目錄\REVIT_MCP\
 ├── MCP\
-│   ├── RevitMCP.csproj       ← 統一建置檔 (Revit 2022–2026, Nice3point SDK)
+│   ├── RevitMCP.csproj       ← 統一建置檔 (Revit 2022–2027, Nice3point SDK)
 │   ├── CommandExecutor.cs    ← 核心邏輯
 │   └── bin\Release\          ← 編譯輸出
 │       └── RevitMCP.dll
@@ -342,6 +342,7 @@ cd REVIT_MCP
 | Revit 2024 | `Release.R24` | `dotnet build -c Release.R24 RevitMCP.csproj` |
 | Revit 2025 | `Release.R25` | `dotnet build -c Release.R25 RevitMCP.csproj` |
 | Revit 2026 | `Release.R26` | `dotnet build -c Release.R26 RevitMCP.csproj` |
+| Revit 2027 | `Release.R27` | `dotnet build -c Release.R27 RevitMCP.csproj`（.NET 10） |
 
 > 所有版本均使用統一的 `RevitMCP.csproj` (基於 Nice3point.Revit.Sdk)。
 
@@ -402,6 +403,7 @@ cd C:\Users\<YOUR_USERNAME>\Desktop\REVIT_MCP
 3) 2024
 4) 2025
 5) 2026
+6) 2027
 請輸入選項: 3
 
 正在複製檔案到 %APPDATA%\Autodesk\Revit\Addins\2024\RevitMCP\...
@@ -737,6 +739,7 @@ Revit 顯示載入錯誤：
 - Revit 2024 → `dotnet build -c Release.R24 RevitMCP.csproj`
 - Revit 2025 → `dotnet build -c Release.R25 RevitMCP.csproj`
 - Revit 2026 → `dotnet build -c Release.R26 RevitMCP.csproj`
+- Revit 2027 → `dotnet build -c Release.R27 RevitMCP.csproj`（需 .NET 10 SDK）
 
 ---
 

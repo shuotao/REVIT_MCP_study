@@ -76,6 +76,14 @@ export const DESTRUCTIVE_NAMES: Set<string> = new Set([
     // 會從 MEP 尺寸目錄移除項目。雖然預設 dryRun、會擋下模型仍在使用的尺寸、
     // 且偵測到誤刪會自動復原，但「移除」本身仍應對 host 誠實標示，讓它有機會加確認關卡。
     "curate_mep_sizes",
+    // (實驗性) existingPolicy='replace' 會刪除目標房間內完全包含的天花板與其上燈具後再複製；預設 skip、預設 dryRun。
+    "copy_room_ceilings_with_lighting",
+    // (實驗性) 族群文件內刪除元素／參數（rfa_delete_elements 的 dryRun 也是「真的刪再回復」）。
+    "rfa_delete_elements",
+    "rfa_delete_parameter",
+    // (實驗性) undo 會刪除先前 apply 建立的窗，連同 Revit 連帶刪除的依附元素；apply 之後的手動修改也會消失。
+    "undo_smoke_exhaust_window_plan",
+    "undo_smoke_exhaust_window_replacement",
     // 名稱讀起來像檢核／產生說明，但 handler 會提交 Transaction 並刪除不一定由它們自己建立的元素：
     // audit_room_egress 刪除既有 PathOfTravel、附近的 Dimension／詳圖線並重建明細表；
     // generate_egress_sheet_note 刪除圖紙上含特定關鍵字的既有 TextNote。
@@ -105,7 +113,11 @@ type ClassificationHints = Pick<ToolAnnotations, "readOnlyHint" | "destructiveHi
 export const OVERRIDE: Record<string, ClassificationHints> = {
     export_families: { readOnlyHint: true, destructiveHint: false },
     export_clash_report: { readOnlyHint: true, destructiveHint: false },
+    // (實驗性) 只做幾何查詢（鉛直線求交、到牆位置線距離），不開交易；find_ 不在唯讀前綴表。
+    find_host_at_point: { readOnlyHint: true, destructiveHint: false },
     export_smoke_review_excel: { readOnlyHint: true, destructiveHint: false },
+    // 讀圖紙、寫外部 PDF 檔，不異動 Revit 模型（無 Transaction）→ 同其他 export_* 歸類為唯讀
+    export_sheets_pdf: { readOnlyHint: true, destructiveHint: false },
     // 讀外部 Excel、寫 Revit 模型：同名 Drafting View 預設先刪後建（overwrite 預設 true）→ 破壞性寫入
     import_excel_to_drafting_views: { readOnlyHint: false, destructiveHint: true },
     // 讀模型、寫系統暫存圖檔（預設用完即刪），不異動 Revit 模型 → 同 export_* 歸類為唯讀
@@ -135,6 +147,15 @@ export const OVERRIDE: Record<string, ClassificationHints> = {
     // includeFinishLayers 預設 false，但只要帶入任一 default*Finish 就會寫入房間粉刷參數並建明細表
     get_room_surface_areas: { readOnlyHint: false, destructiveHint: false },
 
+    // 超跑車道檢核：預設會在作用視圖以圖形覆寫著色（Transaction.Commit）→ 寫入型（實驗性工具）
+    check_ramp_slope_compliance: { readOnlyHint: false, destructiveHint: false },
+    check_ramp_transition_geometry: { readOnlyHint: false, destructiveHint: false },
+    check_ramp_turning_radius: { readOnlyHint: false, destructiveHint: false },
+
+    // 排煙窗 plan_*：只讀模型、計算並暫存計畫（記憶體），不開 Transaction（實驗性工具）
+    plan_smoke_exhaust_window_plan: { readOnlyHint: true, destructiveHint: false },
+    plan_smoke_exhaust_window_retrofit: { readOnlyHint: true, destructiveHint: false },
+    plan_smoke_exhaust_window_replacement: { readOnlyHint: true, destructiveHint: false },
     select_element: { readOnlyHint: false, destructiveHint: false },
     set_active_view: { readOnlyHint: false, destructiveHint: false },
     override_element_graphics: { readOnlyHint: false, destructiveHint: false },
@@ -155,6 +176,8 @@ export const OVERRIDE: Record<string, ClassificationHints> = {
     check_beam_clear_height: { readOnlyHint: false, destructiveHint: false },
     check_mep_spacing: { readOnlyHint: false, destructiveHint: false },
     export_view_image: { readOnlyHint: false, destructiveHint: false },
+    // check_ 前綴但會建立「坵塊限建疊圖」並先刪除自己先前建立的舊疊圖元素（Transaction + doc.Delete）→ 寫入型（實驗性，harvest H5）
+    check_grading_parcel_limits: { readOnlyHint: false, destructiveHint: false },
 };
 
 /**

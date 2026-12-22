@@ -16,7 +16,7 @@ Operational companion to `docs/core-reload-architecture.md` and `domain/core-rel
 1. 確認目前分支具備 Loader/Core 分層：存在 `MCP.CoreRuntime/MCP.CoreRuntime.csproj` 與 `MCP.Contracts/`。
    - 不存在 → 回報「此分支非熱重載分支，改用 `/build-revit` + `/deploy-addon`」並停止。
 2. 確認 Revit 正在執行、且 MCP 服務曾啟動過（Loader 已載入）。
-3. 確認目標版本（R22–R26）對應的 Addins 目錄存在。
+3. 確認目標版本（R22–R27）對應的 Addins 目錄存在。
 
 ## 熱重載迭代（不重啟 Revit，約 10–25 秒）
 
@@ -41,7 +41,7 @@ Operational companion to `docs/core-reload-architecture.md` and `domain/core-rel
 
 | Revit | Runtime | 卸載機制 |
 |---|---|---|
-| 2025–2026 | .NET 8 | `AssemblyLoadContext.Unload()` + GC（真正卸載） |
+| 2025–2027 | .NET 8 / .NET 10 | `AssemblyLoadContext.Unload()` + GC（真正卸載；2027 為同一 ALC 路徑，尚未實機驗證） |
 | 2022–2024 | .NET FX 4.8 | `Assembly.Load(byte[])` 記憶體載入（舊 Assembly 留存，>20 次/日重載記憶體緩增，建議每日首次重新部署） |
 
 ## Error Handling

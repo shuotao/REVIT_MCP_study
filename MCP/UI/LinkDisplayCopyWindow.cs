@@ -27,7 +27,7 @@ namespace RevitMCP.UI
         private const string LinkSelectionDescription = "Revit 2024 無法單獨複製設為「自訂」的連結模型。若要包含自訂設定，請按「返回目標」，再選「複製全部連結」。這會一併套用所有連結模型的顯示設定。";
 #endif
         private readonly LinkDisplayCopyJobs.Job _job;
-        private readonly Grid _root = new Grid { Margin = new Thickness(20), Background = Brushes.WhiteSmoke };
+        private readonly Grid _root = new Grid { Margin = new Thickness(20), Background = CameraManagerTheme.Background };
         private List<LinkDisplayChoice> _views;
         private List<LinkDisplayChoice> _targets = new List<LinkDisplayChoice>();
         private List<LinkDisplayChoice> _links = new List<LinkDisplayChoice>();
@@ -56,9 +56,11 @@ namespace RevitMCP.UI
             Height = 720;
             MinWidth = 760;
             MinHeight = 520;
-            FontFamily = new FontFamily("Microsoft JhengHei UI");
-            FontSize = 14;
-            Background = Brushes.WhiteSmoke;
+            // 與相機管理／AI 助手／MCP 設定共用 CameraManagerTheme（2026-12-22 介面統一）
+            FontFamily = CameraManagerTheme.UiFont;
+            FontSize = CameraManagerTheme.BodyFontSize;
+            Foreground = CameraManagerTheme.Text;
+            Background = CameraManagerTheme.Background;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowActivated = true;
             Content = _root;
@@ -127,7 +129,10 @@ namespace RevitMCP.UI
             var button = new Button
             {
                 Content = text, MinWidth = 100, Padding = new Thickness(12, 7, 12, 7),
-                Margin = new Thickness(0, 0, 8, 0)
+                Margin = new Thickness(0, 0, 8, 0),
+                Background = CameraManagerTheme.Surface,
+                Foreground = CameraManagerTheme.Text,
+                BorderBrush = CameraManagerTheme.BorderBrush
             };
             button.Click += (sender, args) => click();
             return button;
@@ -183,8 +188,9 @@ namespace RevitMCP.UI
             {
                 AutoGenerateColumns = false, CanUserAddRows = false, CanUserDeleteRows = false,
                 SelectionMode = DataGridSelectionMode.Single, SelectionUnit = DataGridSelectionUnit.FullRow,
-                RowHeaderWidth = 0, Background = Brushes.White, HeadersVisibility = DataGridHeadersVisibility.Column
+                RowHeaderWidth = 0, Background = CameraManagerTheme.Surface, HeadersVisibility = DataGridHeadersVisibility.Column
             };
+            CameraManagerTheme.StyleDataGrid(_table);
             if (page > 0)
             {
                 var factory = new FrameworkElementFactory(typeof(CheckBox));
@@ -210,7 +216,7 @@ namespace RevitMCP.UI
             Column("元素 ID", nameof(LinkDisplayChoice.Id), 100);
             Add(_table, 4);
             var footer = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            _error = new TextBlock { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
+            _error = new TextBlock { Foreground = CameraManagerTheme.Error, TextWrapping = TextWrapping.Wrap };
             _count = new TextBlock { Margin = new Thickness(0, 5, 0, 10) };
             footer.Children.Add(_error);
             footer.Children.Add(_count);
@@ -397,7 +403,7 @@ namespace RevitMCP.UI
                 foreach (string warning in result["warnings"].Values<string>()) details += "交易訊息　" + warning + Environment.NewLine;
             }
             Add(new TextBox { Text = details, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.White }, 1);
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = CameraManagerTheme.Surface }, 1);
             bool terminal = status == "completed" || status == "failed" || status == "cancelled";
             var footer = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
             if (!terminal && status != "running") footer.Children.Add(Button("取消工作", () => LinkDisplayCopyJobs.Cancel(_job.Id, "使用者已取消工作。")));

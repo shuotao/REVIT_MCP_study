@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>try{if(localStorage.getItem("bim-theme")==="light")document.documentElement.setAttribute("data-theme","light")}catch(e){}</script>
-<title>Domain 索引（127 個 SOP）· BIM_MCP</title>
-<meta property="og:title" content="BIM_MCP Domain SOP Index — 127 個知識層檔案">
+<title>Domain 索引（139 個 SOP）· BIM_MCP</title>
+<meta property="og:title" content="BIM_MCP Domain SOP Index — 139 個知識層檔案">
 <meta property="og:description" content="依 domain/*.md 整理的 BIM compliance 與 workflow SOP 索引。五分類各自彩色，含觸發關鍵字、反查 Skill、5 個重點 domain 抽屜摘要。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -82,10 +82,10 @@
 </nav>
 
 <header class="bim-hero">
-  <div class="bim-hero-eyebrow">DOMAIN INDEX <span class="accent">127 個 SOP / 5 分類</span></div>
+  <div class="bim-hero-eyebrow">DOMAIN INDEX <span class="accent">139 個 SOP / 5 分類</span></div>
   <h1 class="bim-hero-title">Domain · <span class="accent">知識層</span><br>方法寫一次，多個 Skill 共用</h1>
-  <p class="bim-hero-sub">Domain 是<strong>知識本身</strong>——法規條文、SOP、公式、例外。Skill 是<strong>編排</strong>（70 個）。Tool 是<strong>原子執行</strong>（277 個）。<strong>知識不應該重複在每個 Skill 裡</strong>——這是本專案核心架構原則。本頁列 127 個 <code>domain/*.md</code>，依五大類彩色標示，每張 card 含觸發關鍵字與反查 Skill。</p>
-  <figure class="bim-hero-figure"><img src="../images/domain__hero__grains.svg" alt="127 個 domain SOP，依五大類彩色方塊排列" width="1200" height="1230"></figure>
+  <p class="bim-hero-sub">Domain 是<strong>知識本身</strong>——法規條文、SOP、公式、例外。Skill 是<strong>編排</strong>（70 個）。Tool 是<strong>原子執行</strong>（277 個）。<strong>知識不應該重複在每個 Skill 裡</strong>——這是本專案核心架構原則。本頁列 139 個 <code>domain/*.md</code>，依五大類彩色標示，每張 card 含觸發關鍵字與反查 Skill。</p>
+  <figure class="bim-hero-figure"><img src="../images/domain__hero__grains.svg" alt="139 個 domain SOP，依五大類彩色方塊排列" width="1200" height="1582"></figure>
 </header>
 
 <section data-collapse class="bim-section bim-anchor" data-cat="frame" id="frame">
@@ -113,7 +113,7 @@
 
   <div class="bim-grid bim-grid-3">
     <div class="bim-card"><h4>Tool（277）</h4><p style="font-size:13px;">執行 Revit 查詢、建立、修改。<strong>所有具體資料</strong>必須來自工具回傳。</p></div>
-    <div class="bim-card bim-card-accent"><h4>Domain（127）</h4><p style="font-size:13px;">保存 SOP、公式、例外與判斷流程。<strong>方法的單一來源</strong>。</p></div>
+    <div class="bim-card bim-card-accent"><h4>Domain（139）</h4><p style="font-size:13px;">保存 SOP、公式、例外與判斷流程。<strong>方法的單一來源</strong>。</p></div>
     <div class="bim-card"><h4><a href="skills-index.html" style="border-bottom:1px solid var(--accent-border);">Skill（70）</a></h4><p style="font-size:13px;">把 Domain 與工具串成工作流。<strong>不藏方法在 Skill body</strong>。</p></div>
   </div>
   <p class="bim-section-desc" style="margin-top:var(--gap-sm);">完整三層定義見 <a href="architecture-v2.html">三層架構 V2</a>。</p>
@@ -156,7 +156,7 @@
 <!-- ============================================ -->
 <section data-collapse class="bim-section bim-anchor" data-cat="compliance" id="compliance">
   <div class="bim-section-eyebrow">SECTION 02 · COMPLIANCE</div>
-  <h2 class="bim-section-title">法規與 compliance SOP（12）</h2>
+  <h2 class="bim-section-title">法規與 compliance SOP（18）</h2>
   <p class="bim-section-desc">建築技術規則、消防法、無障礙設施規範的本地化 SOP。<strong>標 ★ 為含抽屜摘要</strong>——點開可看完整公式與例外處理。</p>
 
   <div class="bim-grid bim-grid-3">
@@ -185,6 +185,17 @@
         <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/smoke-exhaust-review.md" target="_blank" rel="noopener">方法原文 ↗</a>
       </div>
       <button type="button" class="domain-open" data-search-ignore data-drawer-open data-source="#smoke-drawer-content" data-title="smoke-exhaust-review.md ★" data-eyebrow="DOMAIN / COMPLIANCE / 建技 §101 + 消防 §188">展開摘要</button>
+    </div>
+
+    <div id="smoke-exhaust-window-planning" class="bim-card domain-card" data-search-item data-cat="compliance" data-search-keys="法規 compliance 規範 檢討">
+      <div>
+        <div class="domain-name">smoke-exhaust-window-planning.md</div>
+        <div class="domain-desc">【實驗性：工具未經 Revit 實機驗證】排煙窗改善的 plan／apply／undo 三段式流程：新增排煙窗、放大既有窗、置換固定窗；先唯讀規劃，確認後一次交易套用，可用 operationId 復原。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">排煙窗改善</span><span class="domain-trigger">plan apply undo</span><span class="domain-trigger">放大窗</span><span class="domain-trigger">置換固定窗</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/smoke-exhaust-window-planning.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
     </div>
 
     <div id="fire-rating-check" class="bim-card domain-card" data-search-item data-cat="compliance" data-search-keys="法規 compliance 規範 檢討">
@@ -241,9 +252,64 @@
         <div class="domain-desc">停車位淨高 ≥ 210cm、車道寬度、機車位 clearance。</div>
       </div>
       <div class="domain-meta">
-        <span class="domain-trigger">停車</span><span class="domain-trigger">clearance</span><span class="domain-trigger">&gt;210cm</span>
+        <span class="domain-trigger">停車</span><span class="domain-trigger">clearance</span><span class="domain-trigger">≥210cm</span>
         <a href="skills-index.html#skill-parking-check" class="domain-skill">↔ /parking-check</a>
         <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/parking-clearance-check.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="ramp-supercar-check" class="bim-card domain-card" data-search-item data-cat="compliance" data-search-keys="法規 compliance 規範 檢討">
+      <div>
+        <div class="domain-name">ramp-supercar-check.md</div>
+        <div class="domain-desc">【實驗性：工具未經 Revit 實機驗證】車道坡度與曲線半徑（建技 §61）對照低底盤車輛的進入角、跨越角與離地高度，判定三維幾何衝突；數值沿用原作者，未經查證。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">車道坡度</span><span class="domain-trigger">曲線半徑</span><span class="domain-trigger">超跑</span><span class="domain-trigger">§61</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/ramp-supercar-check.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="interior-review-drawings" class="bim-card domain-card" data-search-item data-cat="compliance" data-search-keys="法規 compliance 規範 檢討">
+      <div>
+        <div class="domain-name">interior-review-drawings.md</div>
+        <div class="domain-desc">【實驗性：工具未經 Revit 實機驗證】室內裝修審查圖說：Room 牆心面積分割與面積計算圖、天花數量、步行距離／重複步距、防火區劃面積檢討文字。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">室裝審查</span><span class="domain-trigger">面積計算圖</span><span class="domain-trigger">步行距離</span><span class="domain-trigger">防火區劃</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/interior-review-drawings.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="parcel-slope-analysis" class="bim-card domain-card" data-search-item data-cat="compliance" data-search-keys="法規 compliance 規範 檢討">
+      <div>
+        <div class="domain-name">parcel-slope-analysis.md</div>
+        <div class="domain-desc">【實驗性：工具未經 Revit 實機驗證】坵塊法平均坡度（建技 §261）：≤25m 方格坵塊、等高線交點計數，S(%)=nπh/8L×100。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">坵塊法</span><span class="domain-trigger">平均坡度</span><span class="domain-trigger">§261</span><span class="domain-trigger">山坡地</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/parcel-slope-analysis.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="grading-slope-classification" class="bim-card domain-card" data-search-item data-cat="compliance" data-search-keys="法規 compliance 規範 檢討">
+      <div>
+        <div class="domain-name">grading-slope-classification.md</div>
+        <div class="domain-desc">【實驗性：工具未經 Revit 實機驗證】整地坡度分級：依水土保持技術規範六級坡為設計地形著色（坡度熱區圖），坡度以設計面法線計算。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">六級坡</span><span class="domain-trigger">坡度熱區</span><span class="domain-trigger">水土保持</span><span class="domain-trigger">坡度分級</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/grading-slope-classification.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="hillside-site-review" class="bim-card domain-card" data-search-item data-cat="compliance" data-search-keys="法規 compliance 規範 檢討">
+      <div>
+        <div class="domain-name">hillside-site-review.md</div>
+        <div class="domain-desc">【實驗性：工具未經 Revit 實機驗證】山坡地基地檢討總流程：坵塊法→整地方案→限建範圍核對→坡度熱區→土方平衡→方格法計算書，六階段的順序與交接。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">山坡地</span><span class="domain-trigger">基地檢討</span><span class="domain-trigger">整地方案</span><span class="domain-trigger">限建範圍</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/hillside-site-review.md" target="_blank" rel="noopener">方法原文 ↗</a>
       </div>
     </div>
 
@@ -315,7 +381,7 @@
 <!-- ============================================ -->
 <section data-collapse class="bim-section bim-anchor" data-cat="workflow" id="workflow">
   <div class="bim-section-eyebrow">SECTION 03 · MODEL WORKFLOW</div>
-  <h2 class="bim-section-title">模型操作與圖面 workflow（79）</h2>
+  <h2 class="bim-section-title">模型操作與圖面 workflow（82）</h2>
   <p class="bim-section-desc">非法規驅動的日常 BIM 作業 SOP——查詢、上色、標註、出圖、視圖管理、立面/帷幕牆設計。</p>
 
   <div class="bim-grid bim-grid-3">
@@ -559,7 +625,7 @@
       </div>
     </div>
 
-    <h3 class="domain-subhead" data-search-group="workflow-2" id="workflow-2">視圖與圖面（22）<span>標註、詳圖、視圖裁剪、圖紙與視埠、剖面、接圖線、樣板比對、順序編號，以及高牆索引圖。</span></h3>
+    <h3 class="domain-subhead" data-search-group="workflow-2" id="workflow-2">視圖與圖面（23）<span>標註、詳圖、視圖裁剪、圖紙與視埠、剖面、接圖線、樣板比對、順序編號，以及高牆索引圖。</span></h3>
 
     <div id="auto-dimension-workflow" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="模型 圖面 workflow 工作流程" data-search-in="workflow-2">
       <div>
@@ -665,6 +731,17 @@
         <span class="domain-trigger">section numbering</span><span class="domain-trigger">剖面編號</span><span class="domain-trigger">rename view</span>
         <a href="tools-index.html#rename_view" class="domain-skill">↔ rename_view</a>
         <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/section-auto-numbering.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="walkthrough-package" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="模型 圖面 workflow 工作流程" data-search-in="workflow-2">
+      <div>
+        <div class="domain-name">walkthrough-package.md</div>
+        <div class="domain-desc">【實驗性：工具未經 Revit 實機驗證】走動展示交付包：排 WALK-01… 透視相機站點，匯出沿路徑逐格影格、平面圖與 glTF；本專案不含網頁播放器。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">走動展示</span><span class="domain-trigger">相機站點</span><span class="domain-trigger">逐格影格</span><span class="domain-trigger">glTF</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/walkthrough-package.md" target="_blank" rel="noopener">方法原文 ↗</a>
       </div>
     </div>
 
@@ -817,7 +894,7 @@
       </div>
     </div>
 
-    <h3 class="domain-subhead" data-search-group="workflow-3" id="workflow-3">量體／數量（7）<span>隔間、施工架、門檻開口、Excel 數量表、房間粉刷面積與送照面積算式。</span></h3>
+    <h3 class="domain-subhead" data-search-group="workflow-3" id="workflow-3">量體／數量（9）<span>隔間、施工架、門檻開口、Excel 數量表、房間粉刷面積與送照面積算式。</span></h3>
 
     <div id="revit-partition-takeoff" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="模型 圖面 workflow 工作流程" data-search-in="workflow-3">
       <div>
@@ -851,6 +928,28 @@
         <span class="domain-trigger">施工架</span><span class="domain-trigger">scaffold</span><span class="domain-trigger">周長算量</span>
         <a href="skills-index.html#skill-scaffold-takeoff" class="domain-skill">↔ /scaffold-takeoff</a>
         <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/scaffold-takeoff.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="earthwork-balance" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="模型 圖面 workflow 工作流程" data-search-in="workflow-3">
+      <div>
+        <div class="domain-name">earthwork-balance.md</div>
+        <div class="domain-desc">【實驗性：工具未經 Revit 實機驗證】整地土方平衡反求：以二分法求控制樓板的統一升降量，使淨土方（填−挖）逼近目標（預設挖填平衡）。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">土方平衡</span><span class="domain-trigger">挖填平衡</span><span class="domain-trigger">二分法</span><span class="domain-trigger">solve_balanced_elevation</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/earthwork-balance.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="earthwork-gridsheet" class="bim-card domain-card" data-search-item data-cat="workflow" data-search-keys="模型 圖面 workflow 工作流程" data-search-in="workflow-3">
+      <div>
+        <div class="domain-name">earthwork-gridsheet.md</div>
+        <div class="domain-desc">【實驗性：工具未經 Revit 實機驗證】方格法土方計算書：固定格徑對原地形與設計地形取樣，逐格挖填深乘格面積，輸出三張矩陣與總表 Excel。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">方格法</span><span class="domain-trigger">土方計算書</span><span class="domain-trigger">挖填深</span><span class="domain-trigger">export_earthwork_gridsheet</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/earthwork-gridsheet.md" target="_blank" rel="noopener">方法原文 ↗</a>
       </div>
     </div>
 
@@ -1247,7 +1346,7 @@
 <!-- ============================================ -->
 <section data-collapse class="bim-section bim-anchor" data-cat="ops" id="ops">
   <div class="bim-section-eyebrow">SECTION 04 · OPS / QA / AUTHORING</div>
-  <h2 class="bim-section-title">維運、QA 與 authoring 標準（15）</h2>
+  <h2 class="bim-section-title">維運、QA 與 authoring 標準（18）</h2>
   <p class="bim-section-desc">不是 BIM 作業本身，而是<strong>專案治理層</strong>——讓專案在多人多 AI client 協作時不會走樣。</p>
 
   <div class="bim-grid bim-grid-3">
@@ -1404,6 +1503,39 @@
         <span class="domain-trigger">archicad</span><span class="domain-trigger">轉譯邊界</span><span class="domain-trigger">capability gap</span>
         <a href="three-constitutions.html#constitution-2" class="domain-skill">↔ 第二憲法</a>
         <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="archicad-runtime-contract" class="bim-card domain-card" data-search-item data-cat="ops" data-search-keys="維運 ops QA authoring 品質">
+      <div>
+        <div class="domain-name">archicad-runtime-contract.md</div>
+        <div class="domain-desc">Archicad 外接 MCP 的執行期契約：opt-in 設定、版本固定、識別範圍、能力確認、寫入前後回讀驗證與停損；不宣稱安裝或實機能力。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">archicad runtime</span><span class="domain-trigger">opt-in 設定</span><span class="domain-trigger">版本固定</span><span class="domain-trigger">寫入回讀</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-runtime-contract.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="bim-data-provenance" class="bim-card domain-card" data-search-item data-cat="ops" data-search-keys="維運 ops QA authoring 品質">
+      <div>
+        <div class="domain-name">bim-data-provenance.md</div>
+        <div class="domain-desc">BIM 資料可信度與來源追溯：彙整模型、表格、幾何推算、人工輸入或預設值，在查詢、算量、檢討與報告前判斷能不能用。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">資料可信度</span><span class="domain-trigger">來源追溯</span><span class="domain-trigger">provenance</span><span class="domain-trigger">覆蓋率</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/bim-data-provenance.md" target="_blank" rel="noopener">方法原文 ↗</a>
+      </div>
+    </div>
+
+    <div id="bim-data-sync" class="bim-card domain-card" data-search-item data-cat="ops" data-search-keys="維運 ops QA authoring 品質">
+      <div>
+        <div class="domain-name">bim-data-sync.md</div>
+        <div class="domain-desc">BIM 資料同步與寫入驗證：把已核對的清單或屬性更新到另一個受控目標，處理預覽過期、revision 衝突、部分結果與結果不明。</div>
+      </div>
+      <div class="domain-meta">
+        <span class="domain-trigger">資料同步</span><span class="domain-trigger">寫入驗證</span><span class="domain-trigger">revision 衝突</span><span class="domain-trigger">回讀</span>
+        <a class="domain-source" data-search-ignore href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/bim-data-sync.md" target="_blank" rel="noopener">方法原文 ↗</a>
       </div>
     </div>
 
@@ -1922,7 +2054,7 @@
     <a href="../index.html" class="bim-footer-btn">回首頁</a>
   </div>
   <p>BIM_MCP · reference / domain-index</p>
-  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">最後更新 2026-12-19 · 127 個 domain SOP 完整索引，五分類彩色標示（workflow 另分五個子群），5 個重點 domain 含抽屜摘要。</p>
+  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">最後更新 2026-12-22 · 139 個 domain SOP 完整索引，五分類彩色標示（workflow 另分五個子群），5 個重點 domain 含抽屜摘要。</p>
 </footer>
 
 <script src="../shared.js"></script><script>initAll();</script>

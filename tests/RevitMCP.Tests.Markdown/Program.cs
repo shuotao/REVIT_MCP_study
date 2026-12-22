@@ -106,7 +106,7 @@ namespace RevitMCP.Tests.Markdown
             Check("escaped underscore shows the underscore only", @"C1D1\_B3FL", "Text:C1D1_B3FL");
             Check("escaped asterisks do not start italic", @"\*not italic\*", "Text:*not italic*");
             Check("escaped backslash shows one backslash", @"a\\b", @"Text:a\b");
-            Check("backslash before a letter is kept (Windows path)", @"C:\Users\x", @"Text:C:\Users\x");
+            Check("backslash before a letter is kept (Windows path)", @"C:\Data\x", @"Text:C:\Data\x");
             Check("backslash before a CJK character is kept", @"中\文", @"Text:中\文");
             Check("trailing backslash is kept", @"x\", @"Text:x\");
             Check("escaped backtick does not open a code span", @"\`a\`", "Text:`a`");

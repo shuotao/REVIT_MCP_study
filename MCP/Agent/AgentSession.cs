@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using RevitMCP.Telemetry;
 
 namespace RevitMCP.Agent
 {
@@ -157,6 +159,28 @@ namespace RevitMCP.Agent
         {
             if (string.IsNullOrWhiteSpace(userMessage)) return;
 
+            Activity activity = RevitMcpTelemetry.StartAgentActivity("agent.turn");
+            if (activity != null)
+            {
+                activity.SetTag("agent.profile", profile?.Name ?? "");
+                activity.SetTag("gen_ai.request.model", profile?.Model ?? "");
+                activity.SetTag("agent.yolo_mode", isYoloEnabled != null && isYoloEnabled());
+                activity.SetTag("agent.message_count_before", _messages.Count);
+            }
+
+            long promptTokens = 0;
+            long completionTokens = 0;
+            long totalTokens = 0;
+            bool hasPromptTokens = false;
+            bool hasCompletionTokens = false;
+            bool hasTotalTokens = false;
+            int llmCalls = 0;
+            int toolCallCount = 0;
+            bool autoCompacted = false;
+            string outcome = "completed";
+
+            try
+            {
             string effectiveMessage = ExpandSlashSkillHint(userMessage);
             _messages.Add(new JObject
             {
@@ -174,6 +198,7 @@ namespace RevitMCP.Agent
                 var preSnap = GetContextUsage(profile);
                 if (preSnap.Ratio >= AutoCompactThreshold && _messages.Count >= 5)
                 {
+                    autoCompacted = true;
                     await CompactCoreAsync(profile, ui, isAuto: true, ct).ConfigureAwait(false);
                 }
 
@@ -195,6 +220,11 @@ namespace RevitMCP.Agent
                         ui.OnAssistantTextDelta(delta);
                     },
                     ct).ConfigureAwait(false);
+
+                llmCalls++;
+                if (turn.PromptTokens.HasValue) { promptTokens += turn.PromptTokens.Value; hasPromptTokens = true; }
+                if (turn.CompletionTokens.HasValue) { completionTokens += turn.CompletionTokens.Value; hasCompletionTokens = true; }
+                if (turn.TotalTokens.HasValue) { totalTokens += turn.TotalTokens.Value; hasTotalTokens = true; }
 
                 if (startedBubble)
                     ui.OnAssistantTurnEnd();
@@ -248,10 +278,25 @@ namespace RevitMCP.Agent
                 foreach (var tc in turn.ToolCalls)
                 {
                     ct.ThrowIfCancellationRequested();
+                    toolCallCount++;
 
                     bool argsValid = TryParseArgs(tc.ArgumentsJson, out JObject parsedArgs, out string parseError);
                     bool isMeta = _toolManager.IsMetaTool(tc.Name);
                     _toolManager.TryGetTool(tc.Name, out var toolInfo);
+                    bool isWrite = isMeta
+                        ? _toolManager.IsWriteMetaTool(tc.Name)
+                        : (toolInfo != null && !toolInfo.ReadOnlyHint);
+
+                    using Activity toolActivity = RevitMcpTelemetry.StartAgentActivity("mcp.tool_call", ActivityKind.Client);
+                    if (toolActivity != null)
+                    {
+                        toolActivity.SetTag("mcp.tool.name", tc.Name);
+                        toolActivity.SetTag("mcp.tool.is_meta", isMeta);
+                        toolActivity.SetTag("mcp.tool.is_write", isWrite);
+                        toolActivity.SetTag("mcp.tool.access_mode", isMeta ? "meta" : (toolInfo?.AccessModeLabel ?? "unknown"));
+                        toolActivity.SetTag("mcp.tool.arguments_chars", tc.ArgumentsJson != null ? tc.ArgumentsJson.Length : 0);
+                        toolActivity.SetTag("mcp.tool.approval", "not_required");
+                    }
 
                     ui.OnToolCallStarted(tc.Id, tc.Name, tc.ArgumentsJson, isMeta, toolInfo);
 
@@ -263,6 +308,7 @@ namespace RevitMCP.Agent
                         if (!argsValid)
                         {
                             isError = true;
+                            toolActivity?.SetTag("mcp.tool.invalid_arguments", true);
                             toolOutput = new JObject
                             {
                                 ["error"] = $"工具參數 JSON 格式無效：{parseError}。請檢查參數格式後重試。",
@@ -271,13 +317,20 @@ namespace RevitMCP.Agent
                         }
                         else if (isMeta)
                         {
-                            if (_toolManager.IsWriteMetaTool(tc.Name))
+                            if (isWrite)
                             {
                                 bool yolo = isYoloEnabled != null && isYoloEnabled();
                                 if (!yolo)
                                 {
                                     var writeInfo = new McpToolInfo { Name = tc.Name, ReadOnlyHint = false, DestructiveHint = false };
+                                    Stopwatch approvalWatch = Stopwatch.StartNew();
                                     bool approved = await ui.RequestToolApprovalAsync(tc.Name, tc.ArgumentsJson, writeInfo, ct).ConfigureAwait(false);
+                                    approvalWatch.Stop();
+                                    if (toolActivity != null)
+                                    {
+                                        toolActivity.SetTag("mcp.tool.approval_wait_ms", approvalWatch.ElapsedMilliseconds);
+                                        toolActivity.SetTag("mcp.tool.approval", approved ? "allowed" : "denied");
+                                    }
                                     if (!approved)
                                     {
                                         toolOutput = new JObject
@@ -286,10 +339,20 @@ namespace RevitMCP.Agent
                                             ["message"] = "使用者拒絕建立／更新此 Skill。"
                                         }.ToString(Formatting.Indented);
                                         isError = true;
+                                        if (toolActivity != null)
+                                        {
+                                            toolActivity.SetTag("mcp.tool.is_error", true);
+                                            toolActivity.SetTag("mcp.tool.result_chars", toolOutput.Length);
+                                            toolActivity.SetStatus(ActivityStatusCode.Error, "approval denied");
+                                        }
                                         ui.OnToolCallCompleted(tc.Id, tc.Name, toolOutput, true);
                                         AppendToolMessage(tc.Id, toolOutput);
                                         continue;
                                     }
+                                }
+                                else
+                                {
+                                    toolActivity?.SetTag("mcp.tool.approval", "yolo");
                                 }
                             }
 
@@ -301,7 +364,14 @@ namespace RevitMCP.Agent
                             bool yolo = isYoloEnabled != null && isYoloEnabled();
                             if (!yolo)
                             {
+                                Stopwatch approvalWatch = Stopwatch.StartNew();
                                 bool approved = await ui.RequestToolApprovalAsync(tc.Name, tc.ArgumentsJson, toolInfo, ct).ConfigureAwait(false);
+                                approvalWatch.Stop();
+                                if (toolActivity != null)
+                                {
+                                    toolActivity.SetTag("mcp.tool.approval_wait_ms", approvalWatch.ElapsedMilliseconds);
+                                    toolActivity.SetTag("mcp.tool.approval", approved ? "allowed" : "denied");
+                                }
                                 if (!approved)
                                 {
                                     toolOutput = new JObject
@@ -310,10 +380,20 @@ namespace RevitMCP.Agent
                                         ["message"] = "使用者拒絕執行此工具。請停止該操作或詢問使用者替代做法。"
                                     }.ToString(Formatting.Indented);
                                     isError = true;
+                                    if (toolActivity != null)
+                                    {
+                                        toolActivity.SetTag("mcp.tool.is_error", true);
+                                        toolActivity.SetTag("mcp.tool.result_chars", toolOutput.Length);
+                                        toolActivity.SetStatus(ActivityStatusCode.Error, "approval denied");
+                                    }
                                     ui.OnToolCallCompleted(tc.Id, tc.Name, toolOutput, true);
                                     AppendToolMessage(tc.Id, toolOutput);
                                     continue;
                                 }
+                            }
+                            else
+                            {
+                                toolActivity?.SetTag("mcp.tool.approval", "yolo");
                             }
 
                             _toolManager.TouchLoadedTool(tc.Name);
@@ -322,25 +402,76 @@ namespace RevitMCP.Agent
                             isError = callResult.IsError;
                         }
                     }
-                    catch (OperationCanceledException)
+                    catch (OperationCanceledException ex)
                     {
+                        if (toolActivity != null)
+                        {
+                            toolActivity.SetTag("error.type", ex.GetType().FullName);
+                            toolActivity.SetTag("revit_mcp.tool.cancelled", true);
+                            toolActivity.SetStatus(ActivityStatusCode.Error, "cancelled");
+                        }
                         throw;
                     }
                     catch (Exception ex)
                     {
                         isError = true;
                         toolOutput = new JObject { ["error"] = ex.Message }.ToString(Formatting.Indented);
+                        RevitMcpTelemetry.MarkError(toolActivity, ex);
                     }
 
-                    if (toolOutput.Length > MaxToolResultChars)
+                    int rawOutputLength = toolOutput != null ? toolOutput.Length : 0;
+                    bool truncated = rawOutputLength > MaxToolResultChars;
+                    if (truncated)
                     {
                         toolOutput = toolOutput.Substring(0, MaxToolResultChars)
-                            + $"\n\n[輸出過長已截斷，原長度 {toolOutput.Length} 字元]";
+                            + $"\n\n[輸出過長已截斷，原長度 {rawOutputLength} 字元]";
+                    }
+
+                    if (toolActivity != null)
+                    {
+                        toolActivity.SetTag("mcp.tool.result_chars", rawOutputLength);
+                        toolActivity.SetTag("mcp.tool.truncated", truncated);
+                        toolActivity.SetTag("mcp.tool.is_error", isError);
+                        if (isError)
+                            toolActivity.SetStatus(ActivityStatusCode.Error, "tool returned error");
+                        else
+                            toolActivity.SetStatus(ActivityStatusCode.Ok);
                     }
 
                     ui.OnToolCallCompleted(tc.Id, tc.Name, toolOutput, isError);
                     AppendToolMessage(tc.Id, toolOutput);
                     ui.OnContextUsageChanged(GetContextUsage(profile));
+                }
+            }
+            }
+            catch (OperationCanceledException)
+            {
+                outcome = "cancelled";
+                throw;
+            }
+            catch (Exception ex)
+            {
+                outcome = "error";
+                RevitMcpTelemetry.MarkError(activity, ex);
+                throw;
+            }
+            finally
+            {
+                if (activity != null)
+                {
+                    activity.SetTag("agent.message_count_after", _messages.Count);
+                    activity.SetTag("agent.llm.calls", llmCalls);
+                    activity.SetTag("agent.tool_call_count", toolCallCount);
+                    activity.SetTag("agent.auto_compacted", autoCompacted);
+                    if (hasPromptTokens) activity.SetTag("gen_ai.usage.input_tokens", promptTokens);
+                    if (hasCompletionTokens) activity.SetTag("gen_ai.usage.output_tokens", completionTokens);
+                    if (hasTotalTokens) activity.SetTag("gen_ai.usage.total_tokens", totalTokens);
+                    activity.SetTag("agent.turn.outcome", outcome);
+                    if (outcome == "completed")
+                        activity.SetStatus(ActivityStatusCode.Ok);
+                    else if (outcome == "cancelled")
+                        activity.SetStatus(ActivityStatusCode.Error, "cancelled");
+                    activity.Dispose();
                 }
             }
         }

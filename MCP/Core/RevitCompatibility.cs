@@ -1,7 +1,7 @@
 using Autodesk.Revit.DB;
 
 // Revit 2025+ 將 ElementId 從 int 改為 long
-// 使用 IdType alias 和 GetIdValue() 擴充方法，讓同一份程式碼同時支援 2022-2026
+// 使用 IdType alias 和 GetIdValue() 擴充方法，讓同一份程式碼同時支援 2022-2027
 #if REVIT2025_OR_GREATER
 using IdType = System.Int64;
 #else

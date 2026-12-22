@@ -177,6 +177,38 @@ namespace RevitMCP.Core
                     case "get_all_levels":
                         result = GetAllLevels();
                         break;
+
+                    // ── 收編自 fork 的實驗性工具（需 REVIT_MCP_EXPERIMENTAL=1）──
+                    case "get_painted_areas":
+                        result = GetPaintedAreas(parameters);
+                        break;
+                    case "export_sheets_pdf":
+                        result = ExportSheetsPdf(parameters);
+                        break;
+                    case "list_revisions":
+                        result = ListRevisions();
+                        break;
+                    case "create_revision_clouds":
+                        result = CreateRevisionClouds(parameters);
+                        break;
+                    case "annotate_revision_clouds":
+                        result = AnnotateRevisionClouds(parameters);
+                        break;
+                    case "write_revision_notes":
+                        result = WriteRevisionNotes(parameters);
+                        break;
+                    case "calculate_concrete_quantity":
+                        result = CalculateConcreteQuantity(parameters);
+                        break;
+                    case "create_callout_view":
+                        result = CreateCalloutView(parameters);
+                        break;
+                    case "preview_comments_from_cad":
+                        result = CadAnnotationExecutor.PreviewCommentsFromCad(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+                    case "backfill_comments_from_cad":
+                        result = CadAnnotationExecutor.BackfillCommentsFromCad(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
                     
                     case "get_element_info":
                         result = GetElementInfo(parameters);
@@ -596,6 +628,78 @@ namespace RevitMCP.Core
 
                     case "create_view_schedule":
                         result = CreateViewSchedule(parameters);
+                        break;
+
+                    case "modify_view_schedule":
+                        result = ModifyViewSchedule(parameters);
+                        break;
+
+                    case "sync_curtain_panel_host_level":
+                        result = SyncCurtainPanelHostLevel(parameters);
+                        break;
+
+                    case "get_floor_slab_shape":
+                        result = RampSuperelevationTool.GetSlabShape(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
+                    case "set_floor_vertex_offsets":
+                        result = RampSuperelevationTool.SetVertexOffsets(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
+                    case "apply_ramp_superelevation":
+                        result = RampSuperelevationTool.ApplySuperelevation(_uiApp.ActiveUIDocument.Document, parameters);
+                        break;
+
+                    case "check_ramp_slope_compliance":
+                        result = CheckRampSlopeCompliance(parameters);
+                        break;
+
+                    case "check_ramp_transition_geometry":
+                        result = CheckRampTransitionGeometry(parameters);
+                        break;
+
+                    case "check_ramp_turning_radius":
+                        result = CheckRampTurningRadius(parameters);
+                        break;
+
+                    case "generate_ramp_compliance_report":
+                        result = GenerateRampComplianceReport(parameters);
+                        break;
+
+                    case "plan_smoke_exhaust_window_plan":
+                        result = PlanSmokeExhaustWindowPlan(parameters);
+                        break;
+
+                    case "apply_smoke_exhaust_window_plan":
+                        result = ApplySmokeExhaustWindowPlan(parameters);
+                        break;
+
+                    case "undo_smoke_exhaust_window_plan":
+                        result = UndoSmokeExhaustWindowPlan(parameters);
+                        break;
+
+                    case "plan_smoke_exhaust_window_retrofit":
+                        result = PlanSmokeExhaustWindowRetrofit(parameters);
+                        break;
+
+                    case "apply_smoke_exhaust_window_retrofit":
+                        result = ApplySmokeExhaustWindowRetrofit(parameters);
+                        break;
+
+                    case "undo_smoke_exhaust_window_retrofit":
+                        result = UndoSmokeExhaustWindowRetrofit(parameters);
+                        break;
+
+                    case "plan_smoke_exhaust_window_replacement":
+                        result = PlanSmokeExhaustWindowReplacement(parameters);
+                        break;
+
+                    case "apply_smoke_exhaust_window_replacement":
+                        result = ApplySmokeExhaustWindowReplacement(parameters);
+                        break;
+
+                    case "undo_smoke_exhaust_window_replacement":
+                        result = UndoSmokeExhaustWindowReplacement(parameters);
                         break;
 
                     case "list_schedules":
@@ -1030,6 +1134,163 @@ namespace RevitMCP.Core
                         break;
 #endif
 
+                    // === H5 harvest (experimental): grading / site / walkthrough / sheet / join / family-load tools ===
+                    case "get_site_coordinates":
+                        result = GetSiteCoordinates(parameters);
+                        break;
+
+                    case "get_camera_stations":
+                        result = GetCameraStations(parameters);
+                        break;
+
+                    case "export_walkthrough_package":
+                        result = ExportWalkthroughPackage(parameters);
+                        break;
+
+                    case "export_walkthrough_frames":
+                        result = ExportWalkthroughFrames(parameters);
+                        break;
+
+                    case "export_model_gltf":
+                        result = ExportModelGltf(parameters);
+                        break;
+
+                    case "apply_camera_stations":
+                        result = ApplyCameraStations(parameters);
+                        break;
+
+                    case "create_camera_stations":
+                        result = CreateCameraStations(parameters);
+                        break;
+
+                    case "export_family_previews":
+                        result = ExportFamilyPreviews(parameters);
+                        break;
+
+                    case "export_sheets":
+                        result = ExportSheets(parameters);
+                        break;
+
+                    case "place_views_on_sheets":
+                        result = PlaceViewsOnSheets(parameters);
+                        break;
+
+                    case "load_family":
+                        result = LoadFamily(parameters);
+                        break;
+
+                    case "join_elements":
+                        result = JoinElements(parameters);
+                        break;
+
+                    case "get_join_status":
+                        result = GetJoinStatus(parameters);
+                        break;
+
+#if REVIT2024_OR_GREATER
+                    // Internal (not an MCP tool): ribbon "new grading scheme" path with scheme recording on.
+                    case "grade_toposolid_scheme":
+                        result = GradeToposolidToFloorsScheme(parameters);
+                        break;
+
+                    case "get_toposolid_contour_settings":
+                        result = GetToposolidContourSettings(parameters);
+                        break;
+
+                    case "get_toposolid_points":
+                        result = GetToposolidPoints(parameters);
+                        break;
+
+                    case "list_grading_schemes":
+                        result = ListGradingSchemes(parameters);
+                        break;
+
+                    case "export_grading_comparison":
+                        result = ExportGradingComparison(parameters);
+                        break;
+
+                    case "solve_balanced_elevation":
+                        result = SolveBalancedElevation(parameters);
+                        break;
+
+                    case "create_grading_scheme_view":
+                        result = CreateGradingSchemeView(parameters);
+                        break;
+
+                    case "create_cutfill_heatmap":
+                        result = CreateCutfillHeatmap(parameters);
+                        break;
+
+                    case "create_slope_heatmap":
+                        result = CreateSlopeHeatmap(parameters);
+                        break;
+
+                    case "create_grading_extent_lines":
+                        result = CreateGradingExtentLines(parameters);
+                        break;
+
+                    case "create_grading_presentation":
+                        result = CreateGradingPresentation(parameters);
+                        break;
+
+                    case "annotate_grading_scheme":
+                        result = AnnotateGradingScheme(parameters);
+                        break;
+
+                    case "restore_grading_scheme":
+                        result = RestoreGradingScheme(parameters);
+                        break;
+
+                    case "export_earthwork_gridsheet":
+                        result = ExportEarthworkGridsheet(parameters);
+                        break;
+
+                    case "get_parcel_contour_layers":
+                        result = GetParcelContourLayers(parameters);
+                        break;
+
+                    case "preview_parcel_slope":
+                        result = PreviewParcelSlope(parameters);
+                        break;
+
+                    case "create_parcel_slope_map":
+                        result = CreateParcelSlopeMap(parameters);
+                        break;
+
+                    case "check_grading_parcel_limits":
+                        result = CheckGradingParcelLimits(parameters);
+                        break;
+
+                    case "create_grading_comparison_sheet":
+                        result = CreateGradingComparisonSheet(parameters);
+                        break;
+
+                    case "remove_grading_scheme":
+                        result = RemoveGradingScheme(parameters);
+                        break;
+
+                    case "show_grading_terrain":
+                        result = ShowGradingTerrain(parameters);
+                        break;
+
+                    case "set_floor_elevations":
+                        result = SetFloorElevations(parameters);
+                        break;
+
+                    case "set_floor_edge_slope":
+                        result = SetFloorEdgeSlope(parameters);
+                        break;
+
+                    case "duplicate_floor_draft":
+                        result = DuplicateFloorDraft(parameters);
+                        break;
+
+                    case "generate_grading_analysis":
+                        result = GenerateGradingAnalysis(parameters);
+                        break;
+
+#endif
+
                     // === 施工架/隔間/門窗/RC填充 算量 + 圖案轉換 (PR #79/#81/#82, 作者 Jacky820507) ===
                     case "calculate_exterior_wall_scaffold_perimeter":
                         result = CalculateExteriorWallScaffoldPerimeter(parameters);
@@ -1164,6 +1425,58 @@ namespace RevitMCP.Core
                     case "rfa_create_reference_line":
                         result = RfaCreateReferenceLine(parameters);
                         break;
+                    // 實驗性 rfa_* 族群編輯工具（收編自 fork；需 REVIT_MCP_EXPERIMENTAL=1），見 Commands/CommandExecutor.RfaFamily4..15.cs
+                    case "rfa_create_symbolic_line":
+                        result = RfaCreateSymbolicLine(parameters);
+                        break;
+                    case "rfa_save_as":
+                        result = RfaSaveAs(parameters);
+                        break;
+                    case "rfa_new_family":
+                        result = RfaNewFamily(parameters);
+                        break;
+                    case "rfa_open_family":
+                        result = RfaOpenFamily(parameters);
+                        break;
+                    case "rfa_load_into_project":
+                        result = RfaLoadIntoProject(parameters);
+                        break;
+                    case "rfa_create_revolution":
+                        result = RfaCreateRevolution(parameters);
+                        break;
+                    case "rfa_create_swept_blend":
+                        result = RfaCreateSweptBlend(parameters);
+                        break;
+                    case "rfa_create_material":
+                        result = RfaCreateMaterial(parameters);
+                        break;
+                    case "rfa_set_form_visibility":
+                        result = RfaSetFormVisibility(parameters);
+                        break;
+                    case "rfa_place_nested_family":
+                        result = RfaPlaceNestedFamily(parameters);
+                        break;
+                    case "rfa_modify_parameter":
+                        result = RfaModifyParameter(parameters);
+                        break;
+                    case "rfa_delete_parameter":
+                        result = RfaDeleteParameter(parameters);
+                        break;
+                    case "rfa_create_connector":
+                        result = RfaCreateConnector(parameters);
+                        break;
+                    case "rfa_list_constraints":
+                        result = RfaListConstraints(parameters);
+                        break;
+                    case "rfa_delete_elements":
+                        result = RfaDeleteElements(parameters);
+                        break;
+                    case "rfa_import_cad":
+                        result = RfaImportCad(parameters);
+                        break;
+                    case "rfa_cut_geometry":
+                        result = RfaCutGeometry(parameters);
+                        break;
 
                     // 剖面尺寸標註／踏板編號照另一張圖重做，見 Commands/CommandExecutor.StairAnnotations.cs
                     case "get_view_dimension_references":
@@ -1187,6 +1500,114 @@ namespace RevitMCP.Core
                         break;
                     case "set_viewport_title_position":
                         result = SetViewportTitlePosition(parameters);
+                        break;
+
+                    // === 實驗性工具（收編自 cwlin fork；需 REVIT_MCP_EXPERIMENTAL=1，未經 Revit 實機驗證）===
+                    case "batch_annotate_sections":
+                        result = BatchAnnotateSections(parameters);
+                        break;
+                    case "clone_elevation_views_to_plans":
+                        result = CloneElevationViewsToPlans(parameters);
+                        break;
+                    case "copy_elements_to_levels":
+                        result = CopyElementsToLevels(parameters);
+                        break;
+                    case "copy_room_ceilings_with_lighting":
+                        result = CopyRoomCeilingsWithLighting(parameters);
+                        break;
+                    case "create_area_calculation_drafting_view":
+                        result = CreateAreaCalculationDraftingView(parameters);
+                        break;
+                    case "create_ceiling_legend":
+                        result = CreateCeilingLegend(parameters);
+                        break;
+                    case "create_ceiling_quantity_review":
+                        result = CreateCeilingQuantityReview(parameters);
+                        break;
+                    case "create_door_window_brief_schedules":
+                        result = CreateDoorWindowBriefSchedules(parameters);
+                        break;
+                    case "create_egress_walking_distance_review":
+                        result = CreateEgressWalkingDistanceReview(parameters);
+                        break;
+                    case "create_fire_compartment_review":
+                        result = CreateFireCompartmentReview(parameters);
+                        break;
+                    case "create_floor_plan_type":
+                        result = CreateFloorPlanType(parameters);
+                        break;
+                    case "create_grid_range_elevations":
+                        result = CreateGridRangeElevations(parameters);
+                        break;
+                    case "create_interior_area_plan":
+                        result = CreateInteriorAreaPlan(parameters);
+                        break;
+                    case "create_partition_wall_review":
+                        result = CreatePartitionWallReview(parameters);
+                        break;
+                    case "create_room_interior_elevations":
+                        result = CreateRoomInteriorElevations(parameters);
+                        break;
+                    case "create_rooms_in_empty_regions":
+                        result = CreateRoomsInEmptyRegions(parameters);
+                        break;
+                    case "create_scope_wall_legend":
+                        result = CreateScopeWallLegend(parameters);
+                        break;
+                    case "create_stair":
+                        result = CreateStair(parameters);
+                        break;
+                    case "create_walking_distance_review":
+                        result = CreateWalkingDistanceReview(parameters);
+                        break;
+                    case "create_wall_face_finish":
+                        result = CreateWallFaceFinish(parameters);
+                        break;
+                    case "find_host_at_point":
+                        result = ExpFindHostAtPoint(parameters);
+                        break;
+                    case "get_ceiling_boundaries":
+                        result = GetCeilingBoundaries(parameters);
+                        break;
+                    case "get_element_overrides":
+                        result = GetElementOverrides(parameters);
+                        break;
+                    case "get_room_area_decomposition":
+                        result = GetRoomAreaDecomposition(parameters);
+                        break;
+                    case "get_view_wall_centerline_faces":
+                        result = GetViewWallCenterlineFaces(parameters);
+                        break;
+                    case "list_fill_pattern_grids":
+                        result = ListFillPatternGrids(parameters);
+                        break;
+                    case "match_rooms_across_phases":
+                        result = MatchRoomsAcrossPhases(parameters);
+                        break;
+                    case "redraw_room_ceilings_with_lighting":
+                        result = RedrawRoomCeilingsWithLighting(parameters);
+                        break;
+                    case "set_project_information":
+                        result = SetProjectInformation(parameters);
+                        break;
+                    case "set_wall_location_lines":
+                        result = SetWallLocationLines(parameters);
+                        break;
+                    case "set_wall_type_cut_patterns":
+                        result = SetWallTypeCutPatterns(parameters);
+                        break;
+                    case "sync_elevation_view_extents":
+                        result = SyncElevationViewExtents(parameters);
+                        break;
+                    case "tag_doors_windows_in_view":
+                        result = TagDoorsWindowsInView(parameters);
+                        break;
+                    case "tag_rooms_in_view":
+                        result = TagRoomsInView(parameters);
+                        break;
+
+                    case "export_plan_region_image":
+                        result = ExportPlanRegionImage(parameters);
                         break;
 
                     default:
