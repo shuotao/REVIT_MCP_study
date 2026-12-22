@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Offline NUnit tests for the pure math behind the experimental grading / walkthrough tools
+    (harvest wave H5; tests by 7alexhuang-ux). Only files with no Revit API dependency are linked in.
+    Run:  dotnet test tests\RevitMCP.Tests.Grading\RevitMCP.Tests.Grading.csproj
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>RevitMCP.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\MCP\Core\Grading\GradingModels.cs" Link="Core\Grading\GradingModels.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\SurfaceDensifier.cs" Link="Core\Grading\SurfaceDensifier.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\Polygon2D.cs" Link="Core\Grading\Polygon2D.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\SlopeClassifier.cs" Link="Core\Grading\SlopeClassifier.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\TransitionGeometry.cs" Link="Core\Grading\TransitionGeometry.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\GradingSchemeRecord.cs" Link="Core\Grading\GradingSchemeRecord.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\EarthworkLedger.cs" Link="Core\Grading\EarthworkLedger.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\BalanceSolver.cs" Link="Core\Grading\BalanceSolver.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\EarthworkGrid.cs" Link="Core\Grading\EarthworkGrid.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\GradingNames.cs" Link="Core\Grading\GradingNames.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\SheetLayoutMath.cs" Link="Core\Grading\SheetLayoutMath.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\TitleBlockChoice.cs" Link="Core\Grading\TitleBlockChoice.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\GradingSourceResolver.cs" Link="Core\Grading\GradingSourceResolver.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\EdgeSlopePolicies.cs" Link="Core\Grading\EdgeSlopePolicies.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\BoundaryRateField.cs" Link="Core\Grading\BoundaryRateField.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\SlopedPlaneMath.cs" Link="Core\Grading\SlopedPlaneMath.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\FloorBurialCheck.cs" Link="Core\Grading\FloorBurialCheck.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\RingBreakTracker.cs" Link="Core\Grading\RingBreakTracker.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\DisturbanceContour.cs" Link="Core\Grading\DisturbanceContour.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\AnnotationLayoutMath.cs" Link="Core\Grading\AnnotationLayoutMath.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\ParcelSlopeMath.cs" Link="Core\Grading\ParcelSlopeMath.cs" />
+    <Compile Include="..\..\MCP\Core\Grading\ParcelLimitCheck.cs" Link="Core\Grading\ParcelLimitCheck.cs" />
+    <Compile Include="..\..\MCP\Core\Walkthrough\CameraPathMath.cs" Link="Core\Walkthrough\CameraPathMath.cs" />
+    <Compile Include="..\..\MCP\Core\Walkthrough\PlanProjection.cs" Link="Core\Walkthrough\PlanProjection.cs" />
+    <Compile Include="..\..\MCP\Core\Walkthrough\GltfBuilder.cs" Link="Core\Walkthrough\GltfBuilder.cs" />
+    <Compile Include="..\..\MCP\Core\Walkthrough\LinkPartsManifest.cs" Link="Core\Walkthrough\LinkPartsManifest.cs" />
+    <Compile Include="..\..\MCP\Core\Walkthrough\MeshSimplifier.cs" Link="Core\Walkthrough\MeshSimplifier.cs" />
+  </ItemGroup>
+</Project>

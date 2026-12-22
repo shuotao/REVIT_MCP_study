@@ -1134,6 +1134,163 @@ namespace RevitMCP.Core
                         break;
 #endif
 
+                    // === H5 harvest (experimental): grading / site / walkthrough / sheet / join / family-load tools ===
+                    case "get_site_coordinates":
+                        result = GetSiteCoordinates(parameters);
+                        break;
+
+                    case "get_camera_stations":
+                        result = GetCameraStations(parameters);
+                        break;
+
+                    case "export_walkthrough_package":
+                        result = ExportWalkthroughPackage(parameters);
+                        break;
+
+                    case "export_walkthrough_frames":
+                        result = ExportWalkthroughFrames(parameters);
+                        break;
+
+                    case "export_model_gltf":
+                        result = ExportModelGltf(parameters);
+                        break;
+
+                    case "apply_camera_stations":
+                        result = ApplyCameraStations(parameters);
+                        break;
+
+                    case "create_camera_stations":
+                        result = CreateCameraStations(parameters);
+                        break;
+
+                    case "export_family_previews":
+                        result = ExportFamilyPreviews(parameters);
+                        break;
+
+                    case "export_sheets":
+                        result = ExportSheets(parameters);
+                        break;
+
+                    case "place_views_on_sheets":
+                        result = PlaceViewsOnSheets(parameters);
+                        break;
+
+                    case "load_family":
+                        result = LoadFamily(parameters);
+                        break;
+
+                    case "join_elements":
+                        result = JoinElements(parameters);
+                        break;
+
+                    case "get_join_status":
+                        result = GetJoinStatus(parameters);
+                        break;
+
+#if REVIT2024_OR_GREATER
+                    // Internal (not an MCP tool): ribbon "new grading scheme" path with scheme recording on.
+                    case "grade_toposolid_scheme":
+                        result = GradeToposolidToFloorsScheme(parameters);
+                        break;
+
+                    case "get_toposolid_contour_settings":
+                        result = GetToposolidContourSettings(parameters);
+                        break;
+
+                    case "get_toposolid_points":
+                        result = GetToposolidPoints(parameters);
+                        break;
+
+                    case "list_grading_schemes":
+                        result = ListGradingSchemes(parameters);
+                        break;
+
+                    case "export_grading_comparison":
+                        result = ExportGradingComparison(parameters);
+                        break;
+
+                    case "solve_balanced_elevation":
+                        result = SolveBalancedElevation(parameters);
+                        break;
+
+                    case "create_grading_scheme_view":
+                        result = CreateGradingSchemeView(parameters);
+                        break;
+
+                    case "create_cutfill_heatmap":
+                        result = CreateCutfillHeatmap(parameters);
+                        break;
+
+                    case "create_slope_heatmap":
+                        result = CreateSlopeHeatmap(parameters);
+                        break;
+
+                    case "create_grading_extent_lines":
+                        result = CreateGradingExtentLines(parameters);
+                        break;
+
+                    case "create_grading_presentation":
+                        result = CreateGradingPresentation(parameters);
+                        break;
+
+                    case "annotate_grading_scheme":
+                        result = AnnotateGradingScheme(parameters);
+                        break;
+
+                    case "restore_grading_scheme":
+                        result = RestoreGradingScheme(parameters);
+                        break;
+
+                    case "export_earthwork_gridsheet":
+                        result = ExportEarthworkGridsheet(parameters);
+                        break;
+
+                    case "get_parcel_contour_layers":
+                        result = GetParcelContourLayers(parameters);
+                        break;
+
+                    case "preview_parcel_slope":
+                        result = PreviewParcelSlope(parameters);
+                        break;
+
+                    case "create_parcel_slope_map":
+                        result = CreateParcelSlopeMap(parameters);
+                        break;
+
+                    case "check_grading_parcel_limits":
+                        result = CheckGradingParcelLimits(parameters);
+                        break;
+
+                    case "create_grading_comparison_sheet":
+                        result = CreateGradingComparisonSheet(parameters);
+                        break;
+
+                    case "remove_grading_scheme":
+                        result = RemoveGradingScheme(parameters);
+                        break;
+
+                    case "show_grading_terrain":
+                        result = ShowGradingTerrain(parameters);
+                        break;
+
+                    case "set_floor_elevations":
+                        result = SetFloorElevations(parameters);
+                        break;
+
+                    case "set_floor_edge_slope":
+                        result = SetFloorEdgeSlope(parameters);
+                        break;
+
+                    case "duplicate_floor_draft":
+                        result = DuplicateFloorDraft(parameters);
+                        break;
+
+                    case "generate_grading_analysis":
+                        result = GenerateGradingAnalysis(parameters);
+                        break;
+
+#endif
+
                     // === 施工架/隔間/門窗/RC填充 算量 + 圖案轉換 (PR #79/#81/#82, 作者 Jacky820507) ===
                     case "calculate_exterior_wall_scaffold_perimeter":
                         result = CalculateExteriorWallScaffoldPerimeter(parameters);
