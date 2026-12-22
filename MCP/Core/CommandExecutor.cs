@@ -1624,6 +1624,71 @@ namespace RevitMCP.Core
                         result = ExportPlanRegionImage(parameters);
                         break;
 
+                    // wave T-C2 (#174 materials/views/params)
+                    case "get_material_usage":
+                        result = ExpGetMaterialUsage(parameters);
+                        break;
+                    case "batch_edit_materials":
+                        result = ExpBatchEditMaterials(parameters);
+                        break;
+                    case "get_room_material_details":
+                        result = ExpGetRoomMaterialDetails(parameters);
+                        break;
+                    case "create_plans_by_level":
+                        result = ExpCreatePlansByLevel(parameters);
+                        break;
+                    case "batch_set_view_scale":
+                        result = ExpBatchSetViewScale(parameters);
+                        break;
+                    case "batch_set_element_parameters":
+                        result = ExpBatchSetElementParameters(parameters);
+                        break;
+
+                    // wave T-C1 (#174 room finish)
+                    case "apply_room_finish_color_scheme":
+                        result = ApplyRoomFinishColorScheme(parameters);
+                        break;
+                    case "copy_room_finish_values":
+                        result = CopyRoomFinishValues(parameters);
+                        break;
+                    case "create_room_finish_walls":
+                        result = CreateRoomFinishWalls(parameters);
+                        break;
+                    case "create_room_finish_slabs":
+                        result = CreateRoomFinishSlabs(parameters);
+                        break;
+
+                    // wave T-B (#173)
+                    case "get_area_plans_status":
+                        result = GetAreaPlansStatus(parameters);
+                        break;
+                    case "place_areas_from_rooms":
+                        result = PlaceAreasFromRooms(parameters);
+                        break;
+                    case "renumber_areas":
+                        result = RenumberAreas(parameters);
+                        break;
+                    case "create_area_boundaries_from_rooms":
+                        result = CreateAreaBoundariesFromRooms(parameters);
+                        break;
+                    case "copy_areas_to_area_plan":
+                        result = CopyAreasToAreaPlan(parameters);
+                        break;
+                    case "delete_areas":
+                        result = DeleteAreas(parameters);
+                        break;
+                    case "export_area_list":
+                        result = ExportAreaList(parameters);
+                        break;
+
+                    // wave T-A (#170 #172)
+                    case "update_excel_cells":
+                        result = UpdateExcelCells(parameters);
+                        break;
+                    case "apply_sheet_renumber_map":
+                        result = ApplySheetRenumberMap(parameters);
+                        break;
+
                     default:
                         throw new NotImplementedException($"未實作的命令: {request.CommandName}");
                 }

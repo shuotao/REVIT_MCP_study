@@ -3,7 +3,7 @@ import { Tool } from "@modelcontextprotocol/sdk/types.js";
 export const sheetTools: Tool[] = [
     {
         name: "get_all_sheets",
-        description: "取得專案中所有的圖紙清單，包含 ID、編號與名稱。",
+        description: "取得專案中所有的圖紙清單，包含 ID、編號、名稱與 IsPlaceholder（是否為佔位圖紙：由圖紙清單明細表建立、有圖號但沒有圖框與視埠；佔位圖紙同樣佔用圖號）。",
         inputSchema: { type: "object", properties: {} },
     },
     {

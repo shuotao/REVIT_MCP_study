@@ -148,7 +148,7 @@ metadata:
 | D-1 讀列元素與值 | `read_schedule` | |
 | D-1 房間清單 | `get_rooms_by_level`、`get_room_info` | |
 | D-6 寫值（單格） | `modify_element_parameter` | 逐元素逐參數；沒有整批回復、沒有類型衝突檢查 |
-| D-5/6 批次寫值＋類型衝突＋整批回復 | `batch_set_element_parameters` †建議實作，見 Issue #174 | 需單一 Transaction、類型目標歸併與衝突拒寫、`dryRun` |
+| D-5/6 批次寫值＋類型衝突＋整批回復 | `batch_set_element_parameters`（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1） | 需單一 Transaction、類型目標歸併與衝突拒寫、`dryRun` |
 | D-3 Excel 往返 | `read_excel_tables`（讀） | 匯出參數表為 Excel †（上游無此工具） |
 
 ## 與既有 domain 的分工

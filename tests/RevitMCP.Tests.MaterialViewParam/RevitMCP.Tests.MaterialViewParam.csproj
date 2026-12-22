@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RevitMCP.Tests.MaterialViewParam</AssemblyName>
+    <RootNamespace>RevitMCP.Tests.MaterialViewParam</RootNamespace>
+  </PropertyGroup>
+</Project>

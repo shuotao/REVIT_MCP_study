@@ -1,0 +1,29 @@
+<Project>
+  <!--
+    ExcelCellUpdate.cs depends on ClosedXML but not on Revit, so this harness compiles the source
+    file directly (same pattern as RevitMCP.Tests.AreaDecomposer) and references the same ClosedXML
+    version as MCP/RevitMCP.csproj. Every workbook it uses is created by the harness itself in a
+    temporary folder and deleted afterwards.
+  -->
+  <PropertyGroup>
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>RevitMCP.Tests.ExcelCellUpdate</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.102.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\MCP\Core\ExcelCellUpdate.cs" Link="ExcelCellUpdate.cs" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

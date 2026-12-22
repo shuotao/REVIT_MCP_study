@@ -31,7 +31,9 @@ namespace RevitMCP.Core
                 {
                     ElementId = s.Id.GetIdValue(),
                     SheetNumber = s.SheetNumber,
-                    SheetName = s.Name
+                    SheetName = s.Name,
+                    // 佔位圖紙（由圖紙清單明細表建立、無圖框與視埠）也佔用圖號；重編號衝突檢查需要它（#172）
+                    IsPlaceholder = s.IsPlaceholder
                 })
                 .OrderBy(s => s.SheetNumber)
                 .ToList();

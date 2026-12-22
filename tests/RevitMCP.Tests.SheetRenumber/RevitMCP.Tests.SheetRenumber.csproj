@@ -1,0 +1,23 @@
+<Project>
+  <!--
+    SheetRenumberPlan.cs has no Revit dependency, so this harness compiles the source file
+    directly instead of loading the built add-in (same pattern as RevitMCP.Tests.AreaDecomposer).
+  -->
+  <PropertyGroup>
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>RevitMCP.Tests.SheetRenumber</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\MCP\Core\SheetRenumberPlan.cs" Link="SheetRenumberPlan.cs" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

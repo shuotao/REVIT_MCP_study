@@ -159,7 +159,7 @@ metadata:
 |---|---|---|
 | 讀樓層／視圖／樣板 | `get_all_levels`、`get_all_views`、`get_view_templates`、`get_types_by_category` | 範圍框清單 †（上游無此工具） |
 | 依範本視圖建平面 | `create_floor_plans_from_template` | 以既有 FloorPlan 為範本複製；**不含**本檔的樓層分組、前綴-樓層-後綴命名、天花板／結構平面、比例優先序 |
-| 依樓層＋命名規則新建三種平面 | `create_plans_by_level` †建議實作，見 Issue #174 | dryRun 預設 |
+| 依樓層＋命名規則新建三種平面 | `create_plans_by_level`（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1） | dryRun 預設 |
 | 套樣板 | `batch_apply_view_template` | 可在建立後補套 |
 | 從屬視圖 | `create_dependent_views`（依 BoundingBox） | 依**範圍框**建從屬：可先建從屬再用 `set_scope_box_for_views` 指定；一步完成者 †（上游無此工具） |
 | 讀房間 | `get_rooms_by_level`、`get_room_info` | |

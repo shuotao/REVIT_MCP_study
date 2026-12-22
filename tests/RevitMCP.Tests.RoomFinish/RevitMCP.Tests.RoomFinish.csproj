@@ -1,0 +1,22 @@
+<Project>
+  <!--
+    RoomFinishMath.cs has no Revit dependency, so this harness compiles the source file
+    directly instead of loading the built add-in (same pattern as RevitMCP.Tests.AreaDecomposer).
+    Opting out of tests/Directory.Build.props drops the net48 + Revit install requirement.
+    Run it with dotnet run and the project path tests\RevitMCP.Tests.RoomFinish.
+  -->
+  <PropertyGroup>
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>RevitMCP.Tests.RoomFinish</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\MCP\Core\RoomFinishMath.cs" Link="RoomFinishMath.cs" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

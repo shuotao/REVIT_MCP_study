@@ -108,6 +108,6 @@ metadata:
 | 建材質、指派材質 | `create_material`、`batch_set_material`、`assign_existing_material` | 屬「寫入材質到元素」，非盤點 |
 | 改名 | †（上游無此工具） | 需有交換／重名預檢 |
 | 房間面積與粉刷層 | `get_room_surface_areas` | 方法見 `room-surface-area-review.md`，非本節逐面對帳格式 |
-| 材質反查（實例＋油漆＋類型參照，含範圍） | `get_material_usage` †建議實作，見 Issue #174 | |
-| 材質批次改名／編輯（預檢＋單交易＋讀回） | `batch_edit_materials` †建議實作，見 Issue #174 | |
-| 房間逐面材質明細與對帳 | `get_room_material_details` †建議實作，見 Issue #174 | |
+| 材質反查（實例＋油漆＋類型參照，含範圍） | `get_material_usage`（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1） | |
+| 材質批次改名／編輯（預檢＋單交易＋讀回） | `batch_edit_materials`（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1） | |
+| 房間逐面材質明細與對帳 | `get_room_material_details`（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1） | |

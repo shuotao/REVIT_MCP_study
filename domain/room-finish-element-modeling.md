@@ -93,7 +93,7 @@ metadata:
 
 - 弧形邊界轉角未修剪，可能有小重疊或縫，需目視確認。
 - 非直牆上的門窗不開洞、不做過門石。
-- 同一房間重跑會再建一次裝修牆（無去重），重跑前應先刪除舊裝修元件或只選新房間。
+- 同一房間重跑：實驗性工具 `create_room_finish_walls` / `create_room_finish_slabs` 會略過已存在的同位置裝修牆與板並回報（可重跑）；其他建立方式（手動或舊腳本）沒有去重，重跑前應先刪除舊裝修元件或只選新房間。
 
 ## 驗證方式
 
@@ -109,6 +109,6 @@ metadata:
 | 取房間與邊界資訊 | `get_rooms_by_level`、`get_room_info`、`get_room_surface_areas` | |
 | 建牆、建樓板 | `create_wall`、`create_floor` | 需呼叫端自行算偏移迴圈與轉角，且不會關閉房間邊界 |
 | 取門窗 | `query_elements_with_filter`、`get_room_door_counts`、`get_room_window_counts` | |
-| 依房間生成裝修牆（偏移、接角、關閉房間邊界） | `create_room_finish_walls` †建議實作，見 Issue #174 | |
+| 依房間生成裝修牆（偏移、接角、關閉房間邊界） | `create_room_finish_walls`（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1；依 Issue #174 實作） | |
 | 裝修牆依主牆門窗開洞 | †（上游無此工具） | |
-| 依房間建立裝修樓板／天花／過門石／平屋頂 | `create_room_finish_slabs` †建議實作，見 Issue #174 | |
+| 依房間建立裝修樓板／天花／過門石／平屋頂 | `create_room_finish_slabs`（實驗性，未經 Revit 實機驗證，需 REVIT_MCP_EXPERIMENTAL=1；依 Issue #174 實作） | |
