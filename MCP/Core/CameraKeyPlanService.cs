@@ -4270,6 +4270,7 @@ namespace RevitMCP.Core
                             if (syncA)
                             {
                                 string aLog = null;
+                                PrepareAMarkerResourcesInOuterTransaction(doc); // Regenerate 放外層（不要在 SubTransaction 內）
                                 if (!DrawMarkerSafely(doc, "UpdateAMarkers", () => aLog = SyncAMarkersInTransaction(doc, overviewCams, placeMissing: true, light: !force)))
                                     sharedDrawFailed = true;
                                 if (aLog != null) Logger.Info("相機 Key Plan：更新 A 型標記 " + aLog);

@@ -356,6 +356,28 @@ namespace RevitMCP.Core
 
         /// <summary>A 型標記同步本體（須在交易內）：每台相機只留一個族群實例＋一個扇形 DirectShape，位置／旋轉／參數跟著相機；
         /// 並確保所有透視圖隱藏子類別「相機標記」。回傳摘要。</summary>
+        /// <summary>
+        /// 在「外層 Transaction」先把 A 型標記族群啟用、並確保「相機標記」子類別與其 GraphicsStyle 已解析，
+        /// 讓之後在 SubTransaction（DrawMarkerSafely）內執行的 <see cref="SyncAMarkersInTransaction"/> 不必再為此呼叫 doc.Regenerate()
+        /// （見 domain/revit-regenerate-in-subtransaction.md 規則 2：Regenerate 優先放外層）。
+        /// 與原本在 SubTransaction 內做的事完全相同，只是提前到外層；任何失敗只記 log、不外拋，之後內層會照舊重試。須在交易內。
+        /// </summary>
+        private static void PrepareAMarkerResourcesInOuterTransaction(Document doc)
+        {
+            try
+            {
+                FamilySymbol sym = FindAMarkerSymbol(doc);
+                if (sym == null) return;
+                if (!sym.IsActive) { sym.Activate(); doc.Regenerate(); }
+                Category sub = GetOrCreateProjectMarkerSubcategory(doc);
+                ResolveMarkerGraphicsStyleId(doc, sub);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("相機 A 型標記：外層預備族群／子類別失敗（內層將重試）", ex);
+            }
+        }
+
         private static string SyncAMarkersInTransaction(Document doc, IList<(View3D cam, CameraParams cp)> cams, bool placeMissing, bool light = false)
         {
             FamilySymbol sym = FindAMarkerSymbol(doc);
@@ -614,7 +636,12 @@ namespace RevitMCP.Core
             {
                 // 2026-09-26 第三輪（MCP 自測：「讀不到扇形幾何」）：SetShape 後幾何要 Regenerate 才讀得到；
                 // Options 用 Fine＋IncludeNonVisibleObjects＋ComputeReferences，逐層展開 GeometryInstance，實體／網格都收。
+                // Revit 2027+：此 Regenerate 只為「驗證」讀回幾何，且常在 DrawMarkerSafely 的 SubTransaction 內執行；
+                // domain/revit-regenerate-in-subtransaction.md 規則 1 禁止。R27 省略它——下方已有「改驗建立的實體」的退路。
+                // R22–R26 維持原行為。
+#if !REVIT2027_OR_GREATER
                 try { fan.Document.Regenerate(); } catch { }
+#endif
                 var ids = new List<long>();
                 int solids = 0, meshes = 0, faces = 0;
                 foreach (Options opt in new[]
