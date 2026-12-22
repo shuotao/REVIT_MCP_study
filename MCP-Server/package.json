@@ -31,6 +31,7 @@
     "test:wall-top-fit-contract": "node scripts/test-wall-top-fit-contract.mjs",
     "test:structure-chain-contract": "node scripts/test-structure-chain-contract.mjs",
     "test:opening-marks-contract": "node scripts/test-opening-marks-contract.mjs",
+    "test:experimental-gate-contract": "node scripts/test-experimental-gate-contract.mjs",
     "start": "node build/index.js",
     "dev": "tsc && node build/index.js",
     "watch": "tsc --watch",

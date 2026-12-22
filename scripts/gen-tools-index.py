@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""從 registerRevitTools() 生成 docs/BIM_MCP/reference/tools-index.html。
+"""從 registerAllRevitTools()（缺則退回 registerRevitTools()）生成 docs/BIM_MCP/reference/tools-index.html。
 
 為什麼要生成而不是手寫：CLAUDE.md 與 QA/QC 7-14 的失敗訊息一直寫「從 registerRevitTools() 重產」，
 但這支腳本過去不存在——2026-10-22 第一次逐張比對描述時，222 張卡裡有 45 張的描述已漂成手寫散文。
@@ -67,13 +67,22 @@ CATEGORIES = [
      ["fill-pattern-tools", "link-display-tools", "material-graphics-tools", "template-filter-tools", "visualization-tools"]),
 ]
 
-# 由 node 讀建置後的 registry：registerRevitTools() 給名稱／描述／annotations（與 QA/QC 7-14、9-1 同源），
+# 實驗性工具（EXPERIMENTAL_MODULES，預設停用）一律歸入這一類，不需要逐模組策展：
+# 它們的模組自動對映到 X，所以「模組恰好屬於一類」的分割不變，也不會因新收編模組沒有分類而拒絕生成。
+EXP_CATEGORY = ("X", "實驗性（未經實機驗證）",
+                "收編自 fork、尚未在本專案 Revit 實機驗證的工具；預設停用，需 REVIT_MCP_EXPERIMENTAL=1。",
+                "這些工具預設不註冊、也不可呼叫（呼叫會被拒絕）；設定環境變數 REVIT_MCP_EXPERIMENTAL=1 才會出現在 tools/list。描述最前面有固定的「實驗性」標記。",
+                [])
+
+# 由 node 讀建置後的 registry：registerAllRevitTools()（穩定 + 實驗性全集，與 QA/QC 7-14 同源）給名稱／描述／annotations（與 QA/QC 7-14、9-1 同源），
 # 各模組檔的匯出陣列只用來回答「這支工具來自哪個模組」。
 NODE_DUMP = r"""
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const dir = path.resolve('MCP-Server/build/tools');
+delete process.env.REVIT_MCP_EXPERIMENTAL;
+delete process.env.MCP_PROFILE;
 const reg = await import(pathToFileURL(path.join(dir, 'index.js')).href);
 const moduleOf = {};
 for (const f of fs.readdirSync(dir).filter(f => f.endsWith('-tools.js'))) {
@@ -87,7 +96,8 @@ for (const f of fs.readdirSync(dir).filter(f => f.endsWith('-tools.js'))) {
     }
   }
 }
-const tools = reg.registerRevitTools().map(t => ({
+const tools = (reg.registerAllRevitTools || reg.registerRevitTools)().map(t => ({
+  experimental: t._meta?.['revit-mcp/experimental'] === true,
   name: t.name,
   description: t.description,
   readOnly: t.annotations?.readOnlyHint === true,
@@ -101,7 +111,8 @@ process.stdout.write(JSON.stringify(tools));
 def load_registry():
     if not os.path.exists(os.path.join(ROOT, "MCP-Server", "build", "tools", "index.js")):
         sys.exit("[FAIL] MCP-Server/build/tools/index.js 不存在——先執行 npm --prefix MCP-Server run build")
-    env = dict(os.environ, MCP_PROFILE="full")  # full 是 QA 的真相集，與 verify-qaqc.ps1 一致
+    env = dict(os.environ, MCP_PROFILE="full")
+    env.pop("REVIT_MCP_EXPERIMENTAL", None)  # full 是 QA 的真相集，與 verify-qaqc.ps1 一致
     r = subprocess.run(["node", "--input-type=module", "-e", NODE_DUMP],
                        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", env=env)
     if r.returncode != 0:
@@ -118,6 +129,8 @@ def render(tools):
     names = [t["name"] for t in tools]
     if len(names) != len(set(names)):
         problems.append("registry 有重複工具名")
+    stable_tools = [t for t in tools if not t.get("experimental")]
+    exp_tools = [t for t in tools if t.get("experimental")]
     mod_to_cat = {}
     for letter, _, _, _, mods in CATEGORIES:
         for m in mods:
@@ -125,6 +138,7 @@ def render(tools):
                 problems.append(f"模組 {m} 同時被歸進 {mod_to_cat[m]} 與 {letter}")
             mod_to_cat[m] = letter
     by_cat = {c[0]: [] for c in CATEGORIES}
+    by_cat[EXP_CATEGORY[0]] = []
     for t in tools:
         if not isinstance(t["description"], str) or not t["description"].strip():
             problems.append(f"{t['name']}：描述缺漏或非字串")
@@ -132,31 +146,42 @@ def render(tools):
             problems.append(f"{t['name']}：對到 {len(t['modules'])} 個模組 {t['modules']}，預期恰好 1 個")
             continue
         m = t["modules"][0]
+        if t.get("experimental"):
+            if m in mod_to_cat:
+                problems.append(f"{t['name']}：實驗性工具的模組 {m} 同時出現在 CATEGORIES，請移除")
+                continue
+            by_cat[EXP_CATEGORY[0]].append(t)
+            continue
         if m not in mod_to_cat:
             problems.append(f"{t['name']}：模組 {m} 未歸類——在 CATEGORIES 補上")
             continue
         by_cat[mod_to_cat[m]].append(t)
-    used = {t["modules"][0] for t in tools if len(t["modules"]) == 1}
+    used = {t["modules"][0] for t in stable_tools if len(t["modules"]) == 1}
     for m in mod_to_cat:
         if m not in used:
             problems.append(f"CATEGORIES 列了模組 {m}，但它沒有任何註冊工具")
     if problems:
         sys.exit("[FAIL] 無法生成：\n  " + "\n  ".join(problems))
 
-    total = len(tools)
+    # 標題與各處宣稱數字（QA/QC 7-1 比對的 claim sites）一律是「穩定」工具數；實驗性工具另列。
+    total = len(stable_tools)
+    n_exp = len(exp_tools)
     n_ro = sum(1 for t in tools if t["readOnly"] and not t["destructive"])
     n_de = sum(1 for t in tools if t["destructive"])
-    n_wr = total - n_ro - n_de
+    n_wr = len(tools) - n_ro - n_de  # 三個標記數涵蓋全部卡片（含實驗性），7-14 以卡片實際標記核對
     destructive = " · ".join(sorted(t["name"] for t in tools if t["destructive"]))
     n_mod = len(mod_to_cat)
+    exp_sentence = (f"另有 {n_exp} 個實驗性工具（預設停用，需 REVIT_MCP_EXPERIMENTAL=1）"
+                    "，它們不計入標題與各處的工具總數，卡片列在最後一類並帶「實驗性」標記。")
+    cats = list(CATEGORIES) + ([EXP_CATEGORY] if n_exp else [])
 
     rows = "\n".join(
         f'        <tr><td><strong><a href="#cat-{L}">{L}</a></strong></td><td>{esc(name)}</td>'
         f'<td class="num">{len(by_cat[L])}</td><td>{esc(cover)}</td></tr>'
-        for L, name, cover, _, _ in CATEGORIES)
+        for L, name, cover, _, _ in cats)
 
     sections = []
-    for L, name, _, blurb, _ in CATEGORIES:
+    for L, name, _, blurb, _ in cats:
         # data-search-group 放在外層 div：7-14 的 regex 要求 class="cat-header" 緊接 > 才認得標題，
         # 屬性不能放在 class 後面（scripts/verify-qaqc.ps1 7-14 的 cat-header regex）；標題與說明一起隱藏也比較自然。
         out = [f'    <div data-search-group="{L}">',
@@ -170,6 +195,8 @@ def render(tools):
                 badge = '<span class="tool-badge readonly">唯讀</span>'
             else:
                 badge = '<span class="tool-badge write">會寫入</span>'
+            if t.get("experimental"):
+                badge += ' <span class="tool-badge experimental">實驗性</span>'
             n = esc(t["name"])
             effect = "destructive" if t["destructive"] else ("readonly" if t["readOnly"] else "write")
             out.append(
@@ -192,6 +219,7 @@ def render(tools):
             .replace("{N_DE}", str(n_de))
             .replace("{DESTRUCTIVE}", destructive)
             .replace("{N_MOD}", str(n_mod))
+            .replace("{EXP_SENTENCE}", exp_sentence)
             .replace("{ROWS}", rows)
             + "\n".join(sections) + "\n" +
             FOOT.replace("{TOTAL}", str(total)))
@@ -246,6 +274,7 @@ HEAD = """<!DOCTYPE html>
   }
   .tool-badge.readonly { border-color: var(--accent-border); color: var(--accent); }
   .tool-badge.write { border-color: var(--border); color: var(--text-muted); }
+  .tool-badge.experimental { border-color: var(--bad-border); color: var(--text-muted); border-style: dashed; margin-left: 4px; }
   .tool-badge.destructive { border-color: var(--bad-border); color: var(--bad); }
   .tool-module {
     font-family: var(--font-tech);
@@ -300,6 +329,7 @@ HEAD = """<!DOCTYPE html>
     <li><strong>會寫入</strong>（{N_WR} 個）——會在 Transaction 裡改模型，但不刪除既有內容。可以 Undo，但會進 Revit 的復原堆疊。</li>
     <li><strong>破壞性</strong>（{N_DE} 個）——刪除或不可逆地取代既有內容：<code>{DESTRUCTIVE}</code>。這份名單是白名單，程式碼裡多一個就會被閘門擋下。</li>
   </ul>
+  <p style="color:var(--text-muted);font-size:13px;">以上三個標記的數量涵蓋頁面上的全部卡片（含實驗性）。{EXP_SENTENCE}</p>
   <p style="color:var(--text-muted);font-size:13px;">「唯讀」是工具作者的宣告，不是執行時的沙箱。它告訴你這支工具<em>設計上</em>不寫入，不是保證它<em>不可能</em>寫入。</p>
 </section>
 
@@ -313,7 +343,7 @@ HEAD = """<!DOCTYPE html>
 {ROWS}
     </tbody>
   </table>
-  <p style="color:var(--text-muted);font-size:13px;">分類是 {N_MOD} 個來源模組的一個分割——每個模組恰好屬於一類，八類加總等於 {TOTAL}。這一頁由 <code>scripts/gen-tools-index.py</code> 從 <code>registerRevitTools()</code> 產生，不是手寫的。</p>
+  <p style="color:var(--text-muted);font-size:13px;">分類是 {N_MOD} 個來源模組的一個分割——每個模組恰好屬於一類，八類加總等於 {TOTAL}。這一頁由 <code>scripts/gen-tools-index.py</code> 從 <code>registerAllRevitTools()</code> 產生，不是手寫的。</p>
 </section>
 
 <section class="bim-section" data-search-root>
@@ -346,7 +376,7 @@ FOOT = """
     <a href="../index.html" class="bim-footer-btn">回 BIM_MCP 首頁</a>
   </div>
   <p>BIM_MCP · reference / tools-index</p>
-  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">{TOTAL} 個 MCP 工具完整索引，由 scripts/gen-tools-index.py 從 registerRevitTools() 產生；唯讀/寫入標註由 annotations.ts 集中產生。</p>
+  <p style="font-size:11px;color:var(--text-faint);margin-top:6px;">{TOTAL} 個 MCP 工具完整索引，由 scripts/gen-tools-index.py 從 registerAllRevitTools() 產生；唯讀/寫入標註由 annotations.ts 集中產生。</p>
 </footer>
 
 <script src="../shared.js"></script>
