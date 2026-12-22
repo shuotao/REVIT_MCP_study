@@ -342,7 +342,7 @@ namespace RevitMCP.Core
 
         private object UndoSmokeExhaustWindowPlan(JObject parameters)
         {
-            Document doc = _uiApp.ActiveUIDocument.Document;
+            Document doc = _uiApp.ActiveUIDocument?.Document ?? throw new Exception("No active Revit document.");
             string operationId = parameters["operationId"]?.Value<string>();
             if (string.IsNullOrWhiteSpace(operationId)) throw new Exception("operationId is required.");
             StoredSmokeWindowOperation operation;
@@ -373,6 +373,8 @@ namespace RevitMCP.Core
             }
 
             var deleted = new List<IdType>();
+            // Revit 刪除窗時會連帶刪掉依附元素（例如使用者後來加的標籤）。不擋下，但逐一回報，讓呼叫端看得到（收編審查 2026-12-22）。
+            var alsoDeleted = new List<IdType>();
             if (present.Count > 0)
             {
                 using (Transaction trans = new Transaction(doc, "Undo Smoke Exhaust Window Plan"))
@@ -386,11 +388,14 @@ namespace RevitMCP.Core
                             ICollection<ElementId> removed = doc.Delete(elementId);
                             if (!removed.Contains(elementId)) throw new Exception($"Revit did not delete planned Window {snapshot.ElementId}.");
                             deleted.Add(snapshot.ElementId);
+                            foreach (ElementId extra in removed)
+                                if (extra != elementId) alsoDeleted.Add(extra.GetIdValue());
                         }
                         foreach (SmokeWindowDeleteSnapshot snapshot in present)
                             if (doc.GetElement(snapshot.ElementId.ToElementId()) != null)
                                 throw new Exception($"Planned Window {snapshot.ElementId} still exists after deletion; undo stopped.");
-                        trans.Commit();
+                        if (trans.Commit() != TransactionStatus.Committed)
+                            throw new Exception("Undo transaction did not commit; the operation record was kept so undo can be retried.");
                     }
                     catch
                     {
@@ -400,7 +405,7 @@ namespace RevitMCP.Core
                 }
             }
             lock (SmokePlanStateLock) SmokeWindowOperations.Remove(operationId);
-            return new { Success = true, DeletedElementIds = deleted, MissingElementIds = missing,
+            return new { Success = true, DeletedElementIds = deleted, MissingElementIds = missing, AlsoDeletedDependentIds = alsoDeleted,
                 DeletedWindows = present.Select(item => new { item.ElementId, item.CategoryId, item.TypeId, item.HostWallId }).ToList(),
                 OperationId = operationId };
         }

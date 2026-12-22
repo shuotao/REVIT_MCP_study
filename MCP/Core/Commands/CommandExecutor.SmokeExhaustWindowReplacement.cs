@@ -387,14 +387,14 @@ namespace RevitMCP.Core
             StoredWindowReplacementOperation op;
             lock (WindowReplacementLock)
                 if (string.IsNullOrWhiteSpace(operationId) || !WindowReplacementOperations.TryGetValue(operationId, out op)) throw new Exception("The replacement operation was not found.");
-            Document doc = _uiApp.ActiveUIDocument.Document;
+            Document doc = _uiApp.ActiveUIDocument?.Document ?? throw new Exception("No active Revit document.");
             if (op.DocumentKey != GetSmokePlanDocumentKey(doc)) throw new Exception("The operation belongs to a different Revit document.");
             Room room = doc.GetElement(op.RoomId.ToElementId()) as Room;
             if (room == null) throw new Exception("The original Room no longer exists.");
             foreach (IdType id in op.CreatedIds)
             {
                 FamilyInstance item = doc.GetElement(id.ToElementId()) as FamilyInstance;
-                if (item == null || item.Symbol.Id.GetIdValue() != op.TargetTypeId) throw new Exception($"Replacement Window {id} is missing or changed.");
+                if (item == null || item.Symbol == null || item.Symbol.Id.GetIdValue() != op.TargetTypeId) throw new Exception($"Replacement Window {id} is missing or changed.");
             }
             JObject checkerSummary;
             using (Transaction tx = new Transaction(doc, "Undo Fixed Smoke Exhaust Window Replacement"))
