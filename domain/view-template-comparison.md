@@ -354,7 +354,7 @@ flowchart TD
     B -- 未指定樣板名稱 --> D[呼叫 get_view_templates 取得樣板列表]
     D --> E[讓使用者/LLM 選擇比對標的] --> C
     C --> F[接收結構化 JSON 比對報告]
-    F --> G[執行 差異演算 (hasDiff Filtering)]
+    F --> G["執行 差異演算 (hasDiff Filtering)"]
     G --> H[歸納三大差異類別: 可見性 / 顯色覆蓋 / 過濾器]
     H --> I[生成 Markdown 報告 / GUI 矩陣渲染]
 ```
